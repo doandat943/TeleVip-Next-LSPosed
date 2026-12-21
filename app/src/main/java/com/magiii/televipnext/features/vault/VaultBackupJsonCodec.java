@@ -180,7 +180,7 @@ final class VaultBackupJsonCodec {
         if (secretMediaEntries != null && !secretMediaEntries.isEmpty()) {
             jw.name("secret_media").beginArray();
             for (SecretMediaEntry s : secretMediaEntries) {
-                if (s == null || s.dialogId == 0L || s.msgId <= 0) continue;
+                if (s == null || s.dialogId == 0L || s.msgId == 0) continue;
                 jw.beginObject();
                 jw.name("account").value(s.account);
                 jw.name("dialog_id").value(s.dialogId);
@@ -390,7 +390,7 @@ final class VaultBackupJsonCodec {
                 JsonObject obj = item.getAsJsonObject();
                 long dialogId = getLong(obj, "dialog_id", 0L);
                 int msgId = getInt(obj, "msg_id", 0);
-                if (dialogId == 0L || msgId <= 0) continue;
+                if (dialogId == 0L || msgId == 0) continue;
 
                 String mediaPath = "";
                 String mediaFile = VaultMediaStore.sanitizeMediaBasename(getString(obj, "media_file", ""));

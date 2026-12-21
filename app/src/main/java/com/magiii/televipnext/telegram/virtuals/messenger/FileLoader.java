@@ -7,6 +7,8 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -72,6 +74,31 @@ public class FileLoader {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /**
+     * Returns all non-static {@code FileLoader#getPathToMessage(Message[, boolean[, boolean]])} overloads
+     * declared on {@code fileLoaderCls}.
+     */
+    public static Set<Method> findPathToMessageOverloads(Class<?> fileLoaderCls, Class<?> msgCls) {
+        Set<Method> targets = new LinkedHashSet<>();
+        if (fileLoaderCls == null || msgCls == null) return targets;
+        for (Method m : fileLoaderCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 1 || pt.length > 3 || pt[0] != msgCls) continue;
+            boolean allTailBool = true;
+            for (int i = 1; i < pt.length; i++) {
+                if (pt[i] != boolean.class) {
+                    allTailBool = false;
+                    break;
+                }
+            }
+            if (allTailBool) {
+                targets.add(m);
+            }
+        }
+        return targets;
     }
 
     public static FileLoader getInstance(int num) {

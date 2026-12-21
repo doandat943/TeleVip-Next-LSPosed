@@ -95,6 +95,10 @@ public class GhostMode {
                     }
                     return false;
                 }
+                if (info.kind == GhostRpcClassifier.Kind.READ_CONTENTS
+                        && GhostRpcClassifier.isContentReadAllowedOnCurrentThread()) {
+                    return false;
+                }
                 if (GhostPolicy.shouldHideWithScope(
                         account, info.dialogId, info.scopeHint, GhostPolicy.Capability.READ_RECEIPT)) {
                     if (!info.encrypted) {

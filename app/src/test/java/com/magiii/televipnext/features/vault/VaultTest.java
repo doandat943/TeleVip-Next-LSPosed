@@ -468,16 +468,25 @@ public class VaultTest {
             VaultDatabase.putMediaPathCache(0, -100555L, 42, true, "/tmp/ch_42.jpg");
             VaultDatabase.putMediaPathCache(0, 999L, 77, false, "/tmp/dm_77.ogg");
             VaultDatabase.putMediaPathCache(1, 999L, 77, false, "/tmp/acc1_dm_77.ogg");
+            long secretA = 0x4000000000000001L;
+            long secretB = 0x4000000000000002L;
+            VaultDatabase.putMediaPathCache(0, secretA, -12, false, "/tmp/secret_a_12.jpg");
+            VaultDatabase.putMediaPathCache(0, 0L, -12, false, "/tmp/ignored_zero_dialog.jpg");
 
             assertEquals("/tmp/ch_42.jpg", VaultDatabase.getCachedMediaPath(0, -100555L, 42, true));
             assertEquals("", VaultDatabase.getCachedMediaPath(0, 0L, 42, true));
             assertEquals("/tmp/dm_77.ogg", VaultDatabase.getCachedMediaPath(0, 999L, 77, false));
             assertEquals("/tmp/dm_77.ogg", VaultDatabase.getCachedMediaPath(0, 0L, 77, false));
             assertEquals("/tmp/acc1_dm_77.ogg", VaultDatabase.getCachedMediaPath(1, 999L, 77, false));
+            assertEquals("/tmp/secret_a_12.jpg", VaultDatabase.getCachedMediaPath(0, secretA, -12, false));
+            assertEquals("", VaultDatabase.getCachedMediaPath(0, secretB, -12, false));
+            assertEquals("", VaultDatabase.getCachedMediaPath(0, 0L, -12, false));
 
             VaultDatabase.removeMediaPathCache(0, 999L, 77, false);
             assertEquals("", VaultDatabase.getCachedMediaPath(0, 999L, 77, false));
             assertEquals("/tmp/acc1_dm_77.ogg", VaultDatabase.getCachedMediaPath(1, 999L, 77, false));
+            VaultDatabase.removeMediaPathCache(0, secretA, -12, false);
+            assertEquals("", VaultDatabase.getCachedMediaPath(0, secretA, -12, false));
         } finally {
             VaultDatabase.clearCachesForTest();
         }
@@ -538,8 +547,9 @@ public class VaultTest {
                 fos.write("edit-prev-photo-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
 
+            long secretDialogId = 0x4000000000000042L;
             VaultModels.SecretMediaEntry secretEntry = new VaultModels.SecretMediaEntry(
-                    0, -100333L, 88, 777L, "Alice", "SecretChat",
+                    0, secretDialogId, -88, 777L, "Alice", "SecretChat",
                     "Burn after viewing", "Photo (TTL 5s)", 5, 1700001000L, 1700001005000L,
                     secretFile.getAbsolutePath());
             VaultModels.EditedRecord editEntry = new VaultModels.EditedRecord(
@@ -579,11 +589,13 @@ public class VaultTest {
 
             VaultModels.SecretMediaEntry restoredSecret = bundle.secretMediaEntries.get(0);
             assertEquals(1, restoredSecret.account);
+            assertEquals(secretDialogId, restoredSecret.dialogId);
+            assertEquals(-88, restoredSecret.msgId);
             assertEquals("Photo (TTL 5s)", restoredSecret.mediaSummary);
             assertEquals(5, restoredSecret.ttlSeconds);
             File restoredSecretFile = new File(restoredSecret.mediaPath);
             assertTrue(restoredSecretFile.exists());
-            assertTrue(restoredSecretFile.getName().startsWith("acc1_secret_-100333_88"));
+            assertTrue(restoredSecretFile.getName().startsWith("acc1_secret_" + secretDialogId + "_-88"));
 
             VaultModels.EditedRecord restoredEdit = bundle.editedRecords.get(0);
             assertEquals(1, restoredEdit.account);

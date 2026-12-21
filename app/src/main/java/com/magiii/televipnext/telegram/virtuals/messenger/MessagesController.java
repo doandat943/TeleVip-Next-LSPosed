@@ -305,32 +305,28 @@ public class MessagesController {
         return getInstance(UserConfig.getSelectedAccount());
     }
 
-    public boolean markSecretMessageAsRead(long dialogId, long randomId) {
-        if (messagesController == null || dialogId == 0L || randomId == 0L) return false;
+    public boolean markMessageContentAsRead(Object rawMsgObj) {
+        if (messagesController == null || rawMsgObj == null) return false;
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+        if (msgObjCls == null || !msgObjCls.isInstance(rawMsgObj)) return false;
         Class<?> cls = messagesController.getClass();
-        String mapped = Obfuscate.getMethodName("MessagesController", "markMessageAsRead");
-        if (invokeSecretMarkRead(cls, mapped, dialogId, randomId)) return true;
-        if (!"markMessageAsRead".equals(mapped)) {
-            return invokeSecretMarkRead(cls, "markMessageAsRead", dialogId, randomId);
+        String mapped = Obfuscate.getMethodName("MessagesController", "markMessageContentAsRead");
+        Method target = mapped != null && !mapped.isEmpty()
+                ? ReflectHelper.findMethodExactIfExists(cls, mapped, msgObjCls)
+                : null;
+        if (target == null && !"markMessageContentAsRead".equals(mapped)) {
+            target = ReflectHelper.findMethodExactIfExists(cls, "markMessageContentAsRead", msgObjCls);
         }
-        return false;
-    }
-
-    private boolean invokeSecretMarkRead(Class<?> cls, String name, long dialogId, long randomId) {
-        if (name == null || name.isEmpty()) return false;
-        if (ReflectHelper.findMethodExactIfExists(cls, name, long.class, long.class, int.class) != null) {
-            ReflectHelper.callMethod(messagesController, name, dialogId, randomId, Integer.MIN_VALUE);
+        if (target == null || Modifier.isStatic(target.getModifiers()) || target.getReturnType() != void.class) {
+            return false;
+        }
+        try {
+            target.setAccessible(true);
+            target.invoke(messagesController, rawMsgObj);
             return true;
+        } catch (Throwable ignored) {
+            return false;
         }
-        if (ReflectHelper.findMethodExactIfExists(cls, name, long.class, int.class, long.class) != null) {
-            ReflectHelper.callMethod(messagesController, name, dialogId, Integer.MIN_VALUE, randomId);
-            return true;
-        }
-        if (ReflectHelper.findMethodExactIfExists(cls, name, int.class, long.class, long.class) != null) {
-            ReflectHelper.callMethod(messagesController, name, Integer.MIN_VALUE, dialogId, randomId);
-            return true;
-        }
-        return false;
     }
 
     public Object getMessagesControllerObject() {

@@ -146,6 +146,7 @@ public final class GhostRpcClassifier {
     private static final Map<String, Long> BRIEF_ALLOWED_READ_DIALOGS = new ConcurrentHashMap<>();
     private static final Map<String, Integer> BLOCKED_DISCUSSION_TOP_IDS = new ConcurrentHashMap<>();
     private static final int MAX_BLOCKED_DISCUSSIONS = 64;
+    private static final ThreadLocal<Boolean> ALLOW_CONTENT_READ_ONCE = new ThreadLocal<>();
 
     private GhostRpcClassifier() {}
 
@@ -196,6 +197,18 @@ public final class GhostRpcClassifier {
 
     public static boolean isDialogReadAllowedBriefly(long dialogId) {
         return isDialogReadAllowedBriefly(0, dialogId);
+    }
+
+    public static void setAllowContentReadOnCurrentThread(boolean allow) {
+        if (allow) {
+            ALLOW_CONTENT_READ_ONCE.set(Boolean.TRUE);
+        } else {
+            ALLOW_CONTENT_READ_ONCE.remove();
+        }
+    }
+
+    public static boolean isContentReadAllowedOnCurrentThread() {
+        return Boolean.TRUE.equals(ALLOW_CONTENT_READ_ONCE.get());
     }
 
     static void clearBriefDialogReadsForTest() {

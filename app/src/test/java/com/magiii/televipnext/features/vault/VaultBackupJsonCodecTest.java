@@ -132,8 +132,9 @@ public class VaultBackupJsonCodecTest {
                 fos.write(new byte[]{5, 6, 7, 8});
             }
 
+            long secretDialogId = 0x4000000000000055L;
             VaultModels.SecretMediaEntry secret = new VaultModels.SecretMediaEntry(
-                    0, -100555L, 42, 9001L, "Bob", "SecretRoom",
+                    0, secretDialogId, -42, 9001L, "Bob", "SecretRoom",
                     "Secret cap", "Video (TTL 3s)", 3, 1700000100L, 1700000200000L,
                     secFile.getAbsolutePath());
             VaultModels.EditedRecord edit = new VaultModels.EditedRecord(
@@ -170,8 +171,8 @@ public class VaultBackupJsonCodecTest {
             assertTrue(parsed.validFormat);
             assertEquals(1, parsed.secretMediaEntries.size());
             VaultModels.SecretMediaEntry outSecret = parsed.secretMediaEntries.get(0);
-            assertEquals(-100555L, outSecret.dialogId);
-            assertEquals(42, outSecret.msgId);
+            assertEquals(secretDialogId, outSecret.dialogId);
+            assertEquals(-42, outSecret.msgId);
             assertEquals("Video (TTL 3s)", outSecret.mediaSummary);
             assertEquals(3, outSecret.ttlSeconds);
             assertEquals(secFile.getAbsolutePath(), outSecret.mediaPath);

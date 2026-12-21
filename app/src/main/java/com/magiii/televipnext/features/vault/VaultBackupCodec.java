@@ -497,7 +497,7 @@ public final class VaultBackupCodec {
         List<SecretMediaEntry> safeSecret = new ArrayList<>();
         if (secretMediaEntries != null) {
             for (SecretMediaEntry s : secretMediaEntries) {
-                if (s != null && s.dialogId != 0L && s.msgId > 0) safeSecret.add(s);
+                if (s != null && s.dialogId != 0L && s.msgId != 0) safeSecret.add(s);
             }
         }
         AccountState safeState = VaultBackupJsonCodec.sanitizeAccountState(accountState);

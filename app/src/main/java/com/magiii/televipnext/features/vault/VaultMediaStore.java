@@ -83,7 +83,7 @@ public final class VaultMediaStore {
      * naming convention.
      */
     public static String backupSecretMediaFile(int account, long dialogId, int msgId, File src) {
-        if (msgId <= 0 || src == null) return "";
+        if (msgId == 0 || src == null) return "";
         return backupNamedFileToDir(
                 VaultPaths.getMediaDir(),
                 "acc" + account + "_secret_" + dialogId + "_" + msgId,

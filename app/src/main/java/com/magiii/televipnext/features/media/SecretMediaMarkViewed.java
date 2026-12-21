@@ -7,23 +7,19 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
-import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.ghost.GhostRpcClassifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
-import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.lang.reflect.Field;
@@ -51,7 +47,7 @@ public class SecretMediaMarkViewed {
     private static final Object STATE_LOCK = new Object();
     private static final LinkedHashSet<String> trackedSecretKeys = new LinkedHashSet<>();
     private static final LinkedHashSet<String> markedViewedKeys = new LinkedHashSet<>();
-    private static final Set<Integer> protectedLocalMids = ConcurrentHashMap.newKeySet();
+    private static final Set<String> protectedLocalKeys = ConcurrentHashMap.newKeySet();
 
     public static void init() {
         try {
@@ -63,15 +59,13 @@ public class SecretMediaMarkViewed {
                     }
                 }
             }
-            // Cross-class init runs outside INIT_LOCK to prevent lock ordering deadlocks.
-            KeepDisappearingMedia.ensureSecretCleanupHooksInstalled();
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
     public static boolean isEligibleForMessage(Object rawMsgObj, int account) {
-        if (!isFeatureActive() || rawMsgObj == null) return false;
+        if (!KeepDisappearingMedia.isEnabled() || rawMsgObj == null) return false;
         MessageObject messageObject = new MessageObject(rawMsgObj);
         TLRPC.Message message = messageObject.getMessageOwner();
         if (message == null || message.get_Message() == null) return false;
@@ -80,7 +74,7 @@ public class SecretMediaMarkViewed {
         int msgId = message.getId();
         long dialogId = messageObject.getDialogId();
         long randomId = getRandomId(rawMsg);
-        boolean out = isOutMessage(rawMsg);
+        boolean out = SecretMediaSave.isOutMessage(rawMsg);
         boolean emptyMedia = isEmptyMedia(rawMsg);
         boolean hasTtl = SecretMediaSave.hasSecretTtl(rawMsg);
         boolean tracked = isTrackedSecretMedia(account, dialogId, msgId);
@@ -89,7 +83,7 @@ public class SecretMediaMarkViewed {
     }
 
     public static void executeMarkAsViewed(Object rawMsgObj, int account) {
-        if (!isFeatureActive() || rawMsgObj == null) return;
+        if (!KeepDisappearingMedia.isEnabled() || rawMsgObj == null) return;
         MessageObject messageObject = new MessageObject(rawMsgObj);
         TLRPC.Message message = messageObject.getMessageOwner();
         if (message == null || message.get_Message() == null) return;
@@ -99,14 +93,14 @@ public class SecretMediaMarkViewed {
         if (msgId == 0) return;
         long dialogId = messageObject.getDialogId();
         long randomId = getRandomId(rawMsg);
-        handleMarkAsViewedRequest(account, dialogId, msgId, randomId, rawMsg);
+        handleMarkAsViewedRequest(account, dialogId, msgId, randomId, rawMsg, rawMsgObj);
     }
 
     private static void handleMarkAsViewedRequest(
-            int account, long dialogId, int msgId, long randomId, Object rawMsg) {
-        File localFile = rawMsg != null ? SecretMediaSave.rememberCachedFile(account, rawMsg) : null;
+            int account, long dialogId, int msgId, long randomId, Object rawMsg, Object rawMsgObj) {
+        File localFile = rawMsg != null ? SecretMediaSave.rememberCachedFile(account, dialogId, rawMsg) : null;
         if (localFile != null && localFile.exists() && localFile.length() > 0) {
-            sendMarkAsViewedRpc(account, dialogId, msgId, randomId);
+            sendMarkAsViewedRpc(account, dialogId, msgId, randomId, rawMsgObj);
             return;
         }
 
@@ -124,7 +118,7 @@ public class SecretMediaMarkViewed {
                     .setMessage(Translator.get(Keys.MarkAsViewedNotDownloadedMsg))
                     .setNegativeButton(Translator.get(Keys.Cancel), null)
                     .setPositiveButton(Translator.get(Keys.MarkAsViewedAnyway),
-                            () -> sendMarkAsViewedRpc(account, dialogId, msgId, randomId))
+                            () -> sendMarkAsViewedRpc(account, dialogId, msgId, randomId, rawMsgObj))
                     .show();
         });
     }
@@ -133,89 +127,41 @@ public class SecretMediaMarkViewed {
         return hasActivity && !isFinishing && !isDestroyed;
     }
 
-    private static void sendMarkAsViewedRpc(int account, long dialogId, int msgId, long randomId) {
-        try {
-            protectedLocalMids.add(msgId);
-
-            if (isEncryptedDialog(dialogId) || msgId < 0) {
-                if (dialogId == 0L || randomId == 0L) {
+    private static void sendMarkAsViewedRpc(
+            int account, long dialogId, int msgId, long randomId, Object rawMsgObj) {
+        MainThread.post(() -> {
+            String key = buildKey(account, dialogId, msgId);
+            boolean addedProtection = false;
+            try {
+                if ((isEncryptedDialog(dialogId) || msgId < 0) && (dialogId == 0L || randomId == 0L)) {
                     AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                     return;
                 }
-                boolean sent = MessagesController.getInstance(account).markSecretMessageAsRead(dialogId, randomId);
+                addedProtection = protectedLocalKeys.add(key);
+                boolean sent;
+                GhostRpcClassifier.setAllowContentReadOnCurrentThread(true);
+                try {
+                    sent = MessagesController.getInstance(account).markMessageContentAsRead(rawMsgObj);
+                } finally {
+                    GhostRpcClassifier.setAllowContentReadOnCurrentThread(false);
+                }
                 if (sent) {
                     recordMarkedViewed(account, dialogId, msgId);
                     AndroidHelpers.showToast(null, Translator.get(Keys.MarkedAsViewed));
                 } else {
-                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
-                }
-                return;
-            }
-
-            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS);
-            if (req == null) {
-                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
-                return;
-            }
-            if (!addMessageIdToReadContentsRequest(req, msgId)) {
-                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
-                return;
-            }
-
-            if (GhostPolicy.isHideReadPotentiallyActive()) {
-                GhostRpcClassifier.allowRequest(req);
-            }
-            ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((response, error) -> {
-                if (error == null) {
-                    try {
-                        Class<?> affectedCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_AFFECTED);
-                        if (response != null && affectedCls != null && affectedCls.isInstance(response)) {
-                            TLRPC.TL_messages_affectedMessages res = new TLRPC.TL_messages_affectedMessages(response);
-                            MessagesController.getInstance(account).processNewDifferenceParams(-1, res.getPts(), -1, res.getPtsCount());
-                        }
-                    } catch (Throwable ignored) {}
-                    recordMarkedViewed(account, dialogId, msgId);
-                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkedAsViewed));
-                } else {
-                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
-                }
-            }));
-        } catch (Throwable t) {
-            Logger.e(t);
-            AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static boolean addMessageIdToReadContentsRequest(Object req, int msgId) {
-        try {
-            Class<?> cls = req.getClass();
-            String idField = Obfuscate.getFieldName("TLRPC$TL_messages_readMessageContents", "id");
-            Field f = ReflectHelper.findFieldIfExists(cls, idField);
-            if (f == null && !"id".equals(idField)) {
-                f = ReflectHelper.findFieldIfExists(cls, "id");
-            }
-            if (f == null) {
-                for (Field cand : cls.getDeclaredFields()) {
-                    if (!Modifier.isStatic(cand.getModifiers()) && ArrayList.class.isAssignableFrom(cand.getType())) {
-                        f = cand;
-                        break;
+                    if (addedProtection && !isMarkedViewed(account, dialogId, msgId)) {
+                        protectedLocalKeys.remove(key);
                     }
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 }
+            } catch (Throwable t) {
+                if (addedProtection && !isMarkedViewed(account, dialogId, msgId)) {
+                    protectedLocalKeys.remove(key);
+                }
+                Logger.e(t);
+                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
             }
-            if (f == null) return false;
-            f.setAccessible(true);
-            ArrayList<Integer> list = (ArrayList<Integer>) f.get(req);
-            if (list == null) {
-                list = new ArrayList<>();
-                f.set(req, list);
-            }
-            list.add(msgId);
-            return true;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
-        }
+        });
     }
 
     public static void trackSecretMedia(int account, long dialogId, int msgId) {
@@ -241,8 +187,8 @@ public class SecretMediaMarkViewed {
     static void recordMarkedViewed(int account, long dialogId, int msgId) {
         if (msgId == 0) return;
         ensureStateLoaded();
-        protectedLocalMids.add(msgId);
         String key = buildKey(account, dialogId, msgId);
+        protectedLocalKeys.add(key);
         synchronized (STATE_LOCK) {
             if (markedViewedKeys.add(key)) {
                 trimSet(markedViewedKeys, MAX_PERSISTED_KEYS);
@@ -287,18 +233,13 @@ public class SecretMediaMarkViewed {
      * @return {@code true} if all message IDs were protected and the cleanup call should be skipped.
      */
     static boolean filterProtectedMids(Object thisObj, Object[] args) {
-        if (protectedLocalMids.isEmpty()) return false;
+        if (protectedLocalKeys.isEmpty()) return false;
         ArrayList<?> midList = findMidArrayList(thisObj, args);
         if (midList == null || midList.isEmpty()) return false;
-        boolean removedAny = false;
-        Iterator<?> it = midList.iterator();
-        while (it.hasNext()) {
-            Object item = it.next();
-            if (item instanceof Integer && protectedLocalMids.contains(item)) {
-                it.remove();
-                removedAny = true;
-            }
-        }
+        long dialogId = extractDialogId(thisObj, args);
+        if (dialogId == 0L) return false;
+        int account = extractAccount(thisObj);
+        boolean removedAny = removeProtectedFromList(account, dialogId, midList);
         return removedAny && midList.isEmpty();
     }
 
@@ -308,8 +249,10 @@ public class SecretMediaMarkViewed {
      *
      * @return {@code true} if all entries became empty and the cleanup call should be skipped.
      */
-    static boolean filterProtectedSparseArray(Object[] args) {
-        if (protectedLocalMids.isEmpty() || args == null) return false;
+    static boolean filterProtectedSparseArray(Object thisObj, Object[] args) {
+        if (protectedLocalKeys.isEmpty() || args == null) return false;
+        long dialogId = extractDialogId(thisObj, args);
+        if (dialogId == 0L) return false;
         SparseArray<?> sparse = null;
         for (Object arg : args) {
             if (arg instanceof SparseArray) {
@@ -318,24 +261,86 @@ public class SecretMediaMarkViewed {
             }
         }
         if (sparse == null || sparse.size() == 0) return false;
+        int account = extractAccount(thisObj);
         boolean removedAny = false;
         for (int i = sparse.size() - 1; i >= 0; i--) {
             Object val = sparse.valueAt(i);
             if (!(val instanceof ArrayList)) continue;
             ArrayList<?> mids = (ArrayList<?>) val;
-            Iterator<?> it = mids.iterator();
-            while (it.hasNext()) {
-                Object item = it.next();
-                if (item instanceof Integer && protectedLocalMids.contains(item)) {
-                    it.remove();
-                    removedAny = true;
-                }
+            if (removeProtectedFromList(account, dialogId, mids)) {
+                removedAny = true;
             }
             if (mids.isEmpty()) {
                 sparse.removeAt(i);
             }
         }
         return removedAny && sparse.size() == 0;
+    }
+
+    private static boolean removeProtectedFromList(int account, long dialogId, ArrayList<?> mids) {
+        boolean removedAny = false;
+        Iterator<?> it = mids.iterator();
+        while (it.hasNext()) {
+            Object item = it.next();
+            if (item instanceof Integer
+                    && protectedLocalKeys.contains(buildKey(account, dialogId, (Integer) item))) {
+                it.remove();
+                removedAny = true;
+            }
+        }
+        return removedAny;
+    }
+
+    private static int extractAccount(Object thisObj) {
+        int acc = MessagesStorage.resolveAccountFromController(thisObj);
+        if (acc >= 0) return acc;
+        if (thisObj != null) {
+            Class<?> msCls = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
+            try {
+                for (Field f : thisObj.getClass().getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    if (msCls != null && msCls.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        int nested = MessagesStorage.resolveAccountFromController(f.get(thisObj));
+                        if (nested >= 0) return nested;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        try {
+            return Math.max(0, UserConfig.getSelectedAccount());
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static long extractDialogId(Object thisObj, Object[] args) {
+        if (args != null) {
+            for (Object arg : args) {
+                if (arg instanceof Long) {
+                    long v = (Long) arg;
+                    if (v != 0L) return v;
+                }
+            }
+        }
+        if (thisObj != null) {
+            Field uniqueLong = null;
+            int count = 0;
+            for (Field f : thisObj.getClass().getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == long.class) {
+                    uniqueLong = f;
+                    count++;
+                    if (count > 1) return 0L;
+                }
+            }
+            if (count == 1 && uniqueLong != null) {
+                try {
+                    uniqueLong.setAccessible(true);
+                    return uniqueLong.getLong(thisObj);
+                } catch (Throwable ignored) {}
+            }
+        }
+        return 0L;
     }
 
     private static ArrayList<?> findMidArrayList(Object thisObj, Object[] args) {
@@ -360,14 +365,6 @@ public class SecretMediaMarkViewed {
             } catch (Throwable ignored) {}
         }
         return null;
-    }
-
-    public static boolean isFeatureActive() {
-        return KeepDisappearingMedia.isEnabled();
-    }
-
-    private static boolean isOutMessage(Object rawMsg) {
-        return rawMsg != null && MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false);
     }
 
     private static boolean isEmptyMedia(Object rawMsg) {
@@ -420,20 +417,24 @@ public class SecretMediaMarkViewed {
         }
     }
 
-    private static void loadKeysInto(String raw, LinkedHashSet<String> target, boolean addProtectedMids) {
+    private static void loadKeysInto(String raw, LinkedHashSet<String> target, boolean addProtectedKeys) {
         if (raw == null || raw.isEmpty()) return;
         for (String line : raw.split("\n")) {
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
             target.add(trimmed);
-            if (addProtectedMids) {
-                Integer mid = parseMsgIdFromKey(trimmed);
-                if (mid != null && mid != 0) {
-                    protectedLocalMids.add(mid);
-                }
+            if (addProtectedKeys && isValidScopedKey(trimmed)) {
+                protectedLocalKeys.add(trimmed);
             }
         }
         trimSet(target, MAX_PERSISTED_KEYS);
+    }
+
+    private static boolean isValidScopedKey(String key) {
+        int first = key.indexOf(':');
+        int last = key.lastIndexOf(':');
+        Integer mid = parseMsgIdFromKey(key);
+        return first > 0 && last > first && mid != null && mid != 0;
     }
 
     private static void saveKeySetAsync(String prefKey, LinkedHashSet<String> set) {
@@ -452,8 +453,8 @@ public class SecretMediaMarkViewed {
         } catch (Throwable ignored) {}
     }
 
-    static void addProtectedMidForTest(int msgId) {
-        protectedLocalMids.add(msgId);
+    static void addProtectedKeyForTest(int account, long dialogId, int msgId) {
+        protectedLocalKeys.add(buildKey(account, dialogId, msgId));
     }
 
     static void resetStateForTest() {
@@ -461,7 +462,7 @@ public class SecretMediaMarkViewed {
             stateLoaded = true;
             trackedSecretKeys.clear();
             markedViewedKeys.clear();
-            protectedLocalMids.clear();
+            protectedLocalKeys.clear();
         }
     }
 }

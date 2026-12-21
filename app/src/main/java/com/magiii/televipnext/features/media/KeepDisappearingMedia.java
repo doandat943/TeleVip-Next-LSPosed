@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.ghost.GhostRpcClassifier;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
@@ -14,7 +15,6 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -34,9 +34,7 @@ public class KeepDisappearingMedia {
                     if (!isEnable) {
                         Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
                         Class<?> secretViewerClass = ClassLoad.getClass(ClassNames.SECRET_MEDIA_VIEWER);
-                        if (chatActivityClass == null && secretViewerClass == null) {
-                            return;
-                        }
+                        boolean hookedAny = false;
                         if (chatActivityClass != null) {
                             String readMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMessageRead");
                             if (readMethod != null && !readMethod.isEmpty()) {
@@ -49,6 +47,7 @@ public class KeepDisappearingMedia {
                                         }
                                     }
                                 });
+                                hookedAny = true;
                             }
                             String deleteMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMediaDelete");
                             if (deleteMethod != null
@@ -65,6 +64,7 @@ public class KeepDisappearingMedia {
                                         }
                                     }
                                 });
+                                hookedAny = true;
                             }
                         }
 
@@ -90,11 +90,17 @@ public class KeepDisappearingMedia {
                                         }
                                     }
                                 });
+                                hookedAny = true;
                             }
                         }
 
-                        hookMessagesControllerContentRead();
+                        if (hookMessagesControllerContentRead()) {
+                            hookedAny = true;
+                        }
 
+                        if (!hookedAny) {
+                            return;
+                        }
                         isEnable = true;
                         justInitialized = true;
                     }
@@ -135,10 +141,10 @@ public class KeepDisappearingMedia {
         return enabled && !isOutMessage && !alreadyMarkedViewed && (hasSecretTtl || trackedSecret);
     }
 
-    private static void hookMessagesControllerContentRead() {
+    private static boolean hookMessagesControllerContentRead() {
         Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
         Class<?> msgObjClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
-        if (mcClass == null || msgObjClass == null) return;
+        if (mcClass == null || msgObjClass == null) return false;
 
         String methodName = Obfuscate.getMethodName("MessagesController", "markMessageContentAsRead");
         Method target = methodName != null && !methodName.isEmpty()
@@ -148,13 +154,15 @@ public class KeepDisappearingMedia {
             target = ReflectHelper.findMethodExactIfExists(mcClass, "markMessageContentAsRead", msgObjClass);
         }
         if (target == null || Modifier.isStatic(target.getModifiers()) || target.getReturnType() != void.class) {
-            return;
+            return false;
         }
 
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isEnabled() || param.args == null || param.args.length != 1 || param.args[0] == null) {
+                if (!isEnabled()
+                        || GhostRpcClassifier.isContentReadAllowedOnCurrentThread()
+                        || param.args == null || param.args.length != 1 || param.args[0] == null) {
                     return;
                 }
                 MessageObject messageObject = new MessageObject(param.args[0]);
@@ -162,7 +170,7 @@ public class KeepDisappearingMedia {
                 if (message == null || message.get_Message() == null) return;
 
                 Object rawMsg = message.get_Message();
-                boolean out = MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false);
+                boolean out = SecretMediaSave.isOutMessage(rawMsg);
                 int account = param.thisObject != null
                         ? MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
                                 UserConfig.getSelectedAccount())
@@ -173,14 +181,12 @@ public class KeepDisappearingMedia {
                 boolean tracked = SecretMediaMarkViewed.isTrackedSecretMedia(account, dialogId, msgId);
                 boolean alreadyMarked = SecretMediaMarkViewed.isMarkedViewed(account, dialogId, msgId);
                 if (shouldBlockContentRead(isEnabled(), out, hasTtl, tracked, alreadyMarked)) {
-                    int ttlSec = SecretMediaSave.extractSecretTtlSeconds(rawMsg);
-                    File known = SecretMediaSave.rememberCachedFile(account, rawMsg);
-                    SecretMediaMarkViewed.trackSecretMedia(account, dialogId, msgId);
-                    SecretMediaSave.archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
+                    SecretMediaSave.captureSecretMedia(account, dialogId, rawMsg);
                     param.setResult(null);
                 }
             }
         });
+        return true;
     }
 
     private static boolean hasMethodWithArgCount(Class<?> cls, String name, int argCount) {
@@ -204,7 +210,7 @@ public class KeepDisappearingMedia {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (isEnabled()
-                                    || SecretMediaMarkViewed.filterProtectedSparseArray(param.args)) {
+                                    || SecretMediaMarkViewed.filterProtectedSparseArray(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
                         }

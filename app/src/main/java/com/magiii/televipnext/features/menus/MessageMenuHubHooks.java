@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
 import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
+import com.magiii.televipnext.features.media.KeepDisappearingMedia;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
 import com.magiii.televipnext.features.media.SecretMediaSave;
@@ -205,7 +206,7 @@ public final class MessageMenuHubHooks {
                 case MenuHubConfig.MSG_LOCAL_DELETE:
                     return ShowDeletedMessages.isAnyScopeEnabled() ? null : settingKey;
                 case MenuHubConfig.MSG_MARK_SECRET_VIEWED:
-                    return SecretMediaMarkViewed.isFeatureActive() ? null : settingKey;
+                    return KeepDisappearingMedia.isEnabled() ? null : settingKey;
                 default:
                     return null;
             }
@@ -422,7 +423,7 @@ public final class MessageMenuHubHooks {
                 ctx -> SecretMediaMarkViewed.isEligibleForMessage(ctx.rawMsgObj, ctx.account),
                 Keys.KeepDisappearingMedia,
                 ctx -> {
-                    if (ctx.rawMsgObj == null || SecretMediaMarkViewed.isFeatureActive()) return false;
+                    if (ctx.rawMsgObj == null || KeepDisappearingMedia.isEnabled()) return false;
                     com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Message owner =
                             new MessageObject(ctx.rawMsgObj).getMessageOwner();
                     return owner != null && owner.get_Message() != null

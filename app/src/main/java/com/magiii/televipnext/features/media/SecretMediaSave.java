@@ -74,7 +74,7 @@ public class SecretMediaSave {
                             BaseMethodHook secretFalseHook = new BaseMethodHook() {
                                 @Override
                                 protected void beforeMethod(MethodHookParam param) {
-                                    if (KeepDisappearingMedia.isEnabled()) {
+                                    if (KeepDisappearingMedia.isEnabled() && !isOutMessageObject(param.thisObject)) {
                                         param.setResult(false);
                                     }
                                 }
@@ -105,15 +105,13 @@ public class SecretMediaSave {
                                                     TLRPC.Message message = messageObject.getMessageOwner();
                                                     if (message != null && message.get_Message() != null) {
                                                         Object rawMsg = message.get_Message();
-                                                        if (hasSecretTtl(rawMsg)) {
-                                                            int account = UserConfig.getSelectedAccount();
-                                                            int ttlSec = extractSecretTtlSeconds(rawMsg);
-                                                            File known = rememberCachedFile(account, rawMsg);
-                                                            long dialogId = messageObject.getDialogId();
-                                                            SecretMediaMarkViewed.trackSecretMedia(account, dialogId, message.getId());
-                                                            archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
+                                                        if (!isOutMessage(rawMsg)) {
+                                                            captureSecretMedia(
+                                                                    UserConfig.getSelectedAccount(),
+                                                                    messageObject.getDialogId(),
+                                                                    rawMsg);
+                                                            clearSecretTtl(rawMsg);
                                                         }
-                                                        clearSecretTtl(rawMsg);
                                                     }
                                                 }
                                                 bindPhotoViewerToActivity(messageCell);
@@ -164,7 +162,8 @@ public class SecretMediaSave {
                     int account = MessagesStorage.resolveAccountFromController(param.thisObject);
                     if (account < 0) account = UserConfig.getSelectedAccount();
 
-                    File cached = getCachedSecretPath(account, msgId);
+                    long dialogId = MessageObject.resolveDialogId(null, param.args[0]);
+                    File cached = getCachedSecretPath(account, dialogId, msgId);
                     if (cached != null && cached.exists()) {
                         param.setResult(cached);
                     }
@@ -174,26 +173,37 @@ public class SecretMediaSave {
             }
         };
 
-        Set<Method> targets = new LinkedHashSet<>();
-        for (Method m : fileLoaderCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            if (pt.length >= 1 && pt.length <= 3 && pt[0] == msgCls) {
-                boolean allTailBool = true;
-                for (int i = 1; i < pt.length; i++) {
-                    if (pt[i] != boolean.class) {
-                        allTailBool = false;
-                        break;
-                    }
-                }
-                if (allTailBool) {
-                    targets.add(m);
-                }
-            }
-        }
-        for (Method m : targets) {
+        for (Method m : FileLoader.findPathToMessageOverloads(fileLoaderCls, msgCls)) {
             HMethod.hookMethod(m, pathFallbackHook);
         }
+    }
+
+    static boolean isOutMessage(Object rawMsg) {
+        return rawMsg != null && MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false);
+    }
+
+    static boolean isOutMessageObject(Object msgObj) {
+        if (msgObj == null) return false;
+        Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+        return isOutMessage(owner);
+    }
+
+    /**
+     * Caches the local file path, tracks the message for manual "Mark as viewed", and archives
+     * incoming secret/view-once media into Vault before its TTL fields are mutated.
+     */
+    static File captureSecretMedia(int account, long dialogId, Object rawMsg) {
+        if (rawMsg == null || isOutMessage(rawMsg) || !hasSecretTtl(rawMsg)) return null;
+        int msgId = new TLRPC.Message(rawMsg).getId();
+        if (msgId == 0) return null;
+        if (dialogId == 0L) {
+            dialogId = MessageObject.resolveDialogId(null, rawMsg);
+        }
+        int ttlSec = extractSecretTtlSeconds(rawMsg);
+        File known = rememberCachedFile(account, dialogId, rawMsg);
+        SecretMediaMarkViewed.trackSecretMedia(account, dialogId, msgId);
+        archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
+        return known;
     }
 
     /**
@@ -201,20 +211,23 @@ public class SecretMediaSave {
      * {@code ttl} / {@code ttl_seconds} fields are cleared (Telegram stores TTL media in
      * {@code MEDIA_DIR_CACHE}, whereas non-TTL lookups check {@code MEDIA_DIR_IMAGE}/{@code VIDEO}).
      */
-    public static File rememberCachedFile(int account, Object rawMessageOwner) {
+    public static File rememberCachedFile(int account, long dialogId, Object rawMessageOwner) {
         if (rawMessageOwner == null) return null;
         try {
             int msgId = new TLRPC.Message(rawMessageOwner).getId();
             if (msgId == 0) return null;
+            if (dialogId == 0L) {
+                dialogId = MessageObject.resolveDialogId(null, rawMessageOwner);
+            }
 
-            File existing = getCachedSecretPath(account, msgId);
+            File existing = getCachedSecretPath(account, dialogId, msgId);
             if (existing != null && existing.exists() && existing.length() > 0) {
                 return existing;
             }
 
-            File resolved = resolveSecretMediaFile(account, rawMessageOwner);
+            File resolved = resolveSecretMediaFile(account, dialogId, rawMessageOwner);
             if (resolved != null && resolved.exists() && resolved.length() > 0) {
-                putCachedSecretPath(account, msgId, resolved);
+                putCachedSecretPath(account, dialogId, msgId, resolved);
                 return resolved;
             }
         } catch (Throwable ignored) {}
@@ -226,12 +239,15 @@ public class SecretMediaSave {
      * cache path and Telegram's {@code FileLoader#getPathToMessage} overloads (including
      * {@code forceCache = true}).
      */
-    public static File resolveSecretMediaFile(int account, Object rawMessageOwner) {
+    public static File resolveSecretMediaFile(int account, long dialogId, Object rawMessageOwner) {
         if (rawMessageOwner == null) return null;
         try {
             int msgId = new TLRPC.Message(rawMessageOwner).getId();
+            if (dialogId == 0L) {
+                dialogId = MessageObject.resolveDialogId(null, rawMessageOwner);
+            }
             if (msgId != 0) {
-                File remembered = getCachedSecretPath(account, msgId);
+                File remembered = getCachedSecretPath(account, dialogId, msgId);
                 if (remembered != null && remembered.exists() && remembered.length() > 0) {
                     return remembered;
                 }
@@ -281,14 +297,16 @@ public class SecretMediaSave {
         return null;
     }
 
-    static void putCachedSecretPath(int account, int msgId, File file) {
+    static void putCachedSecretPath(int account, long dialogId, int msgId, File file) {
         if (msgId == 0 || file == null) return;
-        cachedSecretPaths.put(account + ":" + msgId, file);
+        if (msgId < 0 && dialogId == 0L) return;
+        cachedSecretPaths.put(account + ":" + dialogId + ":" + msgId, file);
     }
 
-    static File getCachedSecretPath(int account, int msgId) {
+    static File getCachedSecretPath(int account, long dialogId, int msgId) {
         if (msgId == 0) return null;
-        return cachedSecretPaths.get(account + ":" + msgId);
+        if (msgId < 0 && dialogId == 0L) return null;
+        return cachedSecretPaths.get(account + ":" + dialogId + ":" + msgId);
     }
 
     static void clearCachedSecretPathsForTest() {
@@ -339,7 +357,7 @@ public class SecretMediaSave {
         try {
             final TLRPC.Message wrap = new TLRPC.Message(rawMsg);
             final int msgId = wrap.getId();
-            if (msgId <= 0) return;
+            if (msgId == 0) return;
 
             long resolvedSenderId = TLRPC.Peer.toDialogId(MappedReflect.getObject(rawMsg, "TLRPC$Message", "from_id"));
             if (resolvedSenderId == 0L) {
@@ -384,7 +402,7 @@ public class SecretMediaSave {
         ModuleStorage.getStorage().post(() -> {
             try {
                 File src = (knownFile != null && knownFile.isFile() && knownFile.length() > 0L)
-                        ? knownFile : resolveSecretMediaFile(account, rawMsg);
+                        ? knownFile : resolveSecretMediaFile(account, dialogId, rawMsg);
                 if (src == null || !src.isFile() || src.length() <= 0L) {
                     src = VaultMediaStore.resolveLocalMediaFile(account, rawMsg);
                 }
@@ -392,7 +410,7 @@ public class SecretMediaSave {
                         ? VaultMediaStore.backupSecretMediaFile(account, dialogId, msgId, src)
                         : "";
                 if (!savedPath.isEmpty()) {
-                    putCachedSecretPath(account, msgId, new File(savedPath));
+                    putCachedSecretPath(account, dialogId, msgId, new File(savedPath));
                 }
                 VaultDatabase vaultDb = VaultDatabase.getInstance();
                 if (vaultDb != null && (attempt == 0 || !savedPath.isEmpty())) {

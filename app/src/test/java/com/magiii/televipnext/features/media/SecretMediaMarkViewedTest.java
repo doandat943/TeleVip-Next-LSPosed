@@ -14,11 +14,22 @@ import static org.junit.Assert.assertTrue;
 public class SecretMediaMarkViewedTest {
 
     @SuppressWarnings("unused")
+    private static class FakeController {
+        final int currentAccount;
+
+        FakeController(int currentAccount) {
+            this.currentAccount = currentAccount;
+        }
+    }
+
+    @SuppressWarnings("unused")
     private static class FakeEmptyMediaRunnable {
         final byte a = 2;
+        final long c;
         final ArrayList<Integer> d;
 
-        FakeEmptyMediaRunnable(ArrayList<Integer> d) {
+        FakeEmptyMediaRunnable(long dialogId, ArrayList<Integer> d) {
+            this.c = dialogId;
             this.d = d;
         }
     }
@@ -75,24 +86,56 @@ public class SecretMediaMarkViewedTest {
 
     @Test
     public void filterProtectedMidsHandlesArgListsAndMergedRunnables() {
-        SecretMediaMarkViewed.addProtectedMidForTest(42);
-        SecretMediaMarkViewed.addProtectedMidForTest(99);
+        long dialogA = 123L;
+        long dialogB = 456L;
+        long secretA = 0x4000000000000001L;
+        long secretB = 0x4000000000000002L;
+        FakeController acc0 = new FakeController(0);
+        FakeController acc1 = new FakeController(1);
 
-        // All mids protected -> returns true (skip entire cleanup)
+        SecretMediaMarkViewed.addProtectedKeyForTest(0, dialogA, 42);
+        SecretMediaMarkViewed.addProtectedKeyForTest(0, dialogA, 99);
+        SecretMediaMarkViewed.addProtectedKeyForTest(0, secretA, -12);
+
+        // All mids protected on matching (account, dialogId) -> skip entire cleanup
         ArrayList<Integer> allProtected = new ArrayList<>(Arrays.asList(42, 99));
-        assertTrue(SecretMediaMarkViewed.filterProtectedMids(null, new Object[]{allProtected, 123L}));
+        assertTrue(SecretMediaMarkViewed.filterProtectedMids(acc0, new Object[]{allProtected, dialogA}));
         assertTrue(allProtected.isEmpty());
+
+        // Same mids on another dialog MUST NOT be protected
+        ArrayList<Integer> otherDialog = new ArrayList<>(Arrays.asList(42, 99));
+        assertFalse(SecretMediaMarkViewed.filterProtectedMids(acc0, new Object[]{otherDialog, dialogB}));
+        assertEquals(Arrays.asList(42, 99), otherDialog);
+
+        // Same mids on another account MUST NOT be protected
+        ArrayList<Integer> otherAccount = new ArrayList<>(Arrays.asList(42, 99));
+        assertFalse(SecretMediaMarkViewed.filterProtectedMids(acc1, new Object[]{otherAccount, dialogA}));
+        assertEquals(Arrays.asList(42, 99), otherAccount);
 
         // Mixed list -> removes only protected mids and returns false (let remaining proceed)
         ArrayList<Integer> mixed = new ArrayList<>(Arrays.asList(42, 77, 99));
-        assertFalse(SecretMediaMarkViewed.filterProtectedMids(null, new Object[]{mixed, 123L}));
+        assertFalse(SecretMediaMarkViewed.filterProtectedMids(acc0, new Object[]{mixed, dialogA}));
         assertEquals(Arrays.asList(77), mixed);
 
-        // R8-extracted Runnable carrying ArrayList in an instance field
+        // Missing dialogId -> never cross-match another dialog
+        ArrayList<Integer> noDialog = new ArrayList<>(Arrays.asList(42));
+        assertFalse(SecretMediaMarkViewed.filterProtectedMids(acc0, new Object[]{noDialog}));
+        assertEquals(Arrays.asList(42), noDialog);
+
+        // R8-extracted Runnable carrying dialogId (long) and mids (ArrayList) in instance fields
         ArrayList<Integer> runnableList = new ArrayList<>(Arrays.asList(42));
-        FakeEmptyMediaRunnable runnable = new FakeEmptyMediaRunnable(runnableList);
+        FakeEmptyMediaRunnable runnable = new FakeEmptyMediaRunnable(dialogA, runnableList);
         assertTrue(SecretMediaMarkViewed.filterProtectedMids(runnable, new Object[0]));
         assertTrue(runnableList.isEmpty());
+
+        // Negative Secret Chat msgId isolated per Secret Chat dialogId
+        ArrayList<Integer> secretListA = new ArrayList<>(Arrays.asList(-12));
+        assertTrue(SecretMediaMarkViewed.filterProtectedMids(new FakeEmptyMediaRunnable(secretA, secretListA), new Object[0]));
+        assertTrue(secretListA.isEmpty());
+
+        ArrayList<Integer> secretListB = new ArrayList<>(Arrays.asList(-12));
+        assertFalse(SecretMediaMarkViewed.filterProtectedMids(new FakeEmptyMediaRunnable(secretB, secretListB), new Object[0]));
+        assertEquals(Arrays.asList(-12), secretListB);
     }
 
     @Test

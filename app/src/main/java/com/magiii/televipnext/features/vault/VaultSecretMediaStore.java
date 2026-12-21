@@ -22,7 +22,7 @@ final class VaultSecretMediaStore {
     private VaultSecretMediaStore() {}
 
     static boolean saveSecretMediaSync(VaultDatabase owner, SecretMediaEntry entry) {
-        if (entry == null || entry.dialogId == 0L || entry.msgId <= 0) return false;
+        if (entry == null || entry.dialogId == 0L || entry.msgId == 0) return false;
         return saveSecretMediaBatchSync(owner, java.util.Collections.singletonList(entry)) > 0;
     }
 
@@ -37,7 +37,7 @@ final class VaultSecretMediaStore {
             db.beginTransaction();
             inTx = true;
             for (SecretMediaEntry entry : entries) {
-                if (entry == null || entry.dialogId == 0L || entry.msgId <= 0) continue;
+                if (entry == null || entry.dialogId == 0L || entry.msgId == 0) continue;
                 upsertSecretMedia(db, entry);
                 applied.add(entry);
             }
@@ -203,7 +203,7 @@ final class VaultSecretMediaStore {
     }
 
     static int deleteSecretMediaEntry(VaultDatabase owner, int account, long dialogId, int msgId) {
-        if (dialogId == 0L || msgId <= 0) return 0;
+        if (dialogId == 0L || msgId == 0) return 0;
         VaultDatabase.removeMediaPathCache(account, dialogId, msgId, false);
         try {
             SQLiteDatabase db = owner.getWritableDatabase();

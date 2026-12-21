@@ -335,12 +335,13 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public static String getCachedMediaPath(int account, long dialogId, int msgId, boolean isChannel) {
-        if (msgId <= 0) return "";
+        if (msgId == 0) return "";
         if (dialogId != 0L) {
             String exact = MEDIA_PATH_CACHE.get(cacheKey(account, dialogId, msgId));
             if (exact != null && !exact.isEmpty()) return exact;
         }
-        if (!isChannel) {
+        // Negative IDs are local Secret Chat counters that collide across dialogs, so never fall back to dialog 0.
+        if (!isChannel && msgId > 0) {
             String byMsg = MEDIA_PATH_CACHE.get(cacheKey(account, 0L, msgId));
             if (byMsg != null && !byMsg.isEmpty()) return byMsg;
         }
@@ -348,7 +349,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public static void putMediaPathCache(int account, long dialogId, int msgId, boolean isChannel, String mediaPath) {
-        if (msgId <= 0 || mediaPath == null || mediaPath.isEmpty()) return;
+        if (msgId == 0 || mediaPath == null || mediaPath.isEmpty()) return;
+        if (msgId < 0 && dialogId == 0L) return;
         if (MEDIA_PATH_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
             MEDIA_PATH_CACHE.clear();
             cacheWarmed = false;
@@ -356,16 +358,17 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         if (dialogId != 0L) {
             MEDIA_PATH_CACHE.put(cacheKey(account, dialogId, msgId), mediaPath);
         }
-        if (!isChannel) {
+        if (!isChannel && msgId > 0) {
             MEDIA_PATH_CACHE.put(cacheKey(account, 0L, msgId), mediaPath);
         }
     }
 
     static void removeMediaPathCache(int account, long dialogId, int msgId, boolean isChannel) {
+        if (msgId == 0) return;
         if (dialogId != 0L) {
             MEDIA_PATH_CACHE.remove(cacheKey(account, dialogId, msgId));
         }
-        if (!isChannel) {
+        if (!isChannel && msgId > 0) {
             MEDIA_PATH_CACHE.remove(cacheKey(account, 0L, msgId));
         }
     }

@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
@@ -12,8 +13,6 @@ import com.magiii.televipnext.xposed.HMethod;
 
 import java.io.File;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -37,23 +36,7 @@ public final class VaultMediaHooks {
 
             if (!INSTALLED.compareAndSet(false, true)) return;
 
-            Set<Method> targets = new LinkedHashSet<>();
-            for (Method m : fileLoaderCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length >= 1 && pt.length <= 3 && pt[0] == msgCls) {
-                    boolean allTailBool = true;
-                    for (int i = 1; i < pt.length; i++) {
-                        if (pt[i] != boolean.class) {
-                            allTailBool = false;
-                            break;
-                        }
-                    }
-                    if (allTailBool) {
-                        targets.add(m);
-                    }
-                }
-            }
+            Set<Method> targets = FileLoader.findPathToMessageOverloads(fileLoaderCls, msgCls);
             if (targets.isEmpty()) {
                 INSTALLED.set(false);
                 return;
@@ -69,7 +52,7 @@ public final class VaultMediaHooks {
 
                         Object rawMsg = param.args[0];
                         int msgId = MappedReflect.getInt(rawMsg, "TLRPC$Message", "id", 0);
-                        if (msgId <= 0) return;
+                        if (msgId == 0) return;
 
                         int account = MessagesStorage.resolveAccountFromController(param.thisObject);
                         if (account < 0) account = UserConfig.getSelectedAccount();

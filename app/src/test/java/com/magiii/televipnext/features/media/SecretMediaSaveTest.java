@@ -3,9 +3,12 @@ package com.magiii.televipnext.features.media;
 import org.junit.After;
 import org.junit.Test;
 
+import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
+
 import java.io.File;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -27,7 +30,22 @@ public class SecretMediaSaveTest {
     @SuppressWarnings("unused")
     private static class FakeMessage {
         int ttl;
+        boolean out;
         FakeMedia media;
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeMsgObjWithOwner {
+        FakeMessage messageOwner;
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeFileLoader {
+        File getPathToMessage(FakeMessage m) { return null; }
+        File getPathToMessage(FakeMessage m, boolean forceCache) { return null; }
+        File getPathToMessage(FakeMessage m, boolean forceCache, boolean useExt) { return null; }
+        File other(FakeMessage m, int x) { return null; }
+        static File staticMethod(FakeMessage m) { return null; }
     }
 
     @SuppressWarnings("unused")
@@ -118,22 +136,25 @@ public class SecretMediaSaveTest {
     }
 
     @Test
-    public void cachedSecretPathsIsolatesAccountsAndBoundsCapacity() {
+    public void cachedSecretPathsIsolatesAccountsDialogsAndBoundsCapacity() {
         SecretMediaSave.clearCachedSecretPathsForTest();
-        File f0 = new File("/tmp/a0_m1.jpg");
-        File f1 = new File("/tmp/a1_m1.jpg");
-        SecretMediaSave.putCachedSecretPath(0, 1, f0);
-        SecretMediaSave.putCachedSecretPath(1, 1, f1);
+        File f0d1 = new File("/tmp/a0_d1_m1.jpg");
+        File f0d2 = new File("/tmp/a0_d2_m1.jpg");
+        File f1d1 = new File("/tmp/a1_d1_m1.jpg");
+        SecretMediaSave.putCachedSecretPath(0, 100L, 1, f0d1);
+        SecretMediaSave.putCachedSecretPath(0, 200L, 1, f0d2);
+        SecretMediaSave.putCachedSecretPath(1, 100L, 1, f1d1);
 
-        assertEquals(f0, SecretMediaSave.getCachedSecretPath(0, 1));
-        assertEquals(f1, SecretMediaSave.getCachedSecretPath(1, 1));
-        assertNull(SecretMediaSave.getCachedSecretPath(0, 999));
+        assertEquals(f0d1, SecretMediaSave.getCachedSecretPath(0, 100L, 1));
+        assertEquals(f0d2, SecretMediaSave.getCachedSecretPath(0, 200L, 1));
+        assertEquals(f1d1, SecretMediaSave.getCachedSecretPath(1, 100L, 1));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 100L, 999));
 
         for (int i = 10; i < 90; i++) {
-            SecretMediaSave.putCachedSecretPath(0, i, new File("/tmp/m_" + i + ".jpg"));
+            SecretMediaSave.putCachedSecretPath(0, 100L, i, new File("/tmp/m_" + i + ".jpg"));
         }
-        assertNull(SecretMediaSave.getCachedSecretPath(0, 10));
-        assertEquals(new File("/tmp/m_89.jpg"), SecretMediaSave.getCachedSecretPath(0, 89));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 100L, 10));
+        assertEquals(new File("/tmp/m_89.jpg"), SecretMediaSave.getCachedSecretPath(0, 100L, 89));
         SecretMediaSave.clearCachedSecretPathsForTest();
     }
 
@@ -153,12 +174,45 @@ public class SecretMediaSaveTest {
     }
 
     @Test
-    public void negativeSecretChatMessageIdsAreCached() {
+    public void negativeSecretChatMessageIdsAreCachedPerDialog() {
         SecretMediaSave.clearCachedSecretPathsForTest();
-        File secretFile = new File("/tmp/secret_neg.jpg");
-        SecretMediaSave.putCachedSecretPath(0, -42, secretFile);
-        assertEquals(secretFile, SecretMediaSave.getCachedSecretPath(0, -42));
-        assertNull(SecretMediaSave.getCachedSecretPath(0, 0));
+        long secretA = 0x4000000000000001L;
+        long secretB = 0x4000000000000002L;
+        File fileA = new File("/tmp/secret_a.jpg");
+        File fileB = new File("/tmp/secret_b.jpg");
+
+        SecretMediaSave.putCachedSecretPath(0, secretA, -42, fileA);
+        SecretMediaSave.putCachedSecretPath(0, secretB, -42, fileB);
+        SecretMediaSave.putCachedSecretPath(0, 0L, -42, new File("/tmp/ignored.jpg"));
+
+        assertEquals(fileA, SecretMediaSave.getCachedSecretPath(0, secretA, -42));
+        assertEquals(fileB, SecretMediaSave.getCachedSecretPath(0, secretB, -42));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 0L, -42));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, secretA, 0));
         SecretMediaSave.clearCachedSecretPathsForTest();
+    }
+
+    @Test
+    public void outgoingMessageDetectionAndFileLoaderOverloadDiscovery() {
+        FakeMessage outgoing = new FakeMessage();
+        outgoing.out = true;
+        FakeMessage incoming = new FakeMessage();
+        incoming.out = false;
+
+        assertTrue(SecretMediaSave.isOutMessage(outgoing));
+        assertFalse(SecretMediaSave.isOutMessage(incoming));
+        assertFalse(SecretMediaSave.isOutMessage(null));
+
+        FakeMsgObjWithOwner moOut = new FakeMsgObjWithOwner();
+        moOut.messageOwner = outgoing;
+        FakeMsgObjWithOwner moIn = new FakeMsgObjWithOwner();
+        moIn.messageOwner = incoming;
+        assertTrue(SecretMediaSave.isOutMessageObject(moOut));
+        assertFalse(SecretMediaSave.isOutMessageObject(moIn));
+        assertFalse(SecretMediaSave.isOutMessageObject(null));
+
+        Set<Method> overloads = FileLoader.findPathToMessageOverloads(FakeFileLoader.class, FakeMessage.class);
+        assertEquals(3, overloads.size());
+        assertTrue(FileLoader.findPathToMessageOverloads(null, FakeMessage.class).isEmpty());
     }
 }
