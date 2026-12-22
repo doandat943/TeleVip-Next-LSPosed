@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -40,12 +41,29 @@ final class DesignAtmosphereTabBuilder {
 
     private DesignAtmosphereTabBuilder() {}
 
+    private static final String[] CATEGORY_KEYS = new String[]{
+            Keys.DesignAtmosphereCatAll,
+            Keys.DesignAtmosphereCatVietnam,
+            Keys.DesignAtmosphereCatFestivals,
+            Keys.DesignAtmosphereCatCulture,
+            Keys.DesignAtmosphereCatStyle
+    };
+
+    private static final AtmospherePack.Category[] CATEGORY_VALUES = new AtmospherePack.Category[]{
+            null,
+            AtmospherePack.Category.VIETNAM,
+            AtmospherePack.Category.FESTIVALS,
+            AtmospherePack.Category.CULTURE,
+            AtmospherePack.Category.STYLE
+    };
+
     static void populateAtmosphereTab(
             final Activity activity,
             final LinearLayout page,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
+            final int[] selectedCategoryHolder,
             final boolean[] telegramExpanded,
             final Runnable notifyAndRebind,
             final UiSheetScope ui) {
@@ -94,42 +112,77 @@ final class DesignAtmosphereTabBuilder {
 
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
 
-        List<AtmospherePack> allPacks = AtmospherePacks.allBuiltIn();
-        LinearLayout packGrid = new LinearLayout(activity);
+        final LinearLayout packGrid = new LinearLayout(activity);
         packGrid.setOrientation(LinearLayout.VERTICAL);
         packGrid.setPadding(
                 AndroidHelpers.dp(activity, 12),
-                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 8),
                 AndroidHelpers.dp(activity, 12),
                 AndroidHelpers.dp(activity, 10));
 
-        for (int rowIdx = 0; rowIdx < allPacks.size(); rowIdx += 2) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
-            row.setLayoutParams(rLp);
+        final int initialCat = Math.max(0, Math.min(CATEGORY_VALUES.length - 1, selectedCategoryHolder[0]));
+        selectedCategoryHolder[0] = initialCat;
 
-            for (int col = 0; col < 2; col++) {
-                int idx = rowIdx + col;
-                if (idx >= allPacks.size()) break;
-                final AtmospherePack pk = allPacks.get(idx);
-                boolean selected = AtmosphereEngine.MODE_PACK.equals(cfg.atmosphereMode)
-                        && pk.id.equals(cfg.atmospherePackId);
-                LinearLayout tile = DesignStudioWidgets.buildPackGridTile(activity, p, mediumTf, rtl, pk, selected, () -> {
-                    if (!selected) {
-                        DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_PACK, pk.id);
-                        notifyAndRebind.run();
-                    }
-                });
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) tLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                else tLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                row.addView(tile, tLp);
+        HorizontalScrollView catScroll = new HorizontalScrollView(activity);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        catScroll.setClipToPadding(false);
+        catScroll.setPadding(
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 2));
+
+        LinearLayout catRow = new LinearLayout(activity);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        final TextView[] catChips = new TextView[CATEGORY_KEYS.length];
+
+        final Runnable refreshChips = () -> {
+            for (int i = 0; i < catChips.length; i++) {
+                TextView chip = catChips[i];
+                if (chip == null) continue;
+                boolean active = (i == selectedCategoryHolder[0]);
+                GradientDrawable cbg = new GradientDrawable();
+                cbg.setCornerRadius(AndroidHelpers.dp(activity, 14));
+                cbg.setColor(active ? p.accentSoft : p.pillFillTop);
+                cbg.setStroke(Math.max(1, AndroidHelpers.dp(activity, active ? 1.3f : 0.75f)),
+                        active ? p.accentBlue : p.divider);
+                chip.setBackground(cbg);
+                chip.setTextColor(active ? p.tokens.accentText : p.textSecondary);
             }
-            packGrid.addView(row);
+        };
+
+        for (int i = 0; i < CATEGORY_KEYS.length; i++) {
+            final int catIdx = i;
+            TextView chip = new TextView(activity);
+            chip.setText(Translator.get(CATEGORY_KEYS[i]));
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            chip.setTypeface(mediumTf);
+            chip.setSingleLine(true);
+            chip.setPadding(
+                    AndroidHelpers.dp(activity, 12),
+                    AndroidHelpers.dp(activity, 6),
+                    AndroidHelpers.dp(activity, 12),
+                    AndroidHelpers.dp(activity, 6));
+            chip.setOnClickListener(v -> {
+                if (selectedCategoryHolder[0] != catIdx) {
+                    selectedCategoryHolder[0] = catIdx;
+                    refreshChips.run();
+                    populatePackGrid(activity, packGrid, p, mediumTf, rtl, cfg,
+                            CATEGORY_VALUES[catIdx], notifyAndRebind);
+                }
+            });
+            LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+            if (i < CATEGORY_KEYS.length - 1) cLp.setMarginEnd(AndroidHelpers.dp(activity, 6));
+            catChips[i] = chip;
+            catRow.addView(chip, cLp);
         }
+        refreshChips.run();
+        catScroll.addView(catRow);
+        packsCard.addView(catScroll, UiSheetComponents.matchWrap());
+
+        populatePackGrid(activity, packGrid, p, mediumTf, rtl, cfg,
+                CATEGORY_VALUES[initialCat], notifyAndRebind);
         packsCard.addView(packGrid);
 
         if (activePack.isActive() && !activePack.subtitleKey.isEmpty()) {
@@ -195,6 +248,52 @@ final class DesignAtmosphereTabBuilder {
         tgCard.setAlpha(isOff ? 0.45f : 1f);
         UiSheetComponents.setGroupInteractive(tgCard, !isOff);
         page.addView(tgCard, UiSheetComponents.topMarginLp(activity, 12));
+    }
+
+    private static void populatePackGrid(
+            Activity activity,
+            LinearLayout packGrid,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            DesignConfig.State cfg,
+            AtmospherePack.Category category,
+            Runnable notifyAndRebind) {
+        packGrid.removeAllViews();
+        List<AtmospherePack> visiblePacks = AtmospherePacks.byCategory(category);
+        for (int rowIdx = 0; rowIdx < visiblePacks.size(); rowIdx += 2) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
+            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
+            row.setLayoutParams(rLp);
+
+            for (int col = 0; col < 2; col++) {
+                int idx = rowIdx + col;
+                if (idx >= visiblePacks.size()) {
+                    View spacer = new View(activity);
+                    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, 0, 1f);
+                    sLp.setMarginStart(AndroidHelpers.dp(activity, 4));
+                    row.addView(spacer, sLp);
+                    break;
+                }
+                final AtmospherePack pk = visiblePacks.get(idx);
+                boolean selected = AtmosphereEngine.MODE_PACK.equals(cfg.atmosphereMode)
+                        && pk.id.equals(cfg.atmospherePackId);
+                LinearLayout tile = DesignStudioWidgets.buildPackGridTile(activity, p, mediumTf, rtl, pk, selected, () -> {
+                    if (!selected) {
+                        DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_PACK, pk.id);
+                        notifyAndRebind.run();
+                    }
+                });
+                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col == 0) tLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else tLp.setMarginStart(AndroidHelpers.dp(activity, 4));
+                row.addView(tile, tLp);
+            }
+            packGrid.addView(row);
+        }
     }
 
     private static FrameLayout buildAtmospherePreviewBanner(

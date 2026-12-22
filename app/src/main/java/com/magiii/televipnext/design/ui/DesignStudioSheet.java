@@ -116,7 +116,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background tint neutral tinted gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks banh chung la dong la te li xi hoa mai hoa dao happy new year diwali diya quran islamic arabesque fanous egypt pharaoh pyramid nordic aurora gothic rose cathedral vaporwave synthwave baroque crown botanical eucalyptus theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background tint neutral tinted gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
@@ -182,6 +182,7 @@ public final class DesignStudioSheet {
             initialUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
 
             final int[] savedMaterialScrollX = {-1};
+            final int[] savedAtmosphereCategory = {0};
             final boolean[] tgThemeExpanded = {false};
             final boolean[] tgAtmosphereExpanded = {false};
             final Runnable[] rebindAll = new Runnable[1];
@@ -214,7 +215,7 @@ public final class DesignStudioSheet {
                 DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
                         fresh, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                        fresh, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, freshUi);
+                        fresh, mediumTf, rtl, savedAtmosphereCategory, tgAtmosphereExpanded, notifyAndRebind, freshUi);
                 DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
                         fresh, mediumTf, rtl, glassSupported, notifyGlass, freshUi);
 
@@ -228,7 +229,7 @@ public final class DesignStudioSheet {
             DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
                     initialPalette, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                    initialPalette, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, initialUi);
+                    initialPalette, mediumTf, rtl, savedAtmosphereCategory, tgAtmosphereExpanded, notifyAndRebind, initialUi);
             DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
                     initialPalette, mediumTf, rtl, glassSupported, notifyGlass, initialUi);
 

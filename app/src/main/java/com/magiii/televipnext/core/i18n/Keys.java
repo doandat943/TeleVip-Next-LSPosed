@@ -1407,6 +1407,11 @@ public class Keys {
     public static final String DesignAtmosphereIntensity = "DesignAtmosphereIntensity";
     public static final String DesignAtmosphereTelegramOverlay = "DesignAtmosphereTelegramOverlay";
     public static final String DesignAtmosphereTelegramOverlayDesc = "DesignAtmosphereTelegramOverlayDesc";
+    public static final String DesignAtmosphereCatAll = "DesignAtmosphereCatAll";
+    public static final String DesignAtmosphereCatVietnam = "DesignAtmosphereCatVietnam";
+    public static final String DesignAtmosphereCatFestivals = "DesignAtmosphereCatFestivals";
+    public static final String DesignAtmosphereCatCulture = "DesignAtmosphereCatCulture";
+    public static final String DesignAtmosphereCatStyle = "DesignAtmosphereCatStyle";
     public static final String DesignPackVietnamNonLa = "DesignPackVietnamNonLa";
     public static final String DesignPackVietnamNonLaDesc = "DesignPackVietnamNonLaDesc";
     public static final String DesignGreetingVietnamNonLa = "DesignGreetingVietnamNonLa";
@@ -1431,6 +1436,30 @@ public class Keys {
     public static final String DesignPackNewYear = "DesignPackNewYear";
     public static final String DesignPackNewYearDesc = "DesignPackNewYearDesc";
     public static final String DesignGreetingNewYear = "DesignGreetingNewYear";
+    public static final String DesignPackIslamicQuran = "DesignPackIslamicQuran";
+    public static final String DesignPackIslamicQuranDesc = "DesignPackIslamicQuranDesc";
+    public static final String DesignGreetingIslamicQuran = "DesignGreetingIslamicQuran";
+    public static final String DesignPackDiwali = "DesignPackDiwali";
+    public static final String DesignPackDiwaliDesc = "DesignPackDiwaliDesc";
+    public static final String DesignGreetingDiwali = "DesignGreetingDiwali";
+    public static final String DesignPackEgyptPharaoh = "DesignPackEgyptPharaoh";
+    public static final String DesignPackEgyptPharaohDesc = "DesignPackEgyptPharaohDesc";
+    public static final String DesignGreetingEgyptPharaoh = "DesignGreetingEgyptPharaoh";
+    public static final String DesignPackNordicAurora = "DesignPackNordicAurora";
+    public static final String DesignPackNordicAuroraDesc = "DesignPackNordicAuroraDesc";
+    public static final String DesignGreetingNordicAurora = "DesignGreetingNordicAurora";
+    public static final String DesignPackGothic = "DesignPackGothic";
+    public static final String DesignPackGothicDesc = "DesignPackGothicDesc";
+    public static final String DesignGreetingGothic = "DesignGreetingGothic";
+    public static final String DesignPackVaporwave = "DesignPackVaporwave";
+    public static final String DesignPackVaporwaveDesc = "DesignPackVaporwaveDesc";
+    public static final String DesignGreetingVaporwave = "DesignGreetingVaporwave";
+    public static final String DesignPackBaroque = "DesignPackBaroque";
+    public static final String DesignPackBaroqueDesc = "DesignPackBaroqueDesc";
+    public static final String DesignGreetingBaroque = "DesignGreetingBaroque";
+    public static final String DesignPackBotanical = "DesignPackBotanical";
+    public static final String DesignPackBotanicalDesc = "DesignPackBotanicalDesc";
+    public static final String DesignGreetingBotanical = "DesignGreetingBotanical";
 
     // Message Context Menu & Bookmarks
     public static final String MessageBookmarksData = "MessageBookmarksData";

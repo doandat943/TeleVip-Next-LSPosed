@@ -1,36 +1,59 @@
 package com.magiii.televipnext.design.atmosphere;
 
 /**
- * Immutable descriptor for a cultural, seasonal, or custom Atmosphere Pack.
+ * Immutable descriptor for a cultural, seasonal, or fashion/aesthetic Atmosphere Pack.
  * <p>
- * Drives emblem accessories (e.g. Vietnamese Nón Lá, Santa Hat, Sakura Crown), overhead header
- * motifs, ambient floating particles, and harmonious accent tints across TeleVip Next and the
- * optional Telegram overlay.
+ * Drives emblem accessories (e.g. Vietnamese Nón Lá, Bánh Chưng, Islamic Rub el Hizb Star, Gothic
+ * Cathedral Rose, Santa Hat, Sakura Crown), overhead header motifs, ambient floating particles,
+ * and harmonious accent tints across TeleVip Next and the optional Telegram overlay.
  */
 public final class AtmospherePack {
+
+    public enum Category {
+        VIETNAM,
+        FESTIVALS,
+        CULTURE,
+        STYLE
+    }
 
     public enum EmblemHatStyle {
         NONE,
         NON_LA,
-        LANTERN_CROWN,
+        BANH_CHUNG,
         SANTA_HAT,
         MOON_HALO,
         SAKURA_CROWN,
         MAPLE_CROWN,
         WITCH_HAT,
-        PARTY_HAT
+        PARTY_HAT,
+        ISLAMIC_STAR,
+        DIWALI_DIYA,
+        EGYPT_PYRAMID,
+        AURORA_CROWN,
+        GOTHIC_ROSE,
+        RETRO_SUN,
+        ROYAL_CROWN,
+        BOTANICAL_WREATH
     }
 
     public enum HeaderMotif {
         NONE,
         VIETNAM_NON_LA_BAMBOO,
-        TET_LANTERNS,
+        TET_BANH_CHUNG_MAI,
         CHRISTMAS_FAIRY_LIGHTS,
         MID_AUTUMN_MOON_STARS,
         SAKURA_BRANCH,
         KOREA_AUTUMN_CANOPY,
         HALLOWEEN_MOON_BATS,
-        NEW_YEAR_FIREWORKS
+        NEW_YEAR_FIREWORKS,
+        ISLAMIC_ARABESQUE,
+        DIWALI_DIYAS,
+        EGYPT_LOTUS_FRIEZE,
+        NORDIC_AURORA,
+        GOTHIC_ARCH_ROSES,
+        VAPORWAVE_HORIZON,
+        BAROQUE_FILIGREE,
+        BOTANICAL_VINE
     }
 
     public interface SeasonMatcher {
@@ -38,6 +61,7 @@ public final class AtmospherePack {
     }
 
     public final String id;
+    public final Category category;
     public final String titleKey;
     public final String subtitleKey;
     public final String greetingKey;
@@ -57,6 +81,7 @@ public final class AtmospherePack {
 
     private AtmospherePack(Builder b) {
         this.id = b.id;
+        this.category = b.category != null ? b.category : Category.CULTURE;
         this.titleKey = b.titleKey;
         this.subtitleKey = b.subtitleKey;
         this.greetingKey = b.greetingKey;
@@ -97,6 +122,7 @@ public final class AtmospherePack {
 
     public static final class Builder {
         private final String id;
+        private Category category = Category.CULTURE;
         private String titleKey = "";
         private String subtitleKey = "";
         private String greetingKey = "";
@@ -116,6 +142,11 @@ public final class AtmospherePack {
 
         private Builder(String id) {
             this.id = id;
+        }
+
+        public Builder category(Category category) {
+            this.category = category != null ? category : Category.CULTURE;
+            return this;
         }
 
         public Builder keys(String titleKey, String subtitleKey, String greetingKey) {

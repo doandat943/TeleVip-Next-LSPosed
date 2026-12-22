@@ -432,11 +432,27 @@ public final class WallpaperRenderer {
                         else drawNonLaMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_JAPAN_SAKURA:
-                    case AtmospherePacks.ID_TET:
                         if (alt) drawBlossomMotif(canvas, stroke, fill, tmpPath);
                         else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
+                    case AtmospherePacks.ID_TET:
+                        if (alt) drawBanhChungMotif(canvas, stroke, fill);
+                        else drawBlossomMotif(canvas, stroke, fill, tmpPath);
+                        break;
+                    case AtmospherePacks.ID_ISLAMIC_QURAN:
+                        if (alt) drawIslamicStarMotif(canvas, stroke, fill);
+                        else drawCrescentMotif(canvas, stroke, fill, tmpPath);
+                        break;
+                    case AtmospherePacks.ID_INDIA_DIWALI:
+                        if (alt) drawDiyaMotif(canvas, stroke, fill, tmpPath);
+                        else drawLotusMotif(canvas, stroke, fill, tmpPath);
+                        break;
+                    case AtmospherePacks.ID_EGYPT_PHARAOH:
+                        if (alt) drawPyramidMotif(canvas, stroke, fill, tmpPath);
+                        else drawSunDiscMotif(canvas, stroke, fill);
+                        break;
                     case AtmospherePacks.ID_CHRISTMAS:
+                    case AtmospherePacks.ID_NORDIC_AURORA:
                         if (alt) drawSnowflakeMotif(canvas, stroke);
                         else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
@@ -446,7 +462,21 @@ public final class WallpaperRenderer {
                         else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_KOREA_AUTUMN:
+                    case AtmospherePacks.ID_COTTAGE_BOTANICAL:
                         if (alt) drawLeafMotif(canvas, stroke, fill, tmpPath);
+                        else if (packId.equals(AtmospherePacks.ID_COTTAGE_BOTANICAL)) drawBlossomMotif(canvas, stroke, fill, tmpPath);
+                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
+                        break;
+                    case AtmospherePacks.ID_GOTHIC_NOIR:
+                        if (alt) drawGothicArchMotif(canvas, stroke, fill, tmpPath);
+                        else drawBlossomMotif(canvas, stroke, fill, tmpPath);
+                        break;
+                    case AtmospherePacks.ID_CYBER_VAPORWAVE:
+                        if (alt) drawRetroDiamondMotif(canvas, stroke, tmpPath);
+                        else drawRetroSunMotif(canvas, stroke, fill);
+                        break;
+                    case AtmospherePacks.ID_ROYAL_BAROQUE:
+                        if (alt) drawRetroDiamondMotif(canvas, stroke, tmpPath);
                         else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_NEW_YEAR_FIREWORKS:
@@ -559,5 +589,87 @@ public final class WallpaperRenderer {
         c.drawCircle(0f, 0f, 14f, fill);
         c.drawCircle(0f, 0f, 14f, stroke);
         c.drawCircle(16f, -12f, 5.5f, stroke);
+    }
+
+    private static void drawBanhChungMotif(Canvas c, Paint stroke, Paint fill) {
+        c.drawRect(-14f, -14f, 14f, 14f, fill);
+        c.drawRect(-14f, -14f, 14f, 14f, stroke);
+        c.drawLine(-5f, -14f, -5f, 14f, stroke);
+        c.drawLine(5f, -14f, 5f, 14f, stroke);
+        c.drawLine(-14f, -5f, 14f, -5f, stroke);
+        c.drawLine(-14f, 5f, 14f, 5f, stroke);
+    }
+
+    private static void drawIslamicStarMotif(Canvas c, Paint stroke, Paint fill) {
+        c.drawRect(-12f, -12f, 12f, 12f, fill);
+        c.drawRect(-12f, -12f, 12f, 12f, stroke);
+        c.save();
+        c.rotate(45f);
+        c.drawRect(-12f, -12f, 12f, 12f, stroke);
+        c.restore();
+        c.drawCircle(0f, 0f, 5f, stroke);
+    }
+
+    private static void drawDiyaMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
+        p.moveTo(0f, -18f);
+        p.cubicTo(8f, -6f, 6f, 0f, 0f, 0f);
+        p.cubicTo(-6f, 0f, -8f, -6f, 0f, -18f);
+        c.drawPath(p, fill);
+        c.drawPath(p, stroke);
+        p.reset();
+        p.moveTo(-16f, 2f);
+        p.lineTo(16f, 2f);
+        p.quadTo(12f, 14f, 0f, 14f);
+        p.quadTo(-12f, 14f, -16f, 2f);
+        p.close();
+        c.drawPath(p, stroke);
+    }
+
+    private static void drawPyramidMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
+        p.moveTo(0f, -18f);
+        p.lineTo(20f, 14f);
+        p.lineTo(-20f, 14f);
+        p.close();
+        c.drawPath(p, fill);
+        c.drawPath(p, stroke);
+        c.drawLine(0f, -18f, 2f, 14f, stroke);
+    }
+
+    private static void drawSunDiscMotif(Canvas c, Paint stroke, Paint fill) {
+        c.drawCircle(0f, 0f, 12f, fill);
+        c.drawCircle(0f, 0f, 12f, stroke);
+        c.drawLine(-20f, 0f, -14f, 0f, stroke);
+        c.drawLine(14f, 0f, 20f, 0f, stroke);
+    }
+
+    private static void drawGothicArchMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
+        p.moveTo(-14f, 16f);
+        p.lineTo(-14f, -2f);
+        p.quadTo(-12f, -16f, 0f, -22f);
+        p.quadTo(12f, -16f, 14f, -2f);
+        p.lineTo(14f, 16f);
+        p.close();
+        c.drawPath(p, fill);
+        c.drawPath(p, stroke);
+    }
+
+    private static void drawRetroDiamondMotif(Canvas c, Paint stroke, Path p) {
+        p.reset();
+        p.moveTo(0f, -18f);
+        p.lineTo(14f, 0f);
+        p.lineTo(0f, 18f);
+        p.lineTo(-14f, 0f);
+        p.close();
+        c.drawPath(p, stroke);
+    }
+
+    private static void drawRetroSunMotif(Canvas c, Paint stroke, Paint fill) {
+        c.drawCircle(0f, 0f, 14f, fill);
+        c.drawCircle(0f, 0f, 14f, stroke);
+        c.drawLine(-14f, 4f, 14f, 4f, stroke);
+        c.drawLine(-10f, 9f, 10f, 9f, stroke);
     }
 }

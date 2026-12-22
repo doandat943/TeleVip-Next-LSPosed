@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -15,9 +16,10 @@ import java.util.Random;
 
 /**
  * Shared, lightweight, touch-passthrough 2-layer parallax ambient particle overlay supporting all
- * cultural and seasonal {@link ParticleShape} motifs (Lotus petals &amp; mini blossoms, Tết Mai/Đào
- * blossoms, 6-point branched Crystal snowflakes, glowing Star lanterns, notched Sakura petals,
- * 5-lobed Maple leaves, Halloween bats/sparks, shimmering Firework bursts, and soft Bokeh dots).
+ * 16 cultural, holiday, and aesthetic {@link ParticleShape} motifs (Lotus petals, Tết Hoa Mai/Đào,
+ * Bánh Chưng &amp; Lì Xì, Crystal snowflakes, Star lanterns, Islamic Rub el Hizb stars, Diwali diya
+ * flames, Egyptian pyramids, Aurora motes, Gothic rose petals, Retro diamonds, Baroque filigree,
+ * and Botanical leaves).
  * <p>
  * Zero per-frame object allocations, automatic pause when detached or window-hidden, and full
  * adherence to {@link AtmosphereEngine#isReducedMotion(Context)}.
@@ -31,6 +33,7 @@ public final class ParticleOverlayView extends View {
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path sharedPath = new Path();
+    private final RectF sharedRect = new RectF();
 
     private final float[] px = new float[MAX_PARTICLES];
     private final float[] py = new float[MAX_PARTICLES];
@@ -165,8 +168,14 @@ public final class ParticleOverlayView extends View {
 
         // ~52% crisp foreground detailed cultural glyphs + ~48% soft far bokeh for true depth
         for (int i = 0; i < count; i++) {
-            boolean near = (i % 2 == 0) || (pack.particleShape == ParticleShape.STAR_LANTERN)
-                    || (pack.particleShape == ParticleShape.FIREWORK_SPARK);
+            boolean near = (i % 2 == 0)
+                    || (pack.particleShape == ParticleShape.STAR_LANTERN)
+                    || (pack.particleShape == ParticleShape.FIREWORK_SPARK)
+                    || (pack.particleShape == ParticleShape.ISLAMIC_STAR)
+                    || (pack.particleShape == ParticleShape.DIYA_FLAME)
+                    || (pack.particleShape == ParticleShape.AURORA_MOTE)
+                    || (pack.particleShape == ParticleShape.RETRO_DIAMOND)
+                    || (pack.particleShape == ParticleShape.GOLD_FILIGREE);
             detailed[i] = near;
             variantBloom[i] = near && (i % 6 == 0);
             px[i] = rnd.nextFloat() * w;
@@ -276,11 +285,17 @@ public final class ParticleOverlayView extends View {
 
             int c = palette[colorIdx[i] % palette.length];
             int alpha = baseAlpha[i];
-            if (shape == ParticleShape.FIREWORK_SPARK || shape == ParticleShape.STAR_LANTERN) {
+            if (shape == ParticleShape.FIREWORK_SPARK
+                    || shape == ParticleShape.STAR_LANTERN
+                    || shape == ParticleShape.DIYA_FLAME
+                    || shape == ParticleShape.ISLAMIC_STAR
+                    || shape == ParticleShape.AURORA_MOTE
+                    || shape == ParticleShape.RETRO_DIAMOND
+                    || shape == ParticleShape.GOLD_FILIGREE) {
                 float twinkle = 0.62f + 0.38f * (float) Math.sin(tSec * 2.8f + phase[i]);
                 alpha = Math.round(alpha * twinkle);
             }
-            drawParticleGlyph(canvas, shape, drawX, py[i], radius[i], angle[i], c, alpha, variantBloom[i]);
+            drawParticleGlyph(canvas, shape, drawX, py[i], radius[i], angle[i], c, alpha, variantBloom[i], colorIdx[i]);
         }
 
         if (animate && isShown()) {
@@ -297,7 +312,8 @@ public final class ParticleOverlayView extends View {
             float deg,
             int baseColor,
             int alpha,
-            boolean isBloomVariant) {
+            boolean isBloomVariant,
+            int colorSlot) {
         int col = ContrastGuard.withAlpha(baseColor, alpha);
         canvas.save();
         canvas.translate(cx, cy);
@@ -327,21 +343,175 @@ public final class ParticleOverlayView extends View {
                 }
                 break;
 
-            case BLOSSOM_PETAL:
+            case TET_FESTIVE: {
+                int kind = colorSlot & 3;
+                if (kind == 0) {
+                    drawMiniBlossom(canvas, r * 0.96f, ContrastGuard.withAlpha(0xFFFACC15, alpha), ContrastGuard.withAlpha(0xFFD62828, Math.min(245, alpha + 25)));
+                } else if (kind == 1) {
+                    drawMiniBlossom(canvas, r * 0.92f, ContrastGuard.withAlpha(0xFFF472B6, alpha), ContrastGuard.withAlpha(0xFFBE185D, Math.min(245, alpha + 25)));
+                } else if (kind == 2) {
+                    // Miniature square Bánh Chưng wrapped in lá dong/lá tẻ with bamboo lạt cross-ties
+                    float sz = r * 0.88f;
+                    sharedRect.set(-sz, -sz, sz, sz);
+                    fillPaint.setColor(ContrastGuard.withAlpha(0xFF15803D, alpha));
+                    canvas.drawRoundRect(sharedRect, r * 0.22f, r * 0.22f, fillPaint);
+                    strokePaint.setColor(ContrastGuard.withAlpha(0xFFFEF08A, Math.min(245, alpha + 30)));
+                    strokePaint.setStrokeWidth(Math.max(0.8f, r * 0.16f));
+                    canvas.drawLine(-sz * 0.34f, -sz, -sz * 0.34f, sz, strokePaint);
+                    canvas.drawLine(sz * 0.34f, -sz, sz * 0.34f, sz, strokePaint);
+                    canvas.drawLine(-sz, -sz * 0.34f, sz, -sz * 0.34f, strokePaint);
+                    canvas.drawLine(-sz, sz * 0.34f, sz, sz * 0.34f, strokePaint);
+                } else {
+                    // Crimson phong bao lì xì with gold seal
+                    sharedRect.set(-r * 0.68f, -r * 0.92f, r * 0.68f, r * 0.92f);
+                    fillPaint.setColor(ContrastGuard.withAlpha(0xFFD62828, alpha));
+                    canvas.drawRoundRect(sharedRect, r * 0.18f, r * 0.18f, fillPaint);
+                    strokePaint.setColor(ContrastGuard.withAlpha(0xFFFACC15, Math.min(245, alpha + 25)));
+                    strokePaint.setStrokeWidth(Math.max(0.8f, r * 0.15f));
+                    canvas.drawRoundRect(sharedRect, r * 0.18f, r * 0.18f, strokePaint);
+                    accentPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.min(245, alpha + 30)));
+                    canvas.drawCircle(0f, -r * 0.12f, r * 0.24f, accentPaint);
+                }
+                break;
+            }
+
+            case ISLAMIC_STAR: {
+                // Rub el Hizb 8-pointed sacred geometry star (double rotated squares)
+                float sr = r * 0.78f;
+                sharedRect.set(-sr, -sr, sr, sr);
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.24f)));
+                canvas.drawCircle(0f, 0f, r * 1.45f, accentPaint);
+                strokePaint.setColor(col);
+                strokePaint.setStrokeWidth(Math.max(0.95f, r * 0.20f));
+                canvas.drawRect(sharedRect, strokePaint);
+                canvas.rotate(45f);
+                canvas.drawRect(sharedRect, strokePaint);
+                accentPaint.setColor(ContrastGuard.withAlpha(0xFFFEF08A, Math.min(245, alpha + 25)));
+                canvas.drawCircle(0f, 0f, r * 0.26f, accentPaint);
+                break;
+            }
+
+            case DIYA_FLAME:
+                accentPaint.setColor(ContrastGuard.withAlpha(0xFFF59E0B, Math.round(alpha * 0.28f)));
+                canvas.drawCircle(0f, 0f, r * 1.5f, accentPaint);
+                fillPaint.setColor(col);
+                sharedPath.reset();
+                sharedPath.moveTo(0f, -r * 1.32f);
+                sharedPath.cubicTo(r * 0.85f, -r * 0.20f, r * 0.72f, r * 0.86f, 0f, r * 1.02f);
+                sharedPath.cubicTo(-r * 0.72f, r * 0.86f, -r * 0.85f, -r * 0.20f, 0f, -r * 1.32f);
+                sharedPath.close();
+                canvas.drawPath(sharedPath, fillPaint);
+                accentPaint.setColor(ContrastGuard.withAlpha(0xFFFEF08A, Math.min(245, alpha + 35)));
+                canvas.drawCircle(0f, r * 0.22f, r * 0.34f, accentPaint);
+                break;
+
+            case SAND_SCARAB:
                 if (isBloomVariant) {
-                    // Full 5-petal Tết Mai / Đào blossom with festive center
-                    drawMiniBlossom(canvas, r * 0.96f, col, ContrastGuard.withAlpha(0xFFD62828, Math.min(245, alpha + 25)));
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.08f);
+                    sharedPath.lineTo(r * 1.05f, r * 0.82f);
+                    sharedPath.lineTo(-r * 1.05f, r * 0.82f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
+                    strokePaint.setColor(ContrastGuard.withAlpha(0xFF1D4ED8, Math.round(alpha * 0.65f)));
+                    strokePaint.setStrokeWidth(Math.max(0.8f, r * 0.14f));
+                    canvas.drawPath(sharedPath, strokePaint);
                 } else {
                     fillPaint.setColor(col);
                     sharedPath.reset();
-                    sharedPath.moveTo(0f, -r * 1.25f);
-                    sharedPath.cubicTo(r * 0.95f, -r * 0.35f, r * 0.80f, r * 0.75f, 0f, r * 1.15f);
-                    sharedPath.cubicTo(-r * 0.80f, r * 0.75f, -r * 0.95f, -r * 0.35f, 0f, -r * 1.25f);
+                    sharedPath.moveTo(0f, -r * 1.15f);
+                    sharedPath.lineTo(r * 0.78f, 0f);
+                    sharedPath.lineTo(0f, r * 1.15f);
+                    sharedPath.lineTo(-r * 0.78f, 0f);
                     sharedPath.close();
                     canvas.drawPath(sharedPath, fillPaint);
+                }
+                break;
 
-                    accentPaint.setColor(ContrastGuard.withAlpha(0xFFFFFBEB, Math.round(alpha * 0.38f)));
-                    canvas.drawCircle(0f, r * 0.15f, r * 0.28f, accentPaint);
+            case AURORA_MOTE:
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.26f)));
+                canvas.drawCircle(0f, 0f, r * 1.65f, accentPaint);
+                fillPaint.setColor(col);
+                sharedPath.reset();
+                sharedPath.moveTo(0f, -r * 1.25f);
+                sharedPath.quadTo(r * 0.18f, -r * 0.18f, r * 1.25f, 0f);
+                sharedPath.quadTo(r * 0.18f, r * 0.18f, 0f, r * 1.25f);
+                sharedPath.quadTo(-r * 0.18f, r * 0.18f, -r * 1.25f, 0f);
+                sharedPath.quadTo(-r * 0.18f, -r * 0.18f, 0f, -r * 1.25f);
+                sharedPath.close();
+                canvas.drawPath(sharedPath, fillPaint);
+                break;
+
+            case GOTHIC_ROSE_PETAL:
+                if (isBloomVariant) {
+                    // Silver dust diamond glint alongside velvet rose petals
+                    strokePaint.setColor(ContrastGuard.withAlpha(0xFFCBD5E1, alpha));
+                    strokePaint.setStrokeWidth(Math.max(0.85f, r * 0.17f));
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.05f);
+                    sharedPath.lineTo(r * 0.72f, 0f);
+                    sharedPath.lineTo(0f, r * 1.05f);
+                    sharedPath.lineTo(-r * 0.72f, 0f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, strokePaint);
+                } else {
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.22f);
+                    sharedPath.cubicTo(r * 1.0f, -r * 0.45f, r * 0.85f, r * 0.72f, 0f, r * 1.12f);
+                    sharedPath.cubicTo(-r * 0.85f, r * 0.72f, -r * 1.0f, -r * 0.45f, 0f, -r * 1.22f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
+                    accentPaint.setColor(ContrastGuard.withAlpha(0xFFFDA4AF, Math.round(alpha * 0.34f)));
+                    canvas.drawCircle(-r * 0.18f, -r * 0.18f, r * 0.28f, accentPaint);
+                }
+                break;
+
+            case RETRO_DIAMOND:
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.22f)));
+                canvas.drawCircle(0f, 0f, r * 1.45f, accentPaint);
+                strokePaint.setColor(col);
+                strokePaint.setStrokeWidth(Math.max(1.0f, r * 0.22f));
+                sharedPath.reset();
+                sharedPath.moveTo(0f, -r * 1.12f);
+                sharedPath.lineTo(r * 0.92f, 0f);
+                sharedPath.lineTo(0f, r * 1.12f);
+                sharedPath.lineTo(-r * 0.92f, 0f);
+                sharedPath.close();
+                canvas.drawPath(sharedPath, strokePaint);
+                break;
+
+            case GOLD_FILIGREE:
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.22f)));
+                canvas.drawCircle(0f, 0f, r * 1.4f, accentPaint);
+                fillPaint.setColor(col);
+                sharedPath.reset();
+                sharedPath.moveTo(0f, -r * 1.22f);
+                sharedPath.quadTo(r * 0.28f, -r * 0.28f, r * 1.10f, 0f);
+                sharedPath.quadTo(r * 0.28f, r * 0.28f, 0f, r * 1.22f);
+                sharedPath.quadTo(-r * 0.28f, r * 0.28f, -r * 1.10f, 0f);
+                sharedPath.quadTo(-r * 0.28f, -r * 0.28f, 0f, -r * 1.22f);
+                sharedPath.close();
+                canvas.drawPath(sharedPath, fillPaint);
+                accentPaint.setColor(ContrastGuard.withAlpha(0xFFFEF3C7, Math.min(245, alpha + 25)));
+                canvas.drawCircle(0f, 0f, r * 0.26f, accentPaint);
+                break;
+
+            case BOTANICAL_LEAF:
+                if (isBloomVariant) {
+                    drawMiniBlossom(canvas, r * 0.85f, ContrastGuard.withAlpha(0xFFFFFBEB, alpha), ContrastGuard.withAlpha(0xFFD97706, Math.min(245, alpha + 20)));
+                } else {
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.32f);
+                    sharedPath.quadTo(r * 0.86f, -r * 0.15f, 0f, r * 1.18f);
+                    sharedPath.quadTo(-r * 0.86f, -r * 0.15f, 0f, -r * 1.32f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
+                    strokePaint.setColor(ContrastGuard.withAlpha(0xFF3F6212, Math.round(alpha * 0.55f)));
+                    strokePaint.setStrokeWidth(Math.max(0.8f, r * 0.13f));
+                    canvas.drawLine(0f, -r * 0.92f, 0f, r * 1.1f, strokePaint);
                 }
                 break;
 

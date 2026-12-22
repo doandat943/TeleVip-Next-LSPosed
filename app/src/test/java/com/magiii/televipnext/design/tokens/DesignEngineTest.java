@@ -18,6 +18,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class DesignEngineTest {
@@ -151,8 +152,28 @@ public class DesignEngineTest {
     }
 
     @Test
-    public void seasonalAtmosphereEngineSchedulesAllEightBuiltInPacksCleanly() {
-        assertEquals(8, AtmospherePacks.allBuiltIn().size());
+    public void seasonalAtmosphereEngineSchedulesAllSixteenBuiltInPacksCleanly() {
+        java.util.List<AtmospherePack> all = AtmospherePacks.allBuiltIn();
+        assertEquals(16, all.size());
+        assertEquals(3, AtmospherePacks.byCategory(AtmospherePack.Category.VIETNAM).size());
+        assertEquals(4, AtmospherePacks.byCategory(AtmospherePack.Category.FESTIVALS).size());
+        assertEquals(5, AtmospherePacks.byCategory(AtmospherePack.Category.CULTURE).size());
+        assertEquals(4, AtmospherePacks.byCategory(AtmospherePack.Category.STYLE).size());
+
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        java.util.Set<AtmospherePack.EmblemHatStyle> hats = new java.util.HashSet<>();
+        java.util.Set<AtmospherePack.HeaderMotif> motifs = new java.util.HashSet<>();
+        java.util.Set<ParticleShape> shapes = new java.util.HashSet<>();
+        for (AtmospherePack pk : all) {
+            assertTrue("Duplicate pack id: " + pk.id, ids.add(pk.id));
+            assertNotNull("Missing category: " + pk.id, pk.category);
+            assertFalse("Empty titleKey: " + pk.id, pk.titleKey.isEmpty());
+            assertFalse("Empty subtitleKey: " + pk.id, pk.subtitleKey.isEmpty());
+            assertFalse("Empty greetingKey: " + pk.id, pk.greetingKey.isEmpty());
+            assertTrue("Duplicate emblem hat: " + pk.id, hats.add(pk.emblemHatStyle));
+            assertTrue("Duplicate header motif: " + pk.id, motifs.add(pk.headerMotif));
+            assertTrue("Duplicate particle shape: " + pk.id, shapes.add(pk.particleShape));
+        }
 
         assertEquals(AtmospherePacks.ID_NEW_YEAR_FIREWORKS,
                 AtmosphereEngine.resolveSeasonalPack(2026, 1, 1).id);
@@ -172,6 +193,26 @@ public class DesignEngineTest {
                 AtmosphereEngine.resolveSeasonalPack(2026, 10, 31).id);
         assertEquals(AtmospherePacks.ID_NONE,
                 AtmosphereEngine.resolveSeasonalPack(2026, 7, 15).id);
+
+        AtmospherePack tet = AtmospherePacks.byId(AtmospherePacks.ID_TET);
+        assertEquals(AtmospherePack.EmblemHatStyle.BANH_CHUNG, tet.emblemHatStyle);
+        assertEquals(AtmospherePack.HeaderMotif.TET_BANH_CHUNG_MAI, tet.headerMotif);
+        assertEquals(ParticleShape.TET_FESTIVE, tet.particleShape);
+
+        for (String newId : new String[]{
+                AtmospherePacks.ID_ISLAMIC_QURAN,
+                AtmospherePacks.ID_INDIA_DIWALI,
+                AtmospherePacks.ID_EGYPT_PHARAOH,
+                AtmospherePacks.ID_NORDIC_AURORA,
+                AtmospherePacks.ID_GOTHIC_NOIR,
+                AtmospherePacks.ID_CYBER_VAPORWAVE,
+                AtmospherePacks.ID_ROYAL_BAROQUE,
+                AtmospherePacks.ID_COTTAGE_BOTANICAL
+        }) {
+            AtmospherePack resolved = AtmospherePacks.byId(newId);
+            assertTrue("Expected built-in pack to be active: " + newId, resolved.isActive());
+            assertEquals(newId, resolved.id);
+        }
 
         DesignConfig.State cfg = new DesignConfig.State();
         cfg.atmosphereMode = AtmosphereEngine.MODE_PACK;
