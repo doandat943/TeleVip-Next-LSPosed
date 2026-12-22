@@ -127,4 +127,19 @@ public class ChatContextCollectorTest {
         assertEquals(20, ChatContextCollector.parseClampedMessageCount("abc", 1, 500, 20));
         assertEquals(20, ChatContextCollector.parseClampedMessageCount("   ", 1, 500, 20));
     }
+
+    @Test
+    public void formatTranscript_unlimitedModeRetainsAllMessagesPastEightThousandChars() {
+        List<ChatContextCollector.ChatEntry> entries = new ArrayList<>();
+        String body = "Payload segment repeating cleanly to exceed the legacy 8000 character cap with plenty of margin.";
+        for (int i = 1; i <= 220; i++) {
+            entries.add(new ChatContextCollector.ChatEntry(i, 0L, "User" + i, i + " " + body));
+        }
+        ChatContextCollector.CollectedBatch batch =
+                ChatContextCollector.formatTranscript(entries, ChatContextCollector.UNLIMITED_MAX_CHARS);
+        assertEquals(220, batch.entries.size());
+        assertTrue(batch.formattedTranscript.length() > 20_000);
+        assertTrue(batch.formattedTranscript.contains("[#1] User1:"));
+        assertTrue(batch.formattedTranscript.contains("[#220] User220:"));
+    }
 }

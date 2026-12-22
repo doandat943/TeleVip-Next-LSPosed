@@ -66,7 +66,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 
 /**
  * Translator 2.0 MTProto &amp; TranslateController interceptor powered by TeleVip AI Core:
@@ -91,6 +93,8 @@ public final class TranslatorHooks {
     private static final int TELEGRAM_MAX_BATCH_ITEMS = 20;
     private static final int TELEGRAM_MAX_BATCH_CHARS = 20_000;
 
+    private static final long PRIVACY_TOAST_COOLDOWN_MS = 3_000L;
+    private static final AtomicLong LAST_PRIVACY_TOAST_MS = new AtomicLong(0L);
     private static volatile boolean initialized = false;
     private static volatile boolean coreHooksInstalled = false;
     private static volatile boolean composeHooksInstalled = false;
@@ -437,7 +441,7 @@ public final class TranslatorHooks {
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + directDid);
                 ctx.cancelWithSyntheticId();
-                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                 return;
             }
             if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
@@ -495,7 +499,7 @@ public final class TranslatorHooks {
         if (effectiveState == null) {
             Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
             ctx.cancelWithSyntheticId();
-            new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+            new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
             return;
         }
 
@@ -830,7 +834,7 @@ public final class TranslatorHooks {
                             account, dialogId, peerWasPresent, activeProtectedUi, resolvedState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
-                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                 return;
             }
 
@@ -1376,7 +1380,7 @@ public final class TranslatorHooks {
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + directDid);
                 ctx.cancelWithSyntheticId();
-                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                 return;
             }
             if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
@@ -1440,7 +1444,7 @@ public final class TranslatorHooks {
         if (effectiveState == null) {
             Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
             ctx.cancelWithSyntheticId();
-            new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+            new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
             return;
         }
 
@@ -1541,7 +1545,7 @@ public final class TranslatorHooks {
                     : preparePrivacySafeState(account, dialogId, resolvedState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
-                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                new RequestDelegate(delegate).run(null, buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                 return;
             }
             if (batch.hasTranslatableTexts()) {
@@ -2288,6 +2292,33 @@ public final class TranslatorHooks {
                 Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    public static String resolvePrivacyBlockedMessage() {
+        try {
+            String localized = Translator.get(Keys.AiCatchupPrivacyBlocked);
+            if (localized != null && !localized.trim().isEmpty()
+                    && !Keys.AiCatchupPrivacyBlocked.equals(localized)) {
+                return localized;
+            }
+        } catch (Throwable ignored) {}
+        return "Blocked by AI Privacy Guard for this chat";
+    }
+
+    public static String notifyPrivacyBlockedAndFormatError() {
+        String msg = resolvePrivacyBlockedMessage();
+        long now = System.currentTimeMillis();
+        long prev = LAST_PRIVACY_TOAST_MS.get();
+        if (now - prev >= PRIVACY_TOAST_COOLDOWN_MS && LAST_PRIVACY_TOAST_MS.compareAndSet(prev, now)) {
+            try {
+                MainThread.post(() -> {
+                    try {
+                        AndroidHelpers.showToast(null, msg);
+                    } catch (Throwable ignored) {}
+                });
+            } catch (Throwable ignored) {}
+        }
+        return msg;
     }
 
     private static Object buildTlError(int code, String message) {

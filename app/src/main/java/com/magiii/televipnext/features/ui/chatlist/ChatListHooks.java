@@ -893,13 +893,25 @@ public final class ChatListHooks {
         try {
             Object parentLayout = MappedReflect.getObject(chatFrag, "BaseFragment", "parentLayout");
             if (parentLayout != null) {
-                Method expand = ReflectHelper.findMethodInHierarchy(parentLayout.getClass(), "expandPreviewFragment");
+                String expandName = Obfuscate.getMethodName("ActionBarLayout", "expandPreviewFragment");
+                Method expand = expandName != null
+                        ? ReflectHelper.findMethodInHierarchy(parentLayout.getClass(), expandName)
+                        : null;
+                if (expand == null && !"expandPreviewFragment".equals(expandName)) {
+                    expand = ReflectHelper.findMethodInHierarchy(parentLayout.getClass(), "expandPreviewFragment");
+                }
                 if (expand != null) {
                     expand.invoke(parentLayout);
                     return;
                 }
             }
-            Method finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            String finishPrevName = Obfuscate.getMethodName("BaseFragment", "finishPreviewFragment");
+            Method finishPrev = finishPrevName != null
+                    ? ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), finishPrevName)
+                    : null;
+            if (finishPrev == null && !"finishPreviewFragment".equals(finishPrevName)) {
+                finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            }
             if (finishPrev != null) {
                 finishPrev.invoke(chatFrag);
             }
@@ -916,7 +928,13 @@ public final class ChatListHooks {
     private static void finishPreviewChat(Object chatFrag) {
         if (chatFrag == null) return;
         try {
-            Method finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            String finishPrevName = Obfuscate.getMethodName("BaseFragment", "finishPreviewFragment");
+            Method finishPrev = finishPrevName != null
+                    ? ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), finishPrevName)
+                    : null;
+            if (finishPrev == null && !"finishPreviewFragment".equals(finishPrevName)) {
+                finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            }
             if (finishPrev != null) {
                 finishPrev.invoke(chatFrag);
                 return;

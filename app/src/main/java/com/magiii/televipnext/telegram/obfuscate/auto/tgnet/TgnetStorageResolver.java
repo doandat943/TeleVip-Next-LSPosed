@@ -809,9 +809,9 @@ public final class TgnetStorageResolver {
             }
 
             if (appConfigIntHolder[0] != null) {
-                String intCfgDesc = appConfigIntHolder[0];
+                String intCfgDesc = resolveConcreteAppConfigIntDesc(scanner, appConfigIntHolder[0]);
                 ctx.addClass(ClassNames.APP_CONFIG_INT, intCfgDesc);
-                String getIntMeth = scanner.findSingleMethod(intCfgDesc, false, "I");
+                String getIntMeth = findUniqueConcreteZeroArgMethod(scanner, intCfgDesc, "I");
                 if (getIntMeth != null) {
                     ctx.addMethod("AppConfigInt", "get", getIntMeth);
                 }
@@ -819,9 +819,15 @@ public final class TgnetStorageResolver {
                 if (superCfgDesc != null && !"Ljava/lang/Object;".equals(superCfgDesc)) {
                     String getKeyMeth = null;
                     for (DexScanner.MethodInfo sm : scanner.getMethods(superCfgDesc)) {
-                        if (!sm.isStatic && "Ljava/lang/String;".equals(sm.returnDesc) && sm.paramDescs.length == 0) {
-                            getKeyMeth = sm.name;
-                            break;
+                        if (!sm.isStatic && sm.codeOff != 0 && "Ljava/lang/String;".equals(sm.returnDesc)
+                                && sm.paramDescs.length == 0 && !"toString".equals(sm.name)) {
+                            if ("key".equals(sm.name)) {
+                                getKeyMeth = sm.name;
+                                break;
+                            }
+                            if (getKeyMeth == null) {
+                                getKeyMeth = sm.name;
+                            }
                         }
                     }
                     if (getKeyMeth != null) {
@@ -833,6 +839,52 @@ public final class TgnetStorageResolver {
 
         resolveSavedMessagesController(ctx, scanner);
         resolveMediaDataControllerFaveStickers(ctx, scanner, msgCtrlDesc);
+    }
+
+    private static String resolveConcreteAppConfigIntDesc(DexScanner scanner, String candidateDesc) {
+        if (findUniqueConcreteZeroArgMethod(scanner, candidateDesc, "I") != null) {
+            return candidateDesc;
+        }
+        // Interface-based forks (e.g. ConfigInt -> ConfigIntImpl, Cherrygram, Nullgram) expose a static
+        // builder() whose 1-arg build(...) method constructs the concrete implementation class.
+        for (DexScanner.MethodInfo mi : scanner.getMethods(candidateDesc)) {
+            if (!mi.isStatic || mi.paramDescs.length != 0 || !mi.returnDesc.startsWith("L")
+                    || mi.returnDesc.startsWith("Ljava/")) {
+                continue;
+            }
+            String builderDesc = mi.returnDesc;
+            for (DexScanner.MethodInfo bm : scanner.getMethods(builderDesc)) {
+                if (bm.isStatic || bm.codeOff == 0 || bm.paramDescs.length != 1
+                        || !bm.returnDesc.startsWith("L") || bm.returnDesc.startsWith("Ljava/")) {
+                    continue;
+                }
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        builderDesc, bm.name, bm.paramDescs, null)) {
+                    if ("<init>".equals(mr.name) && mr.paramDescs.length >= 4
+                            && "Ljava/lang/String;".equals(mr.paramDescs[0])
+                            && findUniqueConcreteZeroArgMethod(scanner, mr.ownerDesc, "I") != null) {
+                        return mr.ownerDesc;
+                    }
+                }
+            }
+        }
+        return candidateDesc;
+    }
+
+    private static String findUniqueConcreteZeroArgMethod(
+            DexScanner scanner, String classDesc, String returnDesc) {
+        String match = null;
+        for (DexScanner.MethodInfo mi : scanner.getMethods(classDesc)) {
+            if (!mi.isStatic && mi.codeOff != 0 && returnDesc.equals(mi.returnDesc)
+                    && mi.paramDescs.length == 0) {
+                if (match == null) {
+                    match = mi.name;
+                } else {
+                    return null;
+                }
+            }
+        }
+        return match;
     }
 
     private static String findUnpinAllExceptNewMethod(

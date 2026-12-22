@@ -20,9 +20,17 @@ public class NativeTelegramAiHooksTest {
         assertTrue(comp.contains("translate into en"));
         assertTrue(comp.contains("friendly"));
 
-        assertEquals("TELEVIP_AI_ERROR", NativeTelegramAiHooks.formatNativeAiError(new RuntimeException()));
-        assertEquals("TELEVIP_AI_ERROR: HTTP 403: Blocked",
-                NativeTelegramAiHooks.formatNativeAiError(new RuntimeException("HTTP 403: Blocked\n")));
+        String emptyErr = NativeTelegramAiHooks.formatNativeAiError(new RuntimeException());
+        assertEquals("AI request failed", emptyErr);
+        assertFalse(emptyErr.contains("TELEVIP_AI_"));
+
+        String httpErr = NativeTelegramAiHooks.formatNativeAiError(new RuntimeException("HTTP 403: Blocked\n"));
+        assertEquals("HTTP 403: Blocked", httpErr);
+        assertFalse(httpErr.contains("TELEVIP_AI_"));
+
+        String privacyMsg = NativeTelegramAiHooks.resolvePrivacyBlockedMessage();
+        assertFalse(privacyMsg.trim().isEmpty());
+        assertFalse(privacyMsg.contains("TELEVIP_AI_"));
 
         // InputAiComposeTone subclasses
         assertEquals("", NativeTelegramAiHooks.extractToneDescriptor(new Object() {

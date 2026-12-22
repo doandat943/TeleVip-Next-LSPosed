@@ -540,7 +540,8 @@ public final class LocalUnlimitedFolders {
 
     private static Method findZeroArgIntMethod(Class<?> cls, String name) {
         for (Method m : cls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
+            int mods = m.getModifiers();
+            if (!Modifier.isStatic(mods) && !Modifier.isAbstract(mods) && name.equals(m.getName())
                     && m.getParameterCount() == 0 && m.getReturnType() == int.class) {
                 m.setAccessible(true);
                 return m;

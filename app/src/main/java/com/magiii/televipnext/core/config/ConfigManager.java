@@ -359,7 +359,6 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.LocalMessageEdit), () -> {
                     LocalMessageEditHooks.init();
                     MessageTimeModifier.init();
-                    LocalMessageEditHooks.refreshLiveViews();
                 });
         built.add(localMessageEdit);
 
@@ -442,7 +441,7 @@ public class ConfigManager {
         // APPEARANCE: Liquid Glass & Layout
         // =====================================================================
         customAppTitle = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
-                ChatListHooks::refreshLiveDialogsHeaderTitle));
+                ChatListHooks::init));
         built.add(customAppTitle);
 
         built.add(ConfigItem.module(Keys.ChatList, ChatListConfig::isEnabled, ChatListHooks::init));

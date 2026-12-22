@@ -22,6 +22,7 @@ import com.magiii.televipnext.core.config.NativeMappingKeys;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.core.utils.Utils;
@@ -291,10 +292,8 @@ public final class NativeFeatureNavigator {
             if (m != null && m.invoke(fragment) != null) return true;
         } catch (Throwable ignored) {}
         try {
-            Field pl = ReflectHelper.findFieldIfExists(fragment.getClass(), "parentLayout");
-            if (pl != null) {
-                pl.setAccessible(true);
-                if (pl.get(fragment) != null) return true;
+            if (MappedReflect.getObject(fragment, "BaseFragment", "parentLayout") != null) {
+                return true;
             }
         } catch (Throwable ignored) {}
         return false;

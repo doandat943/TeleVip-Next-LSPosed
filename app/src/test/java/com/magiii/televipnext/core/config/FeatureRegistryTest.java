@@ -66,4 +66,12 @@ public class FeatureRegistryTest {
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.DataBackupSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection("UnknownSection"));
     }
+
+    @Test
+    public void coreFeatureCatalog_registersFilterZalgoTextLiveRefresher() {
+        CoreFeatureCatalog.ensureRegistered();
+        FeatureSpec spec = FeatureRegistry.getDefault().get(Keys.FilterZalgoText);
+        assertNotNull(spec);
+        assertNotNull(spec.liveUiRefresher);
+    }
 }

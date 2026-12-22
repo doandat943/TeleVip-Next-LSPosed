@@ -396,7 +396,8 @@ final class LocalPinnedChatsReflect {
 
     static Method findZeroArgIntMethod(Class<?> cls, String name) {
         for (Method m : cls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getName().equals(name)
+            int mods = m.getModifiers();
+            if (!Modifier.isStatic(mods) && !Modifier.isAbstract(mods) && m.getName().equals(name)
                     && m.getParameterCount() == 0 && m.getReturnType() == int.class) {
                 m.setAccessible(true);
                 return m;

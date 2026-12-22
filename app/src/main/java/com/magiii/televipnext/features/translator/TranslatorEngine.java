@@ -28,8 +28,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -632,32 +637,89 @@ public final class TranslatorEngine {
     // -------------------------------------------------------------------------
 
     private static final int BING_MAX_CHUNK_CHARS = 900;
+    private static final int BING_MAX_PARALLEL = 3;
+    private static final int DEEPLX_MAX_PARALLEL = 4;
+
+    @FunctionalInterface
+    interface BatchItemWorker<T> {
+        String apply(T item) throws Exception;
+    }
+
+    static <T> List<String> executeBoundedBatch(
+            List<T> items, int maxParallel, BatchItemWorker<T> worker) throws Exception {
+        if (items == null || items.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (items.size() == 1 || maxParallel <= 1) {
+            List<String> out = new ArrayList<>(items.size());
+            for (T item : items) {
+                out.add(worker.apply(item));
+            }
+            return out;
+        }
+        int threads = Math.min(maxParallel, items.size());
+        ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
+            Thread t = new Thread(r, "TeleVip-TranslateBatch");
+            t.setDaemon(true);
+            return t;
+        });
+        List<Future<String>> futures = new ArrayList<>(items.size());
+        try {
+            for (T item : items) {
+                futures.add(pool.submit(() -> worker.apply(item)));
+            }
+            List<String> results = new ArrayList<>(items.size());
+            for (Future<String> future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        } catch (ExecutionException e) {
+            for (Future<String> f : futures) {
+                f.cancel(true);
+            }
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception) {
+                throw (Exception) cause;
+            }
+            throw new IOException(cause != null ? cause.getMessage() : "Batch translation failed", cause);
+        } catch (InterruptedException e) {
+            for (Future<String> f : futures) {
+                f.cancel(true);
+            }
+            Thread.currentThread().interrupt();
+            throw e;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 
     private static List<String> translateBing(List<String> texts, String toLang) throws Exception {
-        BingSession session = acquireBingSession(null);
-        List<String> out = new ArrayList<>(texts.size());
-        for (String t : texts) {
-            if (t == null || t.length() <= BING_MAX_CHUNK_CHARS) {
-                try {
-                    out.add(callBingSingle(session, t, toLang));
-                } catch (Exception firstErr) {
-                    session = acquireBingSession(session);
-                    out.add(callBingSingle(session, t, toLang));
-                }
-            } else {
-                StringBuilder joined = new StringBuilder(t.length() + 16);
-                for (String chunk : splitTextChunks(t, BING_MAX_CHUNK_CHARS)) {
-                    try {
-                        joined.append(callBingSingle(session, chunk, toLang));
-                    } catch (Exception firstErr) {
-                        session = acquireBingSession(session);
-                        joined.append(callBingSingle(session, chunk, toLang));
-                    }
-                }
-                out.add(joined.toString());
-            }
+        final AtomicReference<BingSession> sessionRef = new AtomicReference<>(acquireBingSession(null));
+        return executeBoundedBatch(texts, BING_MAX_PARALLEL, t -> translateBingItem(sessionRef, t, toLang));
+    }
+
+    private static String translateBingItem(
+            AtomicReference<BingSession> sessionRef, String text, String toLang) throws Exception {
+        if (text == null || text.length() <= BING_MAX_CHUNK_CHARS) {
+            return callBingWithRefresh(sessionRef, text, toLang);
         }
-        return out;
+        StringBuilder joined = new StringBuilder(text.length() + 16);
+        for (String chunk : splitTextChunks(text, BING_MAX_CHUNK_CHARS)) {
+            joined.append(callBingWithRefresh(sessionRef, chunk, toLang));
+        }
+        return joined.toString();
+    }
+
+    private static String callBingWithRefresh(
+            AtomicReference<BingSession> sessionRef, String chunk, String toLang) throws Exception {
+        BingSession cur = sessionRef.get();
+        try {
+            return callBingSingle(cur, chunk, toLang);
+        } catch (Exception firstErr) {
+            BingSession refreshed = acquireBingSession(cur);
+            sessionRef.set(refreshed);
+            return callBingSingle(refreshed, chunk, toLang);
+        }
     }
 
     static List<String> splitTextChunks(String text, int maxChars) {
@@ -857,28 +919,7 @@ public final class TranslatorEngine {
 
         boolean useDeepLX = !customUrl.isEmpty() && !customUrl.toLowerCase(Locale.US).contains("/v2/translate");
         if (useDeepLX) {
-            List<String> out = new ArrayList<>(texts.size());
-            for (String t : texts) {
-                JsonObject bodyObj = new JsonObject();
-                bodyObj.addProperty("text", t);
-                bodyObj.addProperty("source_lang", "AUTO");
-                bodyObj.addProperty("target_lang", toLang);
-                Request.Builder rb = new Request.Builder()
-                        .url(customUrl)
-                        .header("User-Agent", MOBILE_UA)
-                        .post(RequestBody.create(GSON.toJson(bodyObj), JSON_MEDIA));
-                if (!apiKey.isEmpty()) {
-                    rb.header("Authorization", "Bearer " + apiKey);
-                }
-                try (Response resp = HTTP.newCall(rb.build()).execute()) {
-                    String bodyStr = resp.body() != null ? resp.body().string() : "";
-                    if (!resp.isSuccessful()) {
-                        throw new IOException("DeepLX HTTP " + resp.code() + formatErrorSnippet(bodyStr));
-                    }
-                    out.add(parseDeepLXResponse(bodyStr));
-                }
-            }
-            return out;
+            return executeBoundedBatch(texts, DEEPLX_MAX_PARALLEL, t -> callDeepLXSingle(customUrl, apiKey, t, toLang));
         }
 
         if (apiKey.isEmpty()) {
@@ -917,6 +958,28 @@ public final class TranslatorEngine {
                 throw new IOException("DeepL API HTTP " + resp.code() + formatErrorSnippet(bodyStr));
             }
             return parseDeepLV2Response(bodyStr, texts.size());
+        }
+    }
+
+    private static String callDeepLXSingle(
+            String customUrl, String apiKey, String text, String toLang) throws IOException {
+        JsonObject bodyObj = new JsonObject();
+        bodyObj.addProperty("text", text);
+        bodyObj.addProperty("source_lang", "AUTO");
+        bodyObj.addProperty("target_lang", toLang);
+        Request.Builder rb = new Request.Builder()
+                .url(customUrl)
+                .header("User-Agent", MOBILE_UA)
+                .post(RequestBody.create(GSON.toJson(bodyObj), JSON_MEDIA));
+        if (!apiKey.isEmpty()) {
+            rb.header("Authorization", "Bearer " + apiKey);
+        }
+        try (Response resp = HTTP.newCall(rb.build()).execute()) {
+            String bodyStr = resp.body() != null ? resp.body().string() : "";
+            if (!resp.isSuccessful()) {
+                throw new IOException("DeepLX HTTP " + resp.code() + formatErrorSnippet(bodyStr));
+            }
+            return parseDeepLXResponse(bodyStr);
         }
     }
 

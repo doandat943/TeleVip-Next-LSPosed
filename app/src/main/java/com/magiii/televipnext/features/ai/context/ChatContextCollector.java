@@ -27,6 +27,7 @@ public final class ChatContextCollector {
     public static final String STYLE_DETAILED = "detailed";
 
     public static final int DEFAULT_MAX_CHARS = 42_000;
+    public static final int UNLIMITED_MAX_CHARS = 0;
     private static final int MAX_SINGLE_MSG_CHARS = 1_200;
     private static final long SQLITE_TIMEOUT_MS = 4_000L;
     private static final Pattern MULTI_SPACE = Pattern.compile("\\s+");
@@ -73,13 +74,15 @@ public final class ChatContextCollector {
 
     /**
      * Formats chronological {@code entries} into {@code [#msgId] Sender: text} lines, keeping the
-     * newest messages if total length exceeds {@code maxChars}.
+     * newest messages if total length exceeds {@code maxChars}. Pass {@link #UNLIMITED_MAX_CHARS}
+     * ({@code <= 0}) to disable total-character truncation completely.
      */
     public static CollectedBatch formatTranscript(List<ChatEntry> chronologicalEntries, int maxChars) {
         if (chronologicalEntries == null || chronologicalEntries.isEmpty()) {
             return new CollectedBatch(Collections.emptyList(), "");
         }
-        int budget = maxChars > 500 ? maxChars : DEFAULT_MAX_CHARS;
+        boolean unlimited = maxChars <= 0;
+        int budget = unlimited ? Integer.MAX_VALUE : (maxChars > 500 ? maxChars : DEFAULT_MAX_CHARS);
 
         List<String> lines = new ArrayList<>(chronologicalEntries.size());
         List<ChatEntry> validEntries = new ArrayList<>(chronologicalEntries.size());
@@ -94,16 +97,24 @@ public final class ChatContextCollector {
             return new CollectedBatch(Collections.emptyList(), "");
         }
 
-        // Keep newest lines from the end until budget is filled
         int totalChars = 0;
-        int startIdx = lines.size();
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            int lineLen = lines.get(i).length() + 1;
-            if (totalChars + lineLen > budget && startIdx < lines.size()) {
-                break;
+        int startIdx;
+        if (unlimited) {
+            startIdx = 0;
+            for (String line : lines) {
+                totalChars += line.length() + 1;
             }
-            totalChars += lineLen;
-            startIdx = i;
+        } else {
+            // Keep newest lines from the end until budget is filled
+            startIdx = lines.size();
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                int lineLen = lines.get(i).length() + 1;
+                if (totalChars + lineLen > budget && startIdx < lines.size()) {
+                    break;
+                }
+                totalChars += lineLen;
+                startIdx = i;
+            }
         }
 
         StringBuilder sb = new StringBuilder(totalChars + 32);

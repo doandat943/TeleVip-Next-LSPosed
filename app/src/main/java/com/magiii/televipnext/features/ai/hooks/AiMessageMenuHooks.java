@@ -201,7 +201,7 @@ public final class AiMessageMenuHooks {
             AiResponseSheet.ContextConfig ctxCfg = dialogId != 0L
                     ? new AiResponseSheet.ContextConfig(defaultCtxCount, msgSenderId, (cnt, senderFilter) -> {
                         ChatContextCollector.CollectedBatch batch = ChatContextCollector
-                                .collectLastMessagesFiltered(account, dialogId, 0L, cnt, 8_000, senderFilter);
+                                .collectLastMessagesFiltered(account, dialogId, 0L, cnt, ChatContextCollector.UNLIMITED_MAX_CHARS, senderFilter);
                         if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
                             return null;
                         }

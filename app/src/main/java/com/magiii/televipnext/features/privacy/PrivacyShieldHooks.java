@@ -538,15 +538,18 @@ public final class PrivacyShieldHooks {
         for (Method m : photoLayoutCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers())) continue;
             String mn = m.getName();
-            boolean isUnlockTrigger = "openCameraByClick".equals(mn)
+            int pc = m.getParameterCount();
+            boolean isOpenCamMatch = ("openCamera".equals(mn)
+                    || (openCam != null && openCam.equals(mn)
+                            && pc == 1 && m.getParameterTypes()[0] == boolean.class));
+            boolean isZeroArgUnlockMatch = pc == 0 && (
+                    "openCameraByClick".equals(mn)
                     || "openCameraWithPermissionCheck".equals(mn)
-                    || "openCamera".equals(mn)
                     || "showCamera".equals(mn)
                     || (openByClick != null && openByClick.equals(mn))
                     || (openWithPerm != null && openWithPerm.equals(mn))
-                    || (openCam != null && openCam.equals(mn))
-                    || (showCam != null && showCam.equals(mn));
-            if (isUnlockTrigger) {
+                    || (showCam != null && showCam.equals(mn)));
+            if (isOpenCamMatch || isZeroArgUnlockMatch) {
                 unlockHookInstalled = true;
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override

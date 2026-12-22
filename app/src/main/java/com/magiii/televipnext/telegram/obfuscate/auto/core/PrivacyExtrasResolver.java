@@ -975,17 +975,109 @@ public final class PrivacyExtrasResolver {
             if (onShowM != null) {
                 ctx.addMethod("ChatAttachAlertPhotoLayout", "onShow", onShowM);
             }
-            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraByClick")) {
-                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraByClick", "openCameraByClick");
+            String openCamM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCamera")
+                    ? "openCamera" : null;
+            String openByClickM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraByClick")
+                    ? "openCameraByClick" : null;
+            String openWithPermM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraWithPermissionCheck")
+                    ? "openCameraWithPermissionCheck" : null;
+            String showCamM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "showCamera")
+                    ? "showCamera" : null;
+
+            List<DexScanner.MethodInfo> photoMethods = scanner.getMethods(photoLayoutDesc);
+            if (openCamM == null) {
+                List<DexScanner.MethodInfo> progressCands = new ArrayList<>();
+                for (DexScanner.MethodInfo m : photoMethods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Z".equals(m.paramDescs[0]) && m.usesString("cameraOpenProgress")) {
+                        progressCands.add(m);
+                    }
+                }
+                for (DexScanner.MethodInfo caller : photoMethods) {
+                    if (caller.isStatic || !"V".equals(caller.returnDesc) || caller.paramDescs.length != 0) continue;
+                    int csz = caller.getInsnsSize();
+                    if (csz < 8 || csz > 80) continue;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            photoLayoutDesc, caller.name, caller.paramDescs, photoLayoutDesc)) {
+                        if (mr.paramDescs.length == 1 && "Z".equals(mr.paramDescs[0]) && "V".equals(mr.returnDesc)) {
+                            for (DexScanner.MethodInfo cand : progressCands) {
+                                if (cand.name.equals(mr.name)) {
+                                    openCamM = cand.name;
+                                    if (openByClickM == null) openByClickM = caller.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (openCamM != null) break;
+                    }
+                    if (openCamM != null) break;
+                }
+                if (openCamM == null && !progressCands.isEmpty()) {
+                    DexScanner.MethodInfo largest = progressCands.get(0);
+                    for (int i = 1; i < progressCands.size(); i++) {
+                        DexScanner.MethodInfo cand = progressCands.get(i);
+                        if (cand.getInsnsSize() > largest.getInsnsSize()) {
+                            largest = cand;
+                        }
+                    }
+                    openCamM = largest.name;
+                }
             }
-            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraWithPermissionCheck")) {
-                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraWithPermissionCheck", "openCameraWithPermissionCheck");
+            if (openByClickM == null && openCamM != null) {
+                for (DexScanner.MethodInfo caller : photoMethods) {
+                    if (caller.isStatic || !"V".equals(caller.returnDesc) || caller.paramDescs.length != 0) continue;
+                    int csz = caller.getInsnsSize();
+                    if (csz < 8 || csz > 80) continue;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            photoLayoutDesc, caller.name, caller.paramDescs, photoLayoutDesc)) {
+                        if (openCamM.equals(mr.name) && mr.paramDescs.length == 1 && "Z".equals(mr.paramDescs[0])) {
+                            openByClickM = caller.name;
+                            break;
+                        }
+                    }
+                    if (openByClickM != null) break;
+                }
             }
-            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCamera")) {
-                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCamera", "openCamera");
+            if (openWithPermM == null && openByClickM != null) {
+                for (DexScanner.MethodInfo caller : photoMethods) {
+                    if (caller.isStatic || !"V".equals(caller.returnDesc) || caller.paramDescs.length != 0) continue;
+                    if (!caller.usesString("android.permission.CAMERA")) continue;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            photoLayoutDesc, caller.name, caller.paramDescs, photoLayoutDesc)) {
+                        if (openByClickM.equals(mr.name) && mr.paramDescs.length == 0) {
+                            openWithPermM = caller.name;
+                            break;
+                        }
+                    }
+                    if (openWithPermM != null) break;
+                }
             }
-            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "showCamera")) {
-                ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", "showCamera");
+            if (showCamM == null && checkCamM[0] != null) {
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        photoLayoutDesc, checkCamM[0], new String[]{"Z"}, photoLayoutDesc)) {
+                    if (mr.paramDescs.length == 0 && "V".equals(mr.returnDesc)) {
+                        for (DexScanner.MethodInfo m : photoMethods) {
+                            if (!m.isStatic && m.name.equals(mr.name) && m.paramDescs.length == 0
+                                    && "V".equals(m.returnDesc) && m.getInsnsSize() >= 150) {
+                                showCamM = m.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (showCamM != null) break;
+                }
+            }
+            if (openByClickM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraByClick", openByClickM);
+            }
+            if (openWithPermM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraWithPermissionCheck", openWithPermM);
+            }
+            if (openCamM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCamera", openCamM);
+            }
+            if (showCamM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", showCamM);
             }
         }
 

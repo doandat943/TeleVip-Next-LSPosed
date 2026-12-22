@@ -6,6 +6,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
@@ -193,14 +194,14 @@ public final class NativeTelegramAiHooks {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.DEEP_SUMMARY, true)) {
                     Logger.w("NativeTelegramAiHooks: summarizeText blocked by AI privacy guard dialogId=" + dialogId);
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                     return;
                 }
                 TLRPC.Message loaded = TelegramMessageStore.loadSingleMessage(account, dialogId, msgId);
                 String msgText = loaded != null ? loaded.getMessage() : null;
                 if (msgText == null || msgText.trim().isEmpty()) {
                     Logger.w("NativeTelegramAiHooks: summarizeText message not cached dialogId=" + dialogId + " mid=" + msgId);
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(404, "TELEVIP_AI_MESSAGE_NOT_CACHED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(404, "Message text is not available locally"));
                     return;
                 }
                 AiRequest aiReq = AiRequest.builder()
@@ -216,7 +217,7 @@ public final class NativeTelegramAiHooks {
                     new RequestDelegate(delegate).run(twe, null);
                 } else {
                     Logger.w("NativeTelegramAiHooks: failed to construct TL_textWithEntities for summarizeText");
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(500, "TELEVIP_AI_TL_BUILD_FAILED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(500, "Failed to format AI response"));
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -246,12 +247,12 @@ public final class NativeTelegramAiHooks {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, activeDialogId, composeSlot, true)) {
                     Logger.w("NativeTelegramAiHooks: composeMessageWithAI blocked by AI privacy guard dialogId=" + activeDialogId);
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(403, notifyPrivacyBlockedAndFormatError()));
                     return;
                 }
                 if (sourceText == null || sourceText.trim().isEmpty()) {
                     Logger.w("NativeTelegramAiHooks: composeMessageWithAI empty source text");
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(400, "TELEVIP_AI_EMPTY_TEXT"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(400, "No text to process"));
                     return;
                 }
                 AiRequest aiReq = AiRequest.builder()
@@ -267,7 +268,7 @@ public final class NativeTelegramAiHooks {
                     new RequestDelegate(delegate).run(composed, null);
                 } else {
                     Logger.w("NativeTelegramAiHooks: failed to construct TL_composedMessageWithAI");
-                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(500, "TELEVIP_AI_TL_BUILD_FAILED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(500, "Failed to format AI response"));
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -310,10 +311,18 @@ public final class NativeTelegramAiHooks {
         return inst;
     }
 
+    public static String resolvePrivacyBlockedMessage() {
+        return TranslatorHooks.resolvePrivacyBlockedMessage();
+    }
+
+    public static String notifyPrivacyBlockedAndFormatError() {
+        return TranslatorHooks.notifyPrivacyBlockedAndFormatError();
+    }
+
     public static String formatNativeAiError(Throwable t) {
         String raw = t != null && t.getMessage() != null ? t.getMessage().replace('\n', ' ').trim() : "";
-        if (raw.isEmpty()) return "TELEVIP_AI_ERROR";
+        if (raw.isEmpty()) return "AI request failed";
         if (raw.length() > 140) raw = raw.substring(0, 140) + "...";
-        return "TELEVIP_AI_ERROR: " + raw;
+        return raw;
     }
 }

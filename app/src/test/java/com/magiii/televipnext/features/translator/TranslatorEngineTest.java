@@ -783,4 +783,44 @@ public class TranslatorEngineTest {
                 "data-abc123", "Vietnamese", "   ");
         assertFalse(withoutCustom.contains("<USER_INSTRUCTIONS>"));
     }
+
+    @Test
+    public void executeBoundedBatch_preservesOrderCapsConcurrencyAndPropagatesErrors() throws Exception {
+        Thread callerThread = Thread.currentThread();
+        List<String> singleOut = TranslatorEngine.executeBoundedBatch(
+                Collections.singletonList("only"), 3, item -> {
+                    assertEquals(callerThread, Thread.currentThread());
+                    return item.toUpperCase();
+                });
+        assertEquals(Collections.singletonList("ONLY"), singleOut);
+
+        java.util.concurrent.atomic.AtomicInteger active = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger peak = new java.util.concurrent.atomic.AtomicInteger(0);
+        List<Integer> inputs = Arrays.asList(0, 1, 2, 3, 4, 5);
+        List<String> out = TranslatorEngine.executeBoundedBatch(inputs, 3, idx -> {
+            int cur = active.incrementAndGet();
+            peak.accumulateAndGet(cur, Math::max);
+            try {
+                Thread.sleep(idx == 0 ? 120L : 40L);
+                return "item-" + idx;
+            } finally {
+                active.decrementAndGet();
+            }
+        });
+        assertEquals(Arrays.asList("item-0", "item-1", "item-2", "item-3", "item-4", "item-5"), out);
+        assertTrue("Expected bounded parallel execution > 1, got " + peak.get(), peak.get() > 1);
+        assertTrue("Expected peak <= 3, got " + peak.get(), peak.get() <= 3);
+
+        try {
+            TranslatorEngine.executeBoundedBatch(Arrays.asList("ok", "boom", "later"), 3, item -> {
+                if ("boom".equals(item)) {
+                    throw new java.io.IOException("simulated upstream failure");
+                }
+                return item;
+            });
+            throw new AssertionError("Expected IOException");
+        } catch (java.io.IOException expected) {
+            assertEquals("simulated upstream failure", expected.getMessage());
+        }
+    }
 }

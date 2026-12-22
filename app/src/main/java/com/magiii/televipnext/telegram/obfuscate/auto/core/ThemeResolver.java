@@ -6,7 +6,10 @@ import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Resolves obfuscated {@code Theme}, {@code ThemeInfo}, {@code MessageDrawable}, and theme resource mappings.
@@ -640,6 +643,8 @@ public final class ThemeResolver {
             ctx.addMethod("ActionBarLayout", "notifyFragmentsThemeColorsChanged", notifyThemeM);
         }
 
+        resolvePreviewNavigationMappings(ctx, scanner, baseFragmentDesc, ablDesc);
+
         if (themeBindDesc == null) {
             return;
         }
@@ -676,6 +681,120 @@ public final class ThemeResolver {
                 ctx.addMethod("ThemeBindWalker", "end", endM);
             }
         }
+    }
+
+    private static void resolvePreviewNavigationMappings(
+            MappingContext ctx, DexScanner scanner, String baseFragmentDesc, String ablDesc) {
+        if (baseFragmentDesc == null || ablDesc == null) return;
+
+        String parentLayoutF = MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "parentLayout")
+                ? "parentLayout" : null;
+        if (parentLayoutF == null) {
+            Set<String> ablTypes = new HashSet<>(scanner.getInterfaces(ablDesc));
+            ablTypes.add(ablDesc);
+            for (DexScanner.FieldInfo fi : scanner.getFields(baseFragmentDesc)) {
+                if (!fi.isStatic && ablTypes.contains(fi.typeDesc)) {
+                    parentLayoutF = fi.name;
+                    break;
+                }
+            }
+        }
+        String parentLayoutType = null;
+        if (parentLayoutF != null) {
+            ctx.addField("BaseFragment", "parentLayout", parentLayoutF);
+            for (DexScanner.FieldInfo fi : scanner.getFields(baseFragmentDesc)) {
+                if (parentLayoutF.equals(fi.name)) {
+                    parentLayoutType = fi.typeDesc;
+                    break;
+                }
+            }
+        }
+
+        String finishPrevM = MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "finishPreviewFragment")
+                ? "finishPreviewFragment" : null;
+        if (finishPrevM == null && parentLayoutF != null && parentLayoutType != null) {
+            String candidate = null;
+            int count = 0;
+            for (DexScanner.MethodInfo mi : scanner.getMethods(baseFragmentDesc)) {
+                if (mi.isStatic || !"V".equals(mi.returnDesc) || mi.paramDescs.length != 0) continue;
+                int sz = mi.getInsnsSize();
+                if (sz < 5 || sz > 18) continue;
+                List<DexScanner.FieldInfo> rfs = scanner.getReadInstanceFieldsInMethod(
+                        baseFragmentDesc, mi.name, mi.paramDescs, baseFragmentDesc);
+                if (rfs.size() != 1 || !parentLayoutF.equals(rfs.get(0).name)) continue;
+                List<DexScanner.MethodRef> calls = scanner.getCalledMethodsInMethod(
+                        baseFragmentDesc, mi.name, mi.paramDescs, null);
+                if (calls.size() == 1
+                        && (parentLayoutType.equals(calls.get(0).ownerDesc) || ablDesc.equals(calls.get(0).ownerDesc))
+                        && "V".equals(calls.get(0).returnDesc)
+                        && calls.get(0).paramDescs.length == 0) {
+                    candidate = mi.name;
+                    count++;
+                }
+            }
+            if (count == 1) {
+                finishPrevM = candidate;
+            }
+        }
+        if (finishPrevM != null) {
+            ctx.addMethod("BaseFragment", "finishPreviewFragment", finishPrevM);
+        }
+
+        String expandPrevM = MappingContext.hasZeroArgMethodNamed(scanner, ablDesc, "expandPreviewFragment")
+                ? "expandPreviewFragment" : null;
+        if (expandPrevM == null) {
+            String candidate = null;
+            int count = 0;
+            for (DexScanner.MethodInfo mi : scanner.getMethods(ablDesc)) {
+                if (mi.isStatic || !"V".equals(mi.returnDesc) || mi.paramDescs.length != 0) continue;
+                int sz = mi.getInsnsSize();
+                if (sz < 60 || sz > 500) continue;
+                Set<String> bfBoolSetters = new LinkedHashSet<>();
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        ablDesc, mi.name, mi.paramDescs, baseFragmentDesc)) {
+                    if (isPreviewBoolSetterSignature(mr)) {
+                        bfBoolSetters.add(mr.name);
+                    }
+                }
+                if (bfBoolSetters.size() >= 2) {
+                    candidate = mi.name;
+                    count++;
+                }
+            }
+            if (count == 1) {
+                expandPrevM = candidate;
+            }
+        }
+        if (expandPrevM != null) {
+            ctx.addMethod("ActionBarLayout", "expandPreviewFragment", expandPrevM);
+        }
+
+        String inPrevF = MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "inPreviewMode")
+                ? "inPreviewMode" : null;
+        if (inPrevF == null && expandPrevM != null) {
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    ablDesc, expandPrevM, new String[0], baseFragmentDesc)) {
+                if (isPreviewBoolSetterSignature(mr)) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            baseFragmentDesc, mr.name, mr.paramDescs, baseFragmentDesc)) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            inPrevF = wf.name;
+                            break;
+                        }
+                    }
+                    if (inPrevF != null) break;
+                }
+            }
+        }
+        if (inPrevF != null) {
+            ctx.addField("BaseFragment", "inPreviewMode", inPrevF);
+        }
+    }
+
+    private static boolean isPreviewBoolSetterSignature(DexScanner.MethodRef mr) {
+        if (!"V".equals(mr.returnDesc)) return false;
+        return (mr.paramDescs.length == 1 && "Z".equals(mr.paramDescs[0]))
+                || (mr.paramDescs.length == 2 && "Z".equals(mr.paramDescs[0]) && "Z".equals(mr.paramDescs[1]));
     }
 
     private static DexScanner.MethodInfo findThemeBindObtainWalker(DexScanner scanner, String ownerDesc) {

@@ -142,7 +142,7 @@ final class SettingsRowBuilder {
                                 sw.setChecked(true, true);
                                 sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                                 item.setEnable(true);
-                                item.run();
+                                runAndRefreshLiveUi(item);
                                 if (confirmSpec.restartHostAfterConfirm) {
                                     RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
                                 }
@@ -155,7 +155,7 @@ final class SettingsRowBuilder {
                 sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 item.setEnable(next);
                 DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", itemKey + "=" + next);
-                item.run();
+                runAndRefreshLiveUi(item);
                 if (next) {
                     host.nativeChipController.onTeleVipItemEnabled(item);
                 } else {
@@ -404,7 +404,7 @@ final class SettingsRowBuilder {
                         DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", child.getKey() + "=" + next);
                         syncExpandableUi.run();
                         childSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        child.run();
+                        runAndRefreshLiveUi(child);
                         if (next) {
                             host.nativeChipController.onTeleVipItemEnabled(child);
                         } else {
@@ -433,7 +433,7 @@ final class SettingsRowBuilder {
                     ConfigItem c = children.get(i);
                     if (c.getType() != ConfigItem.SWITCH || !c.isSupported()) continue;
                     c.setEnable(next);
-                    c.run();
+                    runAndRefreshLiveUi(c);
                     if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
                 }
                 if (countBadge != null) {
@@ -643,7 +643,7 @@ final class SettingsRowBuilder {
                 return;
             }
             item.setIntValue(which);
-            item.run();
+            runAndRefreshLiveUi(item);
             pillBadge.label.setText(resolvePillLabel.apply(which));
             if (which > 0) {
                 host.nativeChipController.onTeleVipItemEnabled(item);
@@ -719,7 +719,7 @@ final class SettingsRowBuilder {
                         String cleaned = sanitizeTextInput(raw, spec.maxInputLength);
                         item.setStringValue(cleaned);
                         syncValueLabel.run();
-                        item.run();
+                        runAndRefreshLiveUi(item);
                         if (!cleaned.isEmpty()) {
                             host.nativeChipController.onTeleVipItemEnabled(item);
                         } else {
@@ -732,7 +732,7 @@ final class SettingsRowBuilder {
                 dialogBuilder.setNeutralButton(Translator.get(Keys.ClearAction), () -> {
                     item.setStringValue("");
                     syncValueLabel.run();
-                    item.run();
+                    runAndRefreshLiveUi(item);
                     host.nativeChipController.refreshNativeChipStates();
                     host.updateHeaderRestartIndicator();
                 });
@@ -1004,7 +1004,7 @@ final class SettingsRowBuilder {
                             input.getText() != null ? input.getText().toString() : "");
                     HidePhone.setCustomPhone(cleaned);
                     item.setIntValue(HidePhone.MODE_CUSTOM);
-                    item.run();
+                    runAndRefreshLiveUi(item);
                     pillBadge.label.setText(resolvePillLabel.apply(HidePhone.MODE_CUSTOM));
                     host.nativeChipController.onTeleVipItemEnabled(item);
                     host.updateHeaderRestartIndicator();
@@ -1060,6 +1060,12 @@ final class SettingsRowBuilder {
         badgeLp.topMargin = host.dp(6f);
         badgeLp.gravity = host.isRtl ? Gravity.RIGHT : Gravity.LEFT;
         textCol.addView(badge.root, badgeLp);
+    }
+
+    private static void runAndRefreshLiveUi(ConfigItem item) {
+        if (item == null) return;
+        item.run();
+        ConfigManager.refreshLiveUiForKey(item.getKey());
     }
 
     static String buildSubtitleText(ConfigItem item) {
