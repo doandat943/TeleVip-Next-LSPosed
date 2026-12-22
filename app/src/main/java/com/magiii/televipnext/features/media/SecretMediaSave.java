@@ -81,7 +81,6 @@ public class SecretMediaSave {
                             };
                             List<Method> secretMethods = findSecretZeroArgMethods(
                                     msgObjCls,
-                                    Obfuscate.getMethodName("MessageObject", "isSecret"),
                                     Obfuscate.getMethodName("MessageObject", "isSecretMedia"));
                             for (Method m : secretMethods) {
                                 HMethod.hookMethod(m, secretFalseHook);

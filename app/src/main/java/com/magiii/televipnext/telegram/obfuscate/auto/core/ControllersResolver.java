@@ -943,6 +943,103 @@ public final class ControllersResolver {
         if (rmForDialog != null) {
             ctx.addMethod("NotificationsController", "removeNotificationsForDialog", rmForDialog);
         }
+
+        resolveNotificationsMuteMethods(ctx, scanner, notifCtrlDesc);
+    }
+
+    private static boolean hasMuteParamCounts(String[] paramDescs, int expectedLongs, String flagDesc) {
+        if (paramDescs == null || paramDescs.length != expectedLongs + 1) return false;
+        int longs = 0;
+        int flags = 0;
+        for (String p : paramDescs) {
+            if ("J".equals(p)) longs++;
+            else if (flagDesc.equals(p)) flags++;
+            else return false;
+        }
+        return longs == expectedLongs && flags == 1;
+    }
+
+    private static void resolveNotificationsMuteMethods(
+            MappingContext ctx, DexScanner scanner, String notifCtrlDesc) {
+        DexScanner.MethodInfo muteDialogM = null;
+        List<DexScanner.MethodInfo> muteIntCands = new ArrayList<>();
+        String exactMuteUntil = null;
+        String exactSetDlgNotif = null;
+
+        for (DexScanner.MethodInfo nm : scanner.getMethods(notifCtrlDesc)) {
+            if (nm.isStatic || !"V".equals(nm.returnDesc)) continue;
+            boolean isMuteDialogSig3 = hasMuteParamCounts(nm.paramDescs, 2, "Z");
+            boolean isMuteDialogSig2 = hasMuteParamCounts(nm.paramDescs, 1, "Z");
+            if ("muteDialog".equals(nm.name) && (isMuteDialogSig3 || isMuteDialogSig2)) {
+                muteDialogM = nm;
+            } else if (muteDialogM == null
+                    && isMuteDialogSig3
+                    && nm.usesString("notify2_")
+                    && !nm.usesString("sound_")
+                    && !nm.usesString("NoSound")) {
+                muteDialogM = nm;
+            }
+
+            if (!hasMuteParamCounts(nm.paramDescs, 2, "I")) continue;
+            if ("muteUntil".equals(nm.name)) {
+                exactMuteUntil = nm.name;
+            } else if ("setDialogNotificationsSettings".equals(nm.name)) {
+                exactSetDlgNotif = nm.name;
+            }
+            if (nm.usesString("notify2_") && nm.usesString("notifyuntil_") && !nm.usesString("sound_")) {
+                muteIntCands.add(nm);
+            }
+        }
+
+        if (muteDialogM != null) {
+            ctx.addMethod("NotificationsController", "muteDialog", muteDialogM.name);
+        }
+
+        String muteUntilName = exactMuteUntil;
+        if (muteUntilName == null && !muteIntCands.isEmpty()) {
+            if (muteDialogM != null) {
+                Set<String> mdCalls = new HashSet<>();
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        notifCtrlDesc, muteDialogM.name, muteDialogM.paramDescs, notifCtrlDesc)) {
+                    if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 3) {
+                        mdCalls.add(mr.name);
+                    }
+                }
+                for (DexScanner.MethodInfo c : muteIntCands) {
+                    if (mdCalls.contains(c.name)) {
+                        muteUntilName = c.name;
+                        break;
+                    }
+                }
+            }
+            if (muteUntilName == null) {
+                DexScanner.MethodInfo smallest = null;
+                for (DexScanner.MethodInfo c : muteIntCands) {
+                    if (smallest == null || c.getInsnsSize() < smallest.getInsnsSize()) {
+                        smallest = c;
+                    }
+                }
+                if (smallest != null) {
+                    muteUntilName = smallest.name;
+                }
+            }
+        }
+        if (muteUntilName != null) {
+            ctx.addMethod("NotificationsController", "muteUntil", muteUntilName);
+        }
+
+        String setDlgNotifName = exactSetDlgNotif;
+        if (setDlgNotifName == null) {
+            for (DexScanner.MethodInfo c : muteIntCands) {
+                if (!c.name.equals(muteUntilName)) {
+                    setDlgNotifName = c.name;
+                    break;
+                }
+            }
+        }
+        if (setDlgNotifName != null) {
+            ctx.addMethod("NotificationsController", "setDialogNotificationsSettings", setDlgNotifName);
+        }
     }
 
     private static void resolveDownloadController(
@@ -1040,6 +1137,27 @@ public final class ControllersResolver {
         }
         if (resolvedDesc != null) {
             resolveFormatNameMethods(ctx, scanner, resolvedDesc);
+            resolveReadContactsFromPhoneBook(ctx, scanner, resolvedDesc);
+        }
+    }
+
+    private static void resolveReadContactsFromPhoneBook(
+            MappingContext ctx, DexScanner scanner, String ccDesc) {
+        String readPb = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ccDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0 || !"Ljava/util/HashMap;".equals(m.returnDesc)) {
+                continue;
+            }
+            if ("readContactsFromPhoneBook".equals(m.name)) {
+                readPb = m.name;
+                break;
+            }
+            if (readPb == null && m.usesString("contacts sync disabled")) {
+                readPb = m.name;
+            }
+        }
+        if (readPb != null) {
+            ctx.addMethod("ContactsController", "readContactsFromPhoneBook", readPb);
         }
     }
 

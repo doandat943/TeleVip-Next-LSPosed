@@ -41,8 +41,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -63,6 +65,14 @@ public final class ChatSenderSearchHelper {
     private static final int CLIENT_FILTER_RAW_PAGE_SIZE = 50;
     private static final int CLIENT_FILTER_MAX_PAGES = 5;
     private static final int TL_SEARCH_FLAG_FROM_ID = 1;
+    private static final int MAX_CLIENT_FILTER_DIALOG_CACHE = 128;
+    private static final Map<String, Boolean> CLIENT_SIDE_FILTER_DIALOGS =
+            Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_CLIENT_FILTER_DIALOG_CACHE;
+                }
+            });
     private static final int TL_SEARCH_FLAG_TOP_MSG_ID = 1 << 1;
 
     public enum SenderMediaFilter {
@@ -476,7 +486,10 @@ public final class ChatSenderSearchHelper {
             final int[] filterGeneration = {0};
             final List<MediaHit> hits = new ArrayList<>();
             final int[] nextOffsetId = {0};
-            final boolean[] useClientSideFilter = {false};
+            final String dialogFilterKey = account + ":" + dialogId + ":" + topicId;
+            final boolean[] useClientSideFilter = {
+                    Boolean.TRUE.equals(CLIENT_SIDE_FILTER_DIALOGS.get(dialogFilterKey))
+            };
             final boolean[] hasMore = {false};
             final boolean[] loading = {true};
             final String[] errorText = {null};
@@ -622,6 +635,7 @@ public final class ChatSenderSearchHelper {
                             loading[0] = false;
                             if (usedFallback) {
                                 useClientSideFilter[0] = true;
+                                CLIENT_SIDE_FILTER_DIALOGS.put(dialogFilterKey, Boolean.TRUE);
                             }
                             if (errMsg != null) {
                                 errorText[0] = errMsg;
@@ -853,8 +867,14 @@ public final class ChatSenderSearchHelper {
                 if (err != null || res == null) {
                     int errCode = err != null ? MappedReflect.getInt(err, "TL_error", "code", 0) : 0;
                     String errText = err != null ? MappedReflect.getString(err, "TL_error", "text") : "null_res";
-                    Logger.w("ChatSenderSearch: filter " + filter.name()
-                            + " rejected (" + errCode + " " + errText + "), retrying with Empty filter");
+                    if (errCode == 400 && "INPUT_FILTER_INVALID".equals(errText)) {
+                        CLIENT_SIDE_FILTER_DIALOGS.put(dialogId == 0L ? "" : (account + ":" + dialogId + ":" + topicId), Boolean.TRUE);
+                        Logger.l("ChatSenderSearch: filter " + filter.name()
+                                + " unsupported (" + errCode + " " + errText + "), caching Empty filter fallback");
+                    } else {
+                        Logger.w("ChatSenderSearch: filter " + filter.name()
+                                + " rejected (" + errCode + " " + errText + "), retrying with Empty filter");
+                    }
                     querySenderMediaClientFiltered(
                             cm, peerInput, fromInput, topicId, filter, offsetId,
                             new ArrayList<>(), 0, callback);

@@ -771,4 +771,40 @@ public class GhostUnifiedTest {
             assertTrue(GhostMode.shouldScheduleOfflineAfterPassThrough(true, false, info));
         }
     }
+
+    private static class FakeView extends android.view.View {
+        int visibility = VISIBLE;
+        float alpha = 1f;
+
+        FakeView() { super(null); }
+
+        @Override public int getVisibility() { return visibility; }
+        @Override public float getAlpha() { return alpha; }
+    }
+
+    @Test
+    public void findVisibleMenuAnchorFallsBackToAttachItemWhenHeaderIsHidden() {
+        FakeView header = new FakeView();
+        FakeView attach = new FakeView();
+        FakeView badge = new FakeView();
+
+        // Header visible -> returns header
+        header.visibility = android.view.View.VISIBLE;
+        header.alpha = 1f;
+        attach.visibility = android.view.View.GONE;
+        assertEquals(header, GhostChatMenu.selectVisibleMenuAnchor(header, attach, badge));
+
+        // Header gone while typing, attachItem visible -> returns attachItem
+        header.visibility = android.view.View.GONE;
+        attach.visibility = android.view.View.VISIBLE;
+        attach.alpha = 1f;
+        assertEquals(attach, GhostChatMenu.selectVisibleMenuAnchor(header, attach, badge));
+
+        // Badge itself is never selected as its own anchor
+        assertNull(GhostChatMenu.selectVisibleMenuAnchor(header, badge, badge));
+
+        // Both gone (search / action mode) -> returns null
+        attach.visibility = android.view.View.GONE;
+        assertNull(GhostChatMenu.selectVisibleMenuAnchor(header, attach, badge));
+    }
 }

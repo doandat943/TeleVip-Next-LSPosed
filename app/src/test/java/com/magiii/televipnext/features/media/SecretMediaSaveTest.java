@@ -96,17 +96,19 @@ public class SecretMediaSaveTest {
     }
 
     @Test
-    public void findSecretZeroArgMethodsDeduplicatesSameNameAndFindsDistinctOverloads() {
-        List<Method> both = SecretMediaSave.findSecretZeroArgMethods(
-                FakeMessageObjectBoth.class, "isSecret", "isSecretMedia");
-        assertEquals(2, both.size());
+    public void findSecretZeroArgMethodsDeduplicatesSameNameAndOnlyHooksRequestedName() {
+        List<Method> mediaOnly = SecretMediaSave.findSecretZeroArgMethods(
+                FakeMessageObjectBoth.class, "isSecretMedia");
+        assertEquals(1, mediaOnly.size());
+        assertEquals("isSecretMedia", mediaOnly.get(0).getName());
 
         List<Method> merged = SecretMediaSave.findSecretZeroArgMethods(
                 FakeMessageObjectMerged.class, "l4", "l4");
         assertEquals(1, merged.size());
         assertEquals("l4", merged.get(0).getName());
 
-        assertTrue(SecretMediaSave.findSecretZeroArgMethods(null, "isSecret").isEmpty());
+        assertTrue(SecretMediaSave.findSecretZeroArgMethods(null, "isSecretMedia").isEmpty());
+        assertTrue(SecretMediaSave.findSecretZeroArgMethods(FakeMessageObjectBoth.class, (String) null).isEmpty());
     }
 
     @SuppressWarnings("unused")

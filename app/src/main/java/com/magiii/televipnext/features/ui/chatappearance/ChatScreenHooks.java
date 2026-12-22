@@ -13,9 +13,11 @@ import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -206,6 +208,33 @@ public final class ChatScreenHooks {
     }
 
     private static void hookReactionsVisibilityDeclutter() {
+        Class<?> rlibCls = ClassLoad.getClass(ClassNames.REACTIONS_LAYOUT_IN_BUBBLE, Utils.classLoader, false);
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (rlibCls != null && msgObjCls != null) {
+            String setMsgName = Obfuscate.getMethodName("ReactionsLayoutInBubble", "setMessage");
+            for (Method m : rlibCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                String mn = m.getName();
+                if (!"setMessage".equals(mn) && (setMsgName == null || !setMsgName.equals(mn))) {
+                    continue;
+                }
+                Class<?>[] pt = m.getParameterTypes();
+                boolean sig3 = pt.length == 3 && pt[0] == msgObjCls && pt[1] == boolean.class;
+                boolean sig4 = pt.length == 4 && pt[0] == msgObjCls && pt[1] == boolean.class && pt[2] == boolean.class;
+                if (!sig3 && !sig4) continue;
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                        if (cfg.enabled && cfg.hideReactionsUnderMessages
+                                && param.args != null && param.args.length > 0) {
+                            param.args[0] = null;
+                        }
+                    }
+                });
+            }
+        }
+
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls == null) return;
 
@@ -288,32 +317,77 @@ public final class ChatScreenHooks {
         } catch (Throwable ignored) {}
     }
 
-    private static void hookConcreteDoubleTapListenerClass(Class<?> listenerCls) {
-        if (listenerCls == null || listenerCls.isInterface() || Modifier.isAbstract(listenerCls.getModifiers())) {
-            return;
+    static final class DoubleTapMethods {
+        final Method hasDoubleTap;
+        final Method onDoubleTap;
+
+        DoubleTapMethods(Method hasDoubleTap, Method onDoubleTap) {
+            this.hasDoubleTap = hasDoubleTap;
+            this.onDoubleTap = onDoubleTap;
         }
-        Method hasDoubleTap = null;
-        Method onDoubleTap = null;
+    }
+
+    static DoubleTapMethods findDoubleTapMethods(Class<?> listenerCls) {
+        if (listenerCls == null || listenerCls.isInterface() || Modifier.isAbstract(listenerCls.getModifiers())) {
+            return null;
+        }
+        Method hasDoubleTap2 = null;
+        Method hasDoubleTap1 = null;
+        int hasDoubleTap1Count = 0;
+        Method onDoubleTap4 = null;
+        Method onDoubleTap3 = null;
+        int onDoubleTap3Count = 0;
         boolean hasFourArgClickSignature = false;
         for (Method m : listenerCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
             Class<?>[] pt = m.getParameterTypes();
-            if (m.getReturnType() == boolean.class && pt.length == 2
-                    && pt[0] == View.class && pt[1] == int.class) {
-                hasDoubleTap = m;
-            } else if (m.getReturnType() == void.class && pt.length == 4
-                    && pt[0] == View.class && pt[1] == int.class
-                    && pt[2] == float.class && pt[3] == float.class) {
-                hasFourArgClickSignature = true;
-                if ("onDoubleTap".equals(m.getName())) {
-                    onDoubleTap = m;
+            if (m.getReturnType() == boolean.class) {
+                if (pt.length == 2 && pt[0] == View.class && pt[1] == int.class) {
+                    hasDoubleTap2 = m;
+                } else if (pt.length == 1 && pt[0] == View.class) {
+                    hasDoubleTap1 = m;
+                    hasDoubleTap1Count++;
+                }
+            } else if (m.getReturnType() == void.class) {
+                if (pt.length == 4) {
+                    int views = 0, ints = 0, floats = 0;
+                    for (Class<?> p : pt) {
+                        if (p == View.class) views++;
+                        else if (p == int.class) ints++;
+                        else if (p == float.class) floats++;
+                    }
+                    if (views == 1 && ints == 1 && floats == 2) {
+                        hasFourArgClickSignature = true;
+                        if (pt[0] == View.class && pt[1] == int.class
+                                && pt[2] == float.class && pt[3] == float.class
+                                && "onDoubleTap".equals(m.getName())) {
+                            onDoubleTap4 = m;
+                        }
+                    }
+                } else if (pt.length == 3 && pt[0] == View.class
+                        && pt[1] == float.class && pt[2] == float.class) {
+                    onDoubleTap3 = m;
+                    onDoubleTap3Count++;
                 }
             }
         }
-        if (hasDoubleTap == null || !hasFourArgClickSignature) return;
+        if (!hasFourArgClickSignature) return null;
+        Method hasDoubleTap = hasDoubleTap2 != null
+                ? hasDoubleTap2
+                : (hasDoubleTap1Count == 1 ? hasDoubleTap1 : null);
+        if (hasDoubleTap == null) return null;
+        Method onDoubleTap = onDoubleTap4 != null
+                ? onDoubleTap4
+                : (onDoubleTap3Count == 1 ? onDoubleTap3 : null);
+        return new DoubleTapMethods(hasDoubleTap, onDoubleTap);
+    }
+
+    private static void hookConcreteDoubleTapListenerClass(Class<?> listenerCls) {
+        DoubleTapMethods methods = findDoubleTapMethods(listenerCls);
+        if (methods == null) return;
         if (!HOOKED_DOUBLE_TAP_CLASSES.add(listenerCls)) return;
 
-        HMethod.hookMethod(hasDoubleTap, new BaseMethodHook() {
+        HMethod.hookMethod(methods.hasDoubleTap, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 ChatScreenConfig.State cfg = ChatScreenConfig.load();
@@ -322,8 +396,8 @@ public final class ChatScreenHooks {
                 }
             }
         });
-        if (onDoubleTap != null) {
-            HMethod.hookMethod(onDoubleTap, new BaseMethodHook() {
+        if (methods.onDoubleTap != null) {
+            HMethod.hookMethod(methods.onDoubleTap, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     ChatScreenConfig.State cfg = ChatScreenConfig.load();
@@ -383,6 +457,69 @@ public final class ChatScreenHooks {
     }
 
     private static void hookGreetingDeclutter() {
+        Class<?> greetCls = ClassLoad.getClass(ClassNames.CHAT_GREETINGS_VIEW, Utils.classLoader, false);
+        if (greetCls != null) {
+            for (Constructor<?> ctor : greetCls.getDeclaredConstructors()) {
+                XposedCompat.hookConstructor(ctor, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (!(param.thisObject instanceof View)) return;
+                        final View gv = (View) param.thisObject;
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                        if (cfg.enabled && cfg.hideGreetingStickers) {
+                            gv.setVisibility(View.GONE);
+                        }
+                        gv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                            @Override
+                            public void onViewAttachedToWindow(View v) {
+                                ChatScreenConfig.State c = ChatScreenConfig.load();
+                                if (c.enabled && c.hideGreetingStickers) {
+                                    v.setVisibility(View.GONE);
+                                }
+                            }
+
+                            @Override
+                            public void onViewDetachedFromWindow(View v) {}
+                        });
+                    }
+                });
+            }
+            Method setVisM = ReflectHelper.findMethodExactIfExists(greetCls, "setVisibility", int.class);
+            if (setVisM != null && setVisM.getDeclaringClass() == greetCls) {
+                HMethod.hookMethod(setVisM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                        if (cfg.enabled && cfg.hideGreetingStickers
+                                && param.args != null && param.args.length > 0) {
+                            param.args[0] = View.GONE;
+                        }
+                    }
+                });
+            }
+            Method onMeasureM = ReflectHelper.findMethodExactIfExists(greetCls, "onMeasure", int.class, int.class);
+            if (onMeasureM != null && onMeasureM.getDeclaringClass() == greetCls) {
+                final Method setMeasuredDim = ReflectHelper.findMethodInHierarchy(
+                        greetCls, "setMeasuredDimension", int.class, int.class);
+                if (setMeasuredDim != null) {
+                    setMeasuredDim.setAccessible(true);
+                    HMethod.hookMethod(onMeasureM, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                            if (cfg.enabled && cfg.hideGreetingStickers && param.thisObject instanceof View) {
+                                try {
+                                    ((View) param.thisObject).setVisibility(View.GONE);
+                                    setMeasuredDim.invoke(param.thisObject, 0, 0);
+                                    param.setResult(null);
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    });
+                }
+            }
+        }
+
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
         Method greetM = ReflectHelper.findMethodExactIfExists(chatCls, "updateGreetingLock");
@@ -404,6 +541,31 @@ public final class ChatScreenHooks {
     }
 
     private static void hookChannelBarDeclutter() {
+        Class<?> layoutCls = ClassLoad.getClass(
+                ClassNames.CHAT_ACTIVITY_CHANNEL_BUTTONS_LAYOUT, Utils.classLoader, false);
+        if (layoutCls != null) {
+            String showBtnName = Obfuscate.getMethodName("ChatActivityChannelButtonsLayout", "showButton");
+            Method showBtnM = showBtnName != null
+                    ? ReflectHelper.findMethodExactIfExists(layoutCls, showBtnName, int.class, boolean.class, boolean.class)
+                    : null;
+            if (showBtnM == null && !"showButton".equals(showBtnName)) {
+                showBtnM = ReflectHelper.findMethodExactIfExists(
+                        layoutCls, "showButton", int.class, boolean.class, boolean.class);
+            }
+            if (showBtnM != null) {
+                HMethod.hookMethod(showBtnM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                        if (cfg.enabled && cfg.hideChannelBarButtons
+                                && param.args != null && param.args.length >= 2) {
+                            param.args[1] = Boolean.FALSE;
+                        }
+                    }
+                });
+            }
+        }
+
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
         Method bottomOverlayM = ReflectHelper.findMethodExactIfExists(chatCls, "updateBottomOverlay", boolean.class);
@@ -476,9 +638,17 @@ public final class ChatScreenHooks {
         String drawTimeName = Obfuscate.getMethodName("ChatMessageCell", "drawTime");
         Method drawTimeM = ReflectHelper.findMethodExactIfExists(
                 cellCls, drawTimeName, Canvas.class, float.class, boolean.class);
+        if (drawTimeM == null) {
+            drawTimeM = ReflectHelper.findMethodExactIfExists(
+                    cellCls, drawTimeName, float.class, Canvas.class, boolean.class);
+        }
         if (drawTimeM == null && !"drawTime".equals(drawTimeName)) {
             drawTimeM = ReflectHelper.findMethodExactIfExists(
                     cellCls, "drawTime", Canvas.class, float.class, boolean.class);
+            if (drawTimeM == null) {
+                drawTimeM = ReflectHelper.findMethodExactIfExists(
+                        cellCls, "drawTime", float.class, Canvas.class, boolean.class);
+            }
         }
         if (drawTimeM != null) {
             HMethod.hookMethod(drawTimeM, hideStickerTimeHook);

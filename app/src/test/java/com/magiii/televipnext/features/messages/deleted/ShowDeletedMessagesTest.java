@@ -818,4 +818,13 @@ public class ShowDeletedMessagesTest {
             ShowDeletedMessages.clearLocalDeleteAllowsForTests();
         }
     }
+
+    @Test
+    public void resolveDeleteMessagesScopesMapsDialogIdsToStorageScopes() {
+        assertArrayEquals(new long[]{0L}, ShowDeletedMessages.resolveDeleteMessagesScopes(123456L, null));
+        assertArrayEquals(new long[]{0L}, ShowDeletedMessages.resolveDeleteMessagesScopes(0L, null));
+        assertArrayEquals(new long[]{100555L}, ShowDeletedMessages.resolveDeleteMessagesScopes(-100555L, Boolean.TRUE));
+        assertArrayEquals(new long[]{0L}, ShowDeletedMessages.resolveDeleteMessagesScopes(-777L, Boolean.FALSE));
+        assertArrayEquals(new long[]{0L, 777L}, ShowDeletedMessages.resolveDeleteMessagesScopes(-777L, null));
+    }
 }

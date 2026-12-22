@@ -384,15 +384,15 @@ public class DeletedMessageStorage {
 
                 Set<String> failedKeys = new HashSet<>();
                 Map<Long, ArrayList<Integer>> failedByDialog = new HashMap<>();
-                Map<Long, ArrayList<Integer>> failedNotifyByChannel = new HashMap<>();
                 for (Map.Entry<Long, ArrayList<Integer>> e : byChannel.entrySet()) {
                     long chId = e.getKey();
                     ArrayList<Integer> chIds = e.getValue();
-                    if (ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(messagesStorage, chId, chIds)) {
+                    boolean replayed = ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(
+                            messagesStorage, chId, chIds);
+                    ShowDeletedMessages.allowLocalDeleteIds(account, chId, chIds, 3000L);
+                    if (replayed) {
                         continue;
                     }
-                    ShowDeletedMessages.allowLocalDeleteIds(account, chId, chIds, 3000L);
-                    failedNotifyByChannel.put(chId, chIds);
                     for (Map.Entry<Long, ArrayList<Integer>> dEntry : disallowedByDialog.entrySet()) {
                         long uid = dEntry.getKey();
                         long dChId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
@@ -408,25 +408,25 @@ public class DeletedMessageStorage {
                     }
                 }
 
-                if (!failedByDialog.isEmpty()) {
-                    if (db != null) {
-                        commitTableWritesInTransaction(db, "messages_v2", null, filterRowsByKeys(deferredDisallowedV2, failedKeys), true);
-                        commitTableWritesInTransaction(db, "messages_topics", null, filterRowsByKeys(deferredDisallowedTopics, failedKeys), false);
-                        repairDialogsLastMidAfterDelete(db, account, failedByDialog);
-                    }
-                    MainThread.post(() -> {
-                        for (Map.Entry<Long, ArrayList<Integer>> e : failedByDialog.entrySet()) {
-                            long uid = e.getKey();
-                            long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
-                                    ? Math.abs(uid) : 0L;
-                            pruneInMemoryMessages(account, uid, chId, e.getValue());
-                        }
-                        for (Map.Entry<Long, ArrayList<Integer>> e : failedNotifyByChannel.entrySet()) {
-                            NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
-                        }
-                        NotificationCenter.postDialogsNeedReload(account);
-                    });
+                if (!failedByDialog.isEmpty() && db != null) {
+                    commitTableWritesInTransaction(db, "messages_v2", null, filterRowsByKeys(deferredDisallowedV2, failedKeys), true);
+                    commitTableWritesInTransaction(db, "messages_topics", null, filterRowsByKeys(deferredDisallowedTopics, failedKeys), false);
+                    repairDialogsLastMidAfterDelete(db, account, failedByDialog);
                 }
+                final Map<Long, ArrayList<Integer>> finalDisallowedByDialog = disallowedByDialog;
+                // MessagesStorage#markMessagesAsDeleted updates SQLite only; always prune RAM and notify UI.
+                MainThread.post(() -> {
+                    for (Map.Entry<Long, ArrayList<Integer>> e : finalDisallowedByDialog.entrySet()) {
+                        long uid = e.getKey();
+                        long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
+                                ? Math.abs(uid) : 0L;
+                        pruneInMemoryMessages(account, uid, chId, e.getValue());
+                    }
+                    for (Map.Entry<Long, ArrayList<Integer>> e : byChannel.entrySet()) {
+                        NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
+                    }
+                    NotificationCenter.postDialogsNeedReload(account);
+                });
             }
         });
     }
@@ -582,8 +582,10 @@ public class DeletedMessageStorage {
 
             if (disallowedIds != null && !disallowedIds.isEmpty()) {
                 final ArrayList<Integer> finalDisallowed = disallowedIds;
-                if (!ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(
-                        messagesStorage, resolvedChannelId, finalDisallowed)) {
+                boolean replayed = ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(
+                        messagesStorage, resolvedChannelId, finalDisallowed);
+                ShowDeletedMessages.allowLocalDeleteIds(account, resolvedChannelId, finalDisallowed, 3000L);
+                if (!replayed) {
                     Map<Long, ArrayList<Integer>> failedByDialog = new HashMap<>();
                     failedByDialog.put(dialogId, finalDisallowed);
                     if (db != null) {
@@ -591,13 +593,12 @@ public class DeletedMessageStorage {
                         commitTableWritesInTransaction(db, "messages_topics", null, deferredDisallowedTopics, false);
                         repairDialogsLastMidAfterDelete(db, account, failedByDialog);
                     }
-                    ShowDeletedMessages.allowLocalDeleteIds(account, resolvedChannelId, finalDisallowed, 3000L);
-                    MainThread.post(() -> {
-                        pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
-                        NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
-                        NotificationCenter.postDialogsNeedReload(account);
-                    });
                 }
+                MainThread.post(() -> {
+                    pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
+                    NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
+                    NotificationCenter.postDialogsNeedReload(account);
+                });
             }
         });
     }

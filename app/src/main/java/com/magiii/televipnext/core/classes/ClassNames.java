@@ -317,6 +317,9 @@ public class ClassNames {
     public static final String EMULATOR_DETECTOR = "org.telegram.messenger.EmulatorDetector";
     public static final String TL_CONTACTS_IMPORT_CONTACTS = "org.telegram.tgnet.TLRPC$TL_contacts_importContacts";
     public static final String REACTIONS_EFFECT_OVERLAY = "org.telegram.ui.Components.Reactions.ReactionsEffectOverlay";
+    public static final String REACTIONS_LAYOUT_IN_BUBBLE = "org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble";
+    public static final String CHAT_ACTIVITY_CHANNEL_BUTTONS_LAYOUT = "org.telegram.ui.Components.chat.layouts.ChatActivityChannelButtonsLayout";
+    public static final String CHAT_GREETINGS_VIEW = "org.telegram.ui.Components.ChatGreetingsView";
     public static final String LOGIN_ACTIVITY = "org.telegram.ui.LoginActivity";
     public static final String LOGIN_PHONE_VIEW = "org.telegram.ui.LoginActivity$PhoneView";
     public static final String LOGIN_PAY_VIEW = "org.telegram.ui.LoginActivity$LoginPayView";

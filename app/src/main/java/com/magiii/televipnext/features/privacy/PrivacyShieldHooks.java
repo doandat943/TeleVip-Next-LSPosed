@@ -12,6 +12,7 @@ import android.widget.EditText;
 import android.widget.Toast;
 
 import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.features.system.DisableAppLogging;
@@ -33,6 +34,7 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -75,6 +77,7 @@ public final class PrivacyShieldHooks {
         initialized = true;
         try {
             hookConnectionsManager();
+            hookContactSyncRead();
             hookSecretChatHelper();
             hookWebViewGeolocation();
             hookCameraPrivacy();
@@ -162,19 +165,9 @@ public final class PrivacyShieldHooks {
             if (!cfg.enabled && !duressActive) return;
 
             // Power-off accounts: pause network traffic on user-paused account slots
-            if (cfg.enabled) {
-                if (ctx.rawAccount >= 0 && PrivacyShieldConfig.isAccountPaused(cfg, ctx.rawAccount)) {
-                    ctx.cancelVoid();
-                    return;
-                }
-
-                // Block contact sync uploads
-                if (cfg.blockContactSync
-                        && matches(req, ClassNames.TL_CONTACTS_IMPORT_CONTACTS, "TL_contacts_importContacts")) {
-                    BLOCKED_ANALYTICS.incrementAndGet();
-                    ctx.cancelVoid();
-                    return;
-                }
+            if (cfg.enabled && ctx.rawAccount >= 0 && PrivacyShieldConfig.isAccountPaused(cfg, ctx.rawAccount)) {
+                ctx.cancelVoid();
+                return;
             }
 
             if (duressActive) {
@@ -629,6 +622,27 @@ public final class PrivacyShieldHooks {
         } catch (Throwable ignored) {}
     }
 
+    private static void hookContactSyncRead() {
+        Class<?> ccCls = ClassLoad.getClass(ClassNames.CONTACTS_CONTROLLER, Utils.classLoader, false);
+        if (ccCls == null) return;
+        Method readPb = MappedReflect.probeInstanceMethod(
+                ccCls, "ContactsController", "readContactsFromPhoneBook");
+        if (readPb == null) {
+            readPb = ReflectHelper.findMethodExactIfExists(ccCls, "readContactsFromPhoneBook");
+        }
+        if (readPb == null || readPb.getReturnType() != HashMap.class) return;
+        HMethod.hookMethod(readPb, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                if (cfg.enabled && cfg.blockContactSync) {
+                    BLOCKED_ANALYTICS.incrementAndGet();
+                    param.setResult(new HashMap<>());
+                }
+            }
+        });
+    }
+
     private static void hookContactAddPrivacy() {
         Class<?> addCls = ClassLoad.getClass(ClassNames.CONTACT_ADD_ACTIVITY, Utils.classLoader, false);
         if (addCls == null) return;
@@ -645,6 +659,27 @@ public final class PrivacyShieldHooks {
                 if (!cfg.enabled || !cfg.dontShareNumberByDefault) return;
                 if (param.thisObject == null) return;
                 try {
+                    // Telegram 13.4+ UniversalRecyclerView path
+                    Field checkShareField = MappedReflect.probeField(
+                            param.thisObject.getClass(), "ContactAddActivity", "checkShare");
+                    if (checkShareField != null && checkShareField.getType() == boolean.class) {
+                        checkShareField.setAccessible(true);
+                        checkShareField.setBoolean(param.thisObject, false);
+                        Object listView = MappedReflect.getObject(
+                                param.thisObject, "ContactAddActivity", "listView");
+                        Object adapter = listView != null
+                                ? MappedReflect.getObject(listView, "UniversalRecyclerView", "adapter")
+                                : null;
+                        if (adapter != null) {
+                            Method updateM = MappedReflect.probeInstanceMethod(
+                                    adapter.getClass(), "UniversalAdapter", "update", boolean.class);
+                            if (updateM != null) {
+                                updateM.invoke(adapter, Boolean.FALSE);
+                            }
+                        }
+                        return;
+                    }
+                    // Pre-13.4 CheckBoxCell path
                     Class<?> checkBoxCls = ClassLoad.getClass("org.telegram.ui.Cells.CheckBoxCell", Utils.classLoader, false);
                     String setCheckedMapped = Obfuscate.getMethodName("CheckBoxCell", "setChecked");
                     for (Field f : param.thisObject.getClass().getDeclaredFields()) {

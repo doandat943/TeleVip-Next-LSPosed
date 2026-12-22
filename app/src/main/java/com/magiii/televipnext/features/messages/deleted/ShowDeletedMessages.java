@@ -30,6 +30,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -216,6 +217,20 @@ public class ShowDeletedMessages {
     static void clearLocalDeleteAllowsForTests() {
         allowedScopedDeleteIds.clear();
         allowedScopedDialogWipes.clear();
+    }
+
+    static long[] resolveDeleteMessagesScopes(long dialogId, Boolean isChannel) {
+        if (dialogId >= 0L) {
+            return new long[]{0L};
+        }
+        long absId = -dialogId;
+        if (Boolean.TRUE.equals(isChannel)) {
+            return new long[]{absId};
+        }
+        if (Boolean.FALSE.equals(isChannel)) {
+            return new long[]{0L};
+        }
+        return new long[]{0L, absId};
     }
 
     private static int resolveControllerAccountFromObj(Object controllerObj) {
@@ -461,13 +476,18 @@ public class ShowDeletedMessages {
             TLRPC.TL_updateDeleteChannelMessages channelMessages = new TLRPC.TL_updateDeleteChannelMessages(item);
             long channelId = channelMessages.getChannelID();
             ArrayList<Integer> ids = channelMessages.getMessages();
+            int account = resolveControllerAccountFromObj(messagesController.getMessagesControllerObject());
+            if (isDialogWipeAllowed(account, -channelId)
+                    || (ids != null && areAllIdsAllowed(account, channelId, ids))) {
+                return false;
+            }
             if (!shouldKeepChannelUpdate(messagesController, channelId)) {
-                allowLocalDeleteIds(resolveControllerAccountFromObj(messagesController.getMessagesControllerObject()), channelId, ids, 3000L);
+                allowLocalDeleteIds(account, channelId, ids, 3000L);
                 return false;
             }
 
             MessagesStorage ms = messagesController.getMessagesStorage();
-            int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
+            account = ms != null ? ms.getCurrentAccount() : account;
             if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                 long nowMs = System.currentTimeMillis();
                 if (ids != null) {
@@ -507,6 +527,10 @@ public class ShowDeletedMessages {
             boolean optimisticAllowed = !cfg.ignoreBots && !cfg.ignoreOwnMessages;
 
             for (int id : messages) {
+                if (areAllIdsAllowed(account, 0L, Collections.singletonList(id))) {
+                    passIds.add(id);
+                    continue;
+                }
                 Boolean isPrivate = classifyNonChannelMessage(messagesController, id);
                 boolean keep = shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
                 Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
@@ -680,7 +704,9 @@ public class ShowDeletedMessages {
                                     long classifiedDialogId = classifyStorageDialogId(mc, channelIdOrZero);
                                     if (classifiedDialogId < 0L) {
                                         long channelId = -classifiedDialogId;
-                                        if (isDialogWipeAllowed(account, -channelId) || areAllIdsAllowed(account, channelId, intIds)) {
+                                        if (isDialogWipeAllowed(account, -channelId)
+                                                || areAllIdsAllowed(account, channelId, intIds)
+                                                || areAllIdsAllowed(account, 0L, intIds)) {
                                             return;
                                         }
                                         if (!shouldKeepChannelUpdate(mc, channelId)) {
@@ -761,8 +787,21 @@ public class ShowDeletedMessages {
                                 ArrayList<?> ids = (ArrayList<?>) param.args[0];
                                 if (ids.isEmpty()) return;
                                 int account = resolveControllerAccountFromObj(param.thisObject);
-                                long channelId = (param.args[3] instanceof Long) ? (Long) param.args[3] : 0L;
-                                allowLocalDeleteIds(account, channelId, ids, 5000L);
+                                long dialogId = (param.args[3] instanceof Long) ? (Long) param.args[3] : 0L;
+                                Boolean isChannel = null;
+                                if (dialogId < 0L) {
+                                    try {
+                                        MessagesController mc = new MessagesController(param.thisObject);
+                                        Object chat = mc.getChat(-dialogId);
+                                        if (chat != null) {
+                                            isChannel = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast")
+                                                    || MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup");
+                                        }
+                                    } catch (Throwable ignored) {}
+                                }
+                                for (long scope : resolveDeleteMessagesScopes(dialogId, isChannel)) {
+                                    allowLocalDeleteIds(account, scope, ids, 5000L);
+                                }
                             }
                         }
                 );

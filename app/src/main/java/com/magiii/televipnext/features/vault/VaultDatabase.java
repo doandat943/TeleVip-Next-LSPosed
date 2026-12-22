@@ -236,15 +236,26 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT DISTINCT account, dialog_id, msg_id FROM " + TABLE_EDITED, null);
+            c = db.rawQuery("SELECT account, dialog_id, msg_id FROM " + TABLE_EDITED
+                    + " GROUP BY account, dialog_id, msg_id"
+                    + " ORDER BY MAX(edited_at) DESC LIMIT " + MAX_CACHE_ENTRIES, null);
             while (c.moveToNext()) {
-                EDITED_KEYS_CACHE.add(cacheKey(c.getInt(0), c.getLong(1), c.getInt(2)));
+                putEditedKeyCache(cacheKey(c.getInt(0), c.getLong(1), c.getInt(2)));
             }
         } catch (Throwable t) {
             Logger.w("VaultDatabase.loadEditedKeysIntoCache failed", t);
         } finally {
             closeQuietly(c);
         }
+    }
+
+    static void putEditedKeyCache(String key) {
+        if (key == null || key.isEmpty()) return;
+        if (EDITED_KEYS_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
+            EDITED_KEYS_CACHE.clear();
+            cacheWarmed = false;
+        }
+        EDITED_KEYS_CACHE.add(key);
     }
 
     private void loadMediaPathsIntoCache() {
@@ -290,7 +301,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             return false;
         }
         boolean exists = hasEditHistory(account, dialogId, msgId);
-        if (exists) EDITED_KEYS_CACHE.add(key);
+        if (exists) putEditedKeyCache(key);
         return exists;
     }
 

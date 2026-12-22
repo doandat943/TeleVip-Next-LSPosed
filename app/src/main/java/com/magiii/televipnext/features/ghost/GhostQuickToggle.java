@@ -38,6 +38,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -85,12 +86,20 @@ public final class GhostQuickToggle {
             Collections.synchronizedSet(new HashSet<>());
 
     private static final class TopBarEntry {
-        final View buttonView;
-        final GhostStatusIconDrawable drawable;
+        final WeakReference<View> buttonViewRef;
+        final WeakReference<GhostStatusIconDrawable> drawableRef;
 
         TopBarEntry(View buttonView, GhostStatusIconDrawable drawable) {
-            this.buttonView = buttonView;
-            this.drawable = drawable;
+            this.buttonViewRef = buttonView != null ? new WeakReference<>(buttonView) : null;
+            this.drawableRef = drawable != null ? new WeakReference<>(drawable) : null;
+        }
+
+        View getButtonView() {
+            return buttonViewRef != null ? buttonViewRef.get() : null;
+        }
+
+        GhostStatusIconDrawable getDrawable() {
+            return drawableRef != null ? drawableRef.get() : null;
         }
     }
 
@@ -203,7 +212,8 @@ public final class GhostQuickToggle {
         if (menu == null) return;
 
         TopBarEntry existing = ENTRIES.get(dialogsActivity);
-        if (existing != null && existing.buttonView != null && existing.buttonView.getParent() == menu) {
+        View existingView = existing != null ? existing.getButtonView() : null;
+        if (existingView != null && existingView.getParent() == menu) {
             return;
         }
         ENTRIES.remove(dialogsActivity);
@@ -253,37 +263,40 @@ public final class GhostQuickToggle {
     private static void syncTopBarState(Object dialogsActivity) {
         if (dialogsActivity == null) return;
         TopBarEntry entry = ENTRIES.get(dialogsActivity);
-        if (entry == null || entry.buttonView == null) return;
+        if (entry == null) return;
+        View buttonView = entry.getButtonView();
+        GhostStatusIconDrawable drawable = entry.getDrawable();
+        if (buttonView == null || drawable == null) return;
 
-        ViewGroup menu = entry.buttonView.getParent() instanceof ViewGroup
-                ? (ViewGroup) entry.buttonView.getParent() : null;
-        int oldVis = entry.buttonView.getVisibility();
+        ViewGroup menu = buttonView.getParent() instanceof ViewGroup
+                ? (ViewGroup) buttonView.getParent() : null;
+        int oldVis = buttonView.getVisibility();
 
         if (!shouldShowTopBarButton()) {
-            entry.buttonView.setVisibility(View.GONE);
+            buttonView.setVisibility(View.GONE);
             if (oldVis != View.GONE && menu != null) requestLayoutUp(menu);
             return;
         }
 
         boolean paused = GhostConfig.isMasterPaused();
-        entry.drawable.setState(paused
+        drawable.setState(paused
                 ? GhostStatusIconDrawable.STATE_PAUSED
                 : GhostStatusIconDrawable.STATE_ACTIVE);
-        syncIconColorFilter(dialogsActivity, menu, entry.buttonView, entry.drawable);
+        syncIconColorFilter(dialogsActivity, menu, buttonView, drawable);
 
         View overflow = getOverflowItem(dialogsActivity);
         if (overflow != null) {
-            entry.buttonView.setAlpha(overflow.getAlpha());
-            entry.buttonView.setScaleX(overflow.getScaleX());
-            entry.buttonView.setScaleY(overflow.getScaleY());
-            entry.buttonView.setVisibility(overflow.getVisibility());
+            buttonView.setAlpha(overflow.getAlpha());
+            buttonView.setScaleX(overflow.getScaleX());
+            buttonView.setScaleY(overflow.getScaleY());
+            buttonView.setVisibility(overflow.getVisibility());
         } else {
-            entry.buttonView.setAlpha(1f);
-            entry.buttonView.setScaleX(1f);
-            entry.buttonView.setScaleY(1f);
-            entry.buttonView.setVisibility(View.VISIBLE);
+            buttonView.setAlpha(1f);
+            buttonView.setScaleX(1f);
+            buttonView.setScaleY(1f);
+            buttonView.setVisibility(View.VISIBLE);
         }
-        if (entry.buttonView.getVisibility() != oldVis && menu != null) {
+        if (buttonView.getVisibility() != oldVis && menu != null) {
             requestLayoutUp(menu);
         }
     }

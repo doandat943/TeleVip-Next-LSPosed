@@ -157,27 +157,6 @@ public final class MessageObjectResolver {
         }
 
         String secretMsgDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_message_secret");
-        DexScanner.MethodInfo isSecretMethod = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
-            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
-                    && m.checksInstanceOf(secretMsgDesc)) {
-                if (isSecretMethod == null || m.getInsnsSize() < isSecretMethod.getInsnsSize()) {
-                    isSecretMethod = m;
-                }
-            }
-        }
-        if (isSecretMethod == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
-                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && (m.readsFieldNamed("destroyTime") || m.readsFieldNamed("destroyTimeMillis"))) {
-                    isSecretMethod = m;
-                    break;
-                }
-            }
-        }
-        if (isSecretMethod != null) {
-            ctx.addMethod("MessageObject", "isSecret", isSecretMethod.name);
-        }
 
         // Resolve TLRPC$MessageMedia#ttl_seconds and MessageObject#isSecretMedia()
         String msgMediaDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$MessageMedia");

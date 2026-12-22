@@ -467,9 +467,7 @@ public final class PrivacyExtrasResolver {
             if (drawReactM != null) {
                 ctx.addMethod("ChatMessageCell", "drawReactionsLayout", drawReactM);
             }
-            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "hasReactionsToDraw")) {
-                ctx.addMethod("ChatMessageCell", "hasReactionsToDraw", "hasReactionsToDraw");
-            }
+            resolveReactionsLayoutTargets(ctx, scanner, chatCellDesc, msgObjDesc, drawReactM);
         }
 
         // 6. PhotoViewer video seek, videoPlayer, parentActivity, currentMessageObject & mute
@@ -728,6 +726,7 @@ public final class PrivacyExtrasResolver {
         }
         if (contactAddDesc != null) {
             ctx.addClass(ClassNames.CONTACT_ADD_ACTIVITY, contactAddDesc);
+            resolveContactAddUniversalTargets(ctx, scanner, contactAddDesc);
         }
 
         String checkBoxDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/CheckBoxCell;")
@@ -988,6 +987,292 @@ public final class PrivacyExtrasResolver {
             if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "showCamera")) {
                 ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", "showCamera");
             }
+        }
+
+        resolveChannelButtonsLayout(ctx, scanner);
+        resolveChatGreetingsView(ctx, scanner);
+    }
+
+    private static void resolveReactionsLayoutTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatCellDesc,
+            String msgObjDesc,
+            String drawReactM) {
+        String[] drawParams = new String[]{"Landroid/graphics/Canvas;", "F", "Ljava/lang/Integer;"};
+        String hasReact = MappingContext.hasZeroArgMethodNamed(scanner, chatCellDesc, "hasReactionsToDraw")
+                ? "hasReactionsToDraw" : null;
+        if (hasReact == null && drawReactM != null) {
+            String candidate = null;
+            boolean ambiguous = false;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    chatCellDesc, drawReactM, drawParams, chatCellDesc)) {
+                if (mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
+                    if (candidate == null) {
+                        candidate = mr.name;
+                    } else if (!candidate.equals(mr.name)) {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+            if (!ambiguous && candidate != null) {
+                hasReact = candidate;
+            }
+        }
+        if (hasReact != null) {
+            ctx.addMethod("ChatMessageCell", "hasReactionsToDraw", hasReact);
+        }
+
+        String rlibDesc = MappingContext.hasClass(
+                scanner, "Lorg/telegram/ui/Components/Reactions/ReactionsLayoutInBubble;")
+                ? "Lorg/telegram/ui/Components/Reactions/ReactionsLayoutInBubble;" : null;
+        String setMessageM = null;
+        if (rlibDesc != null && msgObjDesc != null) {
+            setMessageM = findReactionsSetMessageMethod(scanner, rlibDesc, msgObjDesc);
+        } else if (drawReactM != null && msgObjDesc != null) {
+            Set<String> checkedTypes = new LinkedHashSet<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    chatCellDesc, drawReactM, drawParams, chatCellDesc)) {
+                String td = rf.typeDesc;
+                if (td == null || !td.startsWith("L") || td.startsWith("Ljava/") || td.startsWith("Landroid/")) {
+                    continue;
+                }
+                if (!checkedTypes.add(td)) continue;
+                String sm = findReactionsSetMessageMethod(scanner, td, msgObjDesc);
+                if (sm != null) {
+                    rlibDesc = td;
+                    setMessageM = sm;
+                    break;
+                }
+            }
+        }
+        if (rlibDesc != null) {
+            ctx.addClass(ClassNames.REACTIONS_LAYOUT_IN_BUBBLE, rlibDesc);
+            if (setMessageM != null) {
+                ctx.addMethod("ReactionsLayoutInBubble", "setMessage", setMessageM);
+            }
+        }
+    }
+
+    private static String findReactionsSetMessageMethod(
+            DexScanner scanner, String rlibDesc, String msgObjDesc) {
+        String candidate = null;
+        boolean ambiguous = false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(rlibDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 3 || m.paramDescs.length > 4) {
+                continue;
+            }
+            if (!msgObjDesc.equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if (m.paramDescs.length == 4 && !"Z".equals(m.paramDescs[2])) {
+                continue;
+            }
+            if ("setMessage".equals(m.name)) {
+                return "setMessage";
+            }
+            if (m.getInsnsSize() < 150) continue;
+            if (candidate == null) {
+                candidate = m.name;
+            } else if (!candidate.equals(m.name)) {
+                ambiguous = true;
+            }
+        }
+        return (!ambiguous) ? candidate : null;
+    }
+
+    private static void resolveContactAddUniversalTargets(
+            MappingContext ctx, DexScanner scanner, String contactAddDesc) {
+        DexScanner.MethodInfo createViewM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(contactAddDesc)) {
+            if (!m.isStatic
+                    && "Landroid/view/View;".equals(m.returnDesc)
+                    && m.paramDescs.length == 1
+                    && "Landroid/content/Context;".equals(m.paramDescs[0])) {
+                createViewM = m;
+                if ("createView".equals(m.name)) break;
+            }
+        }
+        if (createViewM == null) return;
+
+        String checkShareField = MappingContext.hasFieldNamed(scanner, contactAddDesc, "checkShare")
+                ? "checkShare" : null;
+        if (checkShareField == null) {
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    contactAddDesc, createViewM.name, createViewM.paramDescs, contactAddDesc)) {
+                if ("Z".equals(wf.typeDesc)) {
+                    checkShareField = wf.name;
+                }
+            }
+        }
+        if (checkShareField != null) {
+            ctx.addField("ContactAddActivity", "checkShare", checkShareField);
+        }
+
+        String listViewField = null;
+        String urvDesc = null;
+        String adapterField = null;
+        String adapterDesc = null;
+        String updateMethod = null;
+
+        for (DexScanner.FieldInfo f : scanner.getFields(contactAddDesc)) {
+            if (!f.isStatic && "listView".equals(f.name) && f.typeDesc != null && f.typeDesc.startsWith("L")) {
+                listViewField = f.name;
+                urvDesc = f.typeDesc;
+                break;
+            }
+        }
+        if (urvDesc != null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(urvDesc)) {
+                if (!f.isStatic && "adapter".equals(f.name) && f.typeDesc != null && f.typeDesc.startsWith("L")) {
+                    adapterField = f.name;
+                    adapterDesc = f.typeDesc;
+                    break;
+                }
+            }
+            if (adapterDesc != null && MappingContext.hasMethodNamed(scanner, adapterDesc, "update")) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(adapterDesc)) {
+                    if (!m.isStatic && "update".equals(m.name) && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                        updateMethod = "update";
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (listViewField == null || adapterField == null || updateMethod == null) {
+            List<DexScanner.FieldInfo> writtenRefs = new ArrayList<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    contactAddDesc, createViewM.name, createViewM.paramDescs, contactAddDesc)) {
+                String td = wf.typeDesc;
+                if (td != null && td.startsWith("L") && !td.startsWith("Ljava/") && !td.startsWith("Landroid/")) {
+                    writtenRefs.add(wf);
+                }
+            }
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    contactAddDesc, createViewM.name, createViewM.paramDescs, null)) {
+                if (!"V".equals(mr.returnDesc) || mr.paramDescs.length != 1 || !"Z".equals(mr.paramDescs[0])) {
+                    continue;
+                }
+                String owner = mr.ownerDesc;
+                if (owner == null || !owner.startsWith("L")
+                        || owner.startsWith("Ljava/") || owner.startsWith("Landroid/")
+                        || contactAddDesc.equals(owner)) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo wf : writtenRefs) {
+                    String candUrv = wf.typeDesc;
+                    for (DexScanner.FieldInfo uf : scanner.getFields(candUrv)) {
+                        if (!uf.isStatic && owner.equals(uf.typeDesc)) {
+                            listViewField = wf.name;
+                            urvDesc = candUrv;
+                            adapterField = uf.name;
+                            adapterDesc = owner;
+                            updateMethod = mr.name;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (listViewField != null && adapterField != null && updateMethod != null) {
+            ctx.addField("ContactAddActivity", "listView", listViewField);
+            ctx.addField("UniversalRecyclerView", "adapter", adapterField);
+            ctx.addMethod("UniversalAdapter", "update", updateMethod);
+        }
+    }
+
+    private static void resolveChannelButtonsLayout(MappingContext ctx, DexScanner scanner) {
+        String rawDesc = "Lorg/telegram/ui/Components/chat/layouts/ChatActivityChannelButtonsLayout;";
+        String layoutDesc = MappingContext.hasClass(scanner, rawDesc) ? rawDesc : null;
+        final String[] showBtnM = new String[1];
+        if (layoutDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, layoutDesc, "showButton")) {
+                showBtnM[0] = "showButton";
+            } else {
+                showBtnM[0] = findChannelShowButtonMethod(scanner.getMethods(layoutDesc));
+            }
+        } else {
+            layoutDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (d, fs, ms) -> {
+                int staticIntArrays = 0;
+                boolean hasRectF = false;
+                boolean hasHashSet = false;
+                for (DexScanner.FieldInfo f : fs) {
+                    if ("Landroid/graphics/RectF;".equals(f.typeDesc)) {
+                        hasRectF = true;
+                    }
+                    if (f.isStatic && "[I".equals(f.typeDesc)) {
+                        staticIntArrays++;
+                    } else if (!f.isStatic && "Ljava/util/HashSet;".equals(f.typeDesc)) {
+                        hasHashSet = true;
+                    }
+                }
+                if (staticIntArrays < 3 || !hasRectF || !hasHashSet) return false;
+                String sb = findChannelShowButtonMethod(ms);
+                if (sb != null) {
+                    showBtnM[0] = sb;
+                    return true;
+                }
+                return false;
+            });
+        }
+        if (layoutDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ACTIVITY_CHANNEL_BUTTONS_LAYOUT, layoutDesc);
+            if (showBtnM[0] != null) {
+                ctx.addMethod("ChatActivityChannelButtonsLayout", "showButton", showBtnM[0]);
+            }
+        }
+    }
+
+    private static String findChannelShowButtonMethod(List<DexScanner.MethodInfo> methods) {
+        String candidate = null;
+        boolean ambiguous = false;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3
+                    || !"I".equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])) {
+                continue;
+            }
+            if ("showButton".equals(m.name)) {
+                return "showButton";
+            }
+            int sz = m.getInsnsSize();
+            if (sz < 40 || sz > 200) continue;
+            if (candidate == null) {
+                candidate = m.name;
+            } else if (!candidate.equals(m.name)) {
+                ambiguous = true;
+            }
+        }
+        return (!ambiguous) ? candidate : null;
+    }
+
+    private static void resolveChatGreetingsView(MappingContext ctx, DexScanner scanner) {
+        String rawDesc = "Lorg/telegram/ui/Components/ChatGreetingsView;";
+        String greetDesc = MappingContext.hasClass(scanner, rawDesc) ? rawDesc : null;
+        if (greetDesc == null) {
+            greetDesc = scanner.findClassByPredicate(null, "Landroid/widget/LinearLayout;", (d, fs, ms) -> {
+                boolean hasAnimSet = false;
+                boolean hasFrameLayout = false;
+                int textViews = 0;
+                for (DexScanner.FieldInfo f : fs) {
+                    if (f.isStatic) continue;
+                    if ("Landroid/animation/AnimatorSet;".equals(f.typeDesc)) hasAnimSet = true;
+                    else if ("Landroid/widget/FrameLayout;".equals(f.typeDesc)) hasFrameLayout = true;
+                    else if ("Landroid/widget/TextView;".equals(f.typeDesc)) textViews++;
+                }
+                if (!hasAnimSet || !hasFrameLayout || textViews < 2) return false;
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.codeOff != 0 && m.usesString("paintChatActionBackground")) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (greetDesc != null) {
+            ctx.addClass(ClassNames.CHAT_GREETINGS_VIEW, greetDesc);
         }
     }
 

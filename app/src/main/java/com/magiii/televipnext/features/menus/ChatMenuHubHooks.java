@@ -86,7 +86,7 @@ public final class ChatMenuHubHooks {
         public final int iconRes;
         public final String iconName;
         public final Drawable drawable;
-        public final View view;
+        private final WeakReference<View> viewRef;
 
         public CapturedChatNative(
                 String id,
@@ -102,7 +102,11 @@ public final class ChatMenuHubHooks {
             this.iconRes = iconRes;
             this.iconName = iconName != null ? iconName : "";
             this.drawable = drawable;
-            this.view = view;
+            this.viewRef = view != null ? new WeakReference<>(view) : null;
+        }
+
+        public View getView() {
+            return viewRef != null ? viewRef.get() : null;
         }
     }
 
@@ -464,7 +468,7 @@ public final class ChatMenuHubHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, List<CapturedChatNative>> CHAT_LIVE_NATIVES =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<LinearLayout, Set<View>> SUPPRESSED_NATIVE_VIEWS =
+    private static final Map<LinearLayout, List<WeakReference<View>>> SUPPRESSED_NATIVE_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<LinearLayout, Boolean> ATTACH_LISTENER_INSTALLED =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -481,14 +485,18 @@ public final class ChatMenuHubHooks {
     private static final Set<Class<?>> VIEW_SETICON_SCANNED = ConcurrentHashMap.newKeySet();
 
     private static final class LiveSubItemEntry {
-        final Object subItem;
+        final WeakReference<Object> subItemRef;
         String lastLabel;
         int lastIconRes;
 
         LiveSubItemEntry(Object subItem, String lastLabel, int lastIconRes) {
-            this.subItem = subItem;
+            this.subItemRef = subItem != null ? new WeakReference<>(subItem) : null;
             this.lastLabel = lastLabel;
             this.lastIconRes = lastIconRes;
+        }
+
+        Object getSubItem() {
+            return subItemRef != null ? subItemRef.get() : null;
         }
     }
 
@@ -637,9 +645,10 @@ public final class ChatMenuHubHooks {
 
     private static void restoreSuppressedViews(LinearLayout container) {
         if (container == null) return;
-        Set<View> suppressed = SUPPRESSED_NATIVE_VIEWS.remove(container);
+        List<WeakReference<View>> suppressed = SUPPRESSED_NATIVE_VIEWS.remove(container);
         if (suppressed == null || suppressed.isEmpty()) return;
-        for (View v : suppressed) {
+        for (WeakReference<View> ref : suppressed) {
+            View v = ref != null ? ref.get() : null;
             if (v != null) {
                 v.setVisibility(View.VISIBLE);
             }
@@ -710,11 +719,12 @@ public final class ChatMenuHubHooks {
                 }
             }
 
-            Set<View> suppressed = new HashSet<>();
+            List<WeakReference<View>> suppressed = new ArrayList<>();
             for (CapturedChatNative nat : liveNatives) {
-                if (nat.view != null && !directSet.contains(nat.id)) {
-                    nat.view.setVisibility(View.GONE);
-                    suppressed.add(nat.view);
+                View nv = nat.getView();
+                if (nv != null && !directSet.contains(nat.id)) {
+                    nv.setVisibility(View.GONE);
+                    suppressed.add(new WeakReference<>(nv));
                 }
             }
 
@@ -758,7 +768,7 @@ public final class ChatMenuHubHooks {
                 if (gapIdx >= 0 && gapIdx < count) {
                     View gapView = container.getChildAt(gapIdx);
                     gapView.setVisibility(View.GONE);
-                    suppressed.add(gapView);
+                    suppressed.add(new WeakReference<>(gapView));
                 }
             }
             if (!suppressed.isEmpty()) {
@@ -798,12 +808,13 @@ public final class ChatMenuHubHooks {
     static void executeNativeChatOption(ChatMenuContext ctx, CapturedChatNative nat) {
         if (nat == null) return;
         try {
-            if (nat.view != null && PopupMenuStyler.hasVisibleRightIcon(nat.view)) {
+            View nv = nat.getView();
+            if (nv != null && PopupMenuStyler.hasVisibleRightIcon(nv)) {
                 if (invokeActionBarOnItemClick(ctx, nat.menuId)) return;
-                nat.view.performClick();
+                nv.performClick();
                 return;
             }
-            if (nat.view != null && nat.view.performClick()) {
+            if (nv != null && nv.performClick()) {
                 return;
             }
             invokeActionBarOnItemClick(ctx, nat.menuId);
@@ -877,7 +888,7 @@ public final class ChatMenuHubHooks {
                         updateSubItemLabel(existing, action.resolveLabel(ctx));
                         updateSubItemIcon(existing, resolveActionIcon(action.resolveIconNames(ctx)));
                     }
-                    setSubItemVisibility(headerItem, action.menuId, existing.subItem, show);
+                    setSubItemVisibility(headerItem, action.menuId, existing.getSubItem(), show);
                 } else if (show && !injectedIds.contains(action.menuId)) {
                     int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
                     String label = action.resolveLabel(ctx);
@@ -891,7 +902,7 @@ public final class ChatMenuHubHooks {
 
             LiveSubItemEntry hubEntry = liveEntries.get(ID_CHAT_MENU_HUB);
             if (hubEntry != null) {
-                setSubItemVisibility(headerItem, ID_CHAT_MENU_HUB, hubEntry.subItem, !routing.isEmpty());
+                setSubItemVisibility(headerItem, ID_CHAT_MENU_HUB, hubEntry.getSubItem(), !routing.isEmpty());
             } else if (!routing.isEmpty()) {
                 int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
                 Object addedHub = headerItem.addSubItemWithResult(
@@ -922,11 +933,12 @@ public final class ChatMenuHubHooks {
     }
 
     private static void updateSubItemIcon(LiveSubItemEntry entry, int newIconRes) {
-        if (entry == null || entry.subItem == null || newIconRes == 0 || newIconRes == entry.lastIconRes) {
+        if (entry == null || newIconRes == 0 || newIconRes == entry.lastIconRes) {
             return;
         }
+        Object sub = entry.getSubItem();
+        if (sub == null) return;
         try {
-            Object sub = entry.subItem;
             if (sub instanceof View) {
                 applyIconToSubItemView((View) sub, newIconRes);
             } else {
@@ -989,11 +1001,12 @@ public final class ChatMenuHubHooks {
     }
 
     private static void updateSubItemLabel(LiveSubItemEntry entry, String newLabel) {
-        if (entry == null || entry.subItem == null || newLabel == null || newLabel.equals(entry.lastLabel)) {
+        if (entry == null || newLabel == null || newLabel.equals(entry.lastLabel)) {
             return;
         }
+        Object sub = entry.getSubItem();
+        if (sub == null) return;
         try {
-            Object sub = entry.subItem;
             if (sub instanceof View) {
                 applyTextToSubItemView((View) sub, entry.lastLabel, newLabel);
             } else {

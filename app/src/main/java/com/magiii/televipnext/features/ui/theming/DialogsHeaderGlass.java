@@ -45,7 +45,7 @@ final class DialogsHeaderGlass {
 
     private static final Map<Object, HeaderState> LIVE_HEADERS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, Object> ACTION_BAR_TO_DIALOGS =
+    private static final Map<View, WeakReference<Object>> ACTION_BAR_TO_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Symbols cachedSymbols;
@@ -292,12 +292,32 @@ final class DialogsHeaderGlass {
             });
         }
 
+        Method daDestroy = MappedReflect.probeInstanceMethod(
+                syms.dialogsActivityCls, "BaseFragment", "onFragmentDestroy");
+        if (daDestroy != null) {
+            HMethod.hookMethod(daDestroy, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    Object da = param.thisObject;
+                    if (da == null) return;
+                    HeaderState removed = LIVE_HEADERS.remove(da);
+                    if (removed != null) {
+                        ViewGroup ab = removed.actionBarRef.get();
+                        if (ab != null) {
+                            ACTION_BAR_TO_DIALOGS.remove(ab);
+                        }
+                    }
+                }
+            });
+        }
+
         if (syms.abUpdateColors != null && syms.bbdUpdateColors != null) {
             HMethod.hookMethod(syms.abUpdateColors, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof View)) return;
-                    Object da = ACTION_BAR_TO_DIALOGS.get(param.thisObject);
+                    WeakReference<Object> daRef = ACTION_BAR_TO_DIALOGS.get(param.thisObject);
+                    Object da = daRef != null ? daRef.get() : null;
                     if (da == null) return;
                     HeaderState state = LIVE_HEADERS.get(da);
                     if (state != null && state.activeStyle == LiquidGlass.HEADER_STYLE_BAR
@@ -319,7 +339,8 @@ final class DialogsHeaderGlass {
                 protected void beforeMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof View)) return;
                     View ab = (View) param.thisObject;
-                    Object da = ACTION_BAR_TO_DIALOGS.get(ab);
+                    WeakReference<Object> daRef = ACTION_BAR_TO_DIALOGS.get(ab);
+                    Object da = daRef != null ? daRef.get() : null;
                     if (da == null) return;
                     HeaderState state = LIVE_HEADERS.get(da);
                     if (state == null || state.activeStyle == LiquidGlass.HEADER_STYLE_OFF) return;
@@ -572,7 +593,7 @@ final class DialogsHeaderGlass {
                 if (syms.abUpdateColors != null) {
                     syms.abUpdateColors.invoke(ab);
                 }
-                ACTION_BAR_TO_DIALOGS.put(ab, da);
+                ACTION_BAR_TO_DIALOGS.put(ab, new WeakReference<>(da));
                 state.activeStyle = LiquidGlass.HEADER_STYLE_PILLS;
             } else if (desired == LiquidGlass.HEADER_STYLE_BAR) {
                 captureOriginalActionBarState(ab, syms, state);
@@ -594,7 +615,7 @@ final class DialogsHeaderGlass {
                 if (syms.bbdUpdateColors != null) {
                     syms.bbdUpdateColors.invoke(state.glassBarDrawable);
                 }
-                ACTION_BAR_TO_DIALOGS.put(ab, da);
+                ACTION_BAR_TO_DIALOGS.put(ab, new WeakReference<>(da));
                 state.activeStyle = LiquidGlass.HEADER_STYLE_BAR;
             } else {
                 ACTION_BAR_TO_DIALOGS.remove(ab);

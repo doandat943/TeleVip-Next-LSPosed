@@ -34,6 +34,7 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -66,6 +67,7 @@ public final class GhostChatMenu {
     // Distinct from ChatNavigationHelper (-117/-118), MessageFilterHooks (-119), ShowDeletedMessages (-120),
     // and GhostQuickToggle (-121/-122).
     private static final int GHOST_CHAT_HEADER_ITEM_ID = -94311;
+    private static final int CHAT_MENU_ATTACH_ID = 14;
     private static final int TAG_CHAT_HEADER_BADGE = 0x54564742;
     private static final int TAG_MENU_LAYOUT_LISTENER = 0x5456474C;
 
@@ -81,11 +83,11 @@ public final class GhostChatMenu {
     private static final class HeaderBadgeEntry {
         final int account;
         final long dialogId;
-        final View badgeView;
-        final GhostStatusIconDrawable drawable;
-        final View headerAnchor;
-        final ViewGroup menu;
-        View avatarContainer;
+        final WeakReference<View> badgeViewRef;
+        final WeakReference<GhostStatusIconDrawable> drawableRef;
+        final WeakReference<View> headerAnchorRef;
+        final WeakReference<ViewGroup> menuRef;
+        WeakReference<View> avatarContainerRef;
 
         HeaderBadgeEntry(
                 int account,
@@ -96,10 +98,34 @@ public final class GhostChatMenu {
                 ViewGroup menu) {
             this.account = account;
             this.dialogId = dialogId;
-            this.badgeView = badgeView;
-            this.drawable = drawable;
-            this.headerAnchor = headerAnchor;
-            this.menu = menu;
+            this.badgeViewRef = badgeView != null ? new WeakReference<>(badgeView) : null;
+            this.drawableRef = drawable != null ? new WeakReference<>(drawable) : null;
+            this.headerAnchorRef = headerAnchor != null ? new WeakReference<>(headerAnchor) : null;
+            this.menuRef = menu != null ? new WeakReference<>(menu) : null;
+        }
+
+        View getBadgeView() {
+            return badgeViewRef != null ? badgeViewRef.get() : null;
+        }
+
+        GhostStatusIconDrawable getDrawable() {
+            return drawableRef != null ? drawableRef.get() : null;
+        }
+
+        View getHeaderAnchor() {
+            return headerAnchorRef != null ? headerAnchorRef.get() : null;
+        }
+
+        ViewGroup getMenu() {
+            return menuRef != null ? menuRef.get() : null;
+        }
+
+        View getAvatarContainer() {
+            return avatarContainerRef != null ? avatarContainerRef.get() : null;
+        }
+
+        void setAvatarContainer(View avatar) {
+            this.avatarContainerRef = avatar != null ? new WeakReference<>(avatar) : null;
         }
     }
 
@@ -184,6 +210,24 @@ public final class GhostChatMenu {
                     }
                 });
             }
+
+            String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
+            Method onDestroyMethod = ReflectHelper.findMethodInHierarchy(chatCls, onDestroyName);
+            if (onDestroyMethod != null) {
+                HMethod.hookMethod(onDestroyMethod, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.thisObject == null) return;
+                        HeaderBadgeEntry entry = HEADER_BADGES.remove(param.thisObject);
+                        if (entry != null) {
+                            View avatar = entry.getAvatarContainer();
+                            if (avatar != null) {
+                                AVATAR_ENTRIES.remove(avatar);
+                            }
+                        }
+                    }
+                });
+            }
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -251,6 +295,28 @@ public final class GhostChatMenu {
         syncHeaderBadge(entry);
     }
 
+    static View findVisibleMenuAnchor(View headerAnchor, ViewGroup menu, View badgeView) {
+        if (isAnchorVisible(headerAnchor)) {
+            return headerAnchor;
+        }
+        View attachView = menu != null ? menu.findViewWithTag(Integer.valueOf(CHAT_MENU_ATTACH_ID)) : null;
+        return selectVisibleMenuAnchor(headerAnchor, attachView, badgeView);
+    }
+
+    static View selectVisibleMenuAnchor(View headerAnchor, View attachView, View badgeView) {
+        if (isAnchorVisible(headerAnchor)) {
+            return headerAnchor;
+        }
+        if (attachView != badgeView && isAnchorVisible(attachView)) {
+            return attachView;
+        }
+        return null;
+    }
+
+    private static boolean isAnchorVisible(View v) {
+        return v != null && v.getVisibility() == View.VISIBLE && v.getAlpha() > 0.05f;
+    }
+
     private static void attachMenuLayoutSync(ViewGroup menu, HeaderBadgeEntry entry) {
         if (menu == null || entry == null) return;
         Object prev = menu.getTag(TAG_MENU_LAYOUT_LISTENER);
@@ -258,20 +324,21 @@ public final class GhostChatMenu {
             menu.removeOnLayoutChangeListener((View.OnLayoutChangeListener) prev);
         }
         View.OnLayoutChangeListener listener = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (entry.badgeView == null || entry.headerAnchor == null) return;
-            boolean anchorShown = entry.headerAnchor.getVisibility() == View.VISIBLE
-                    && entry.headerAnchor.getAlpha() > 0.05f;
-            boolean wantVisible = shouldDisplayBadge(entry) && anchorShown;
+            View badgeView = entry.getBadgeView();
+            View headerAnchor = entry.getHeaderAnchor();
+            if (badgeView == null || headerAnchor == null) return;
+            View activeAnchor = findVisibleMenuAnchor(headerAnchor, menu, badgeView);
+            boolean wantVisible = shouldDisplayBadge(entry) && activeAnchor != null;
             int targetVis = wantVisible ? View.VISIBLE : View.GONE;
-            if (entry.badgeView.getVisibility() != targetVis) {
-                entry.badgeView.post(() -> {
-                    if (entry.badgeView.getVisibility() != targetVis) {
-                        entry.badgeView.setVisibility(targetVis);
+            if (badgeView.getVisibility() != targetVis) {
+                badgeView.post(() -> {
+                    if (badgeView.getVisibility() != targetVis) {
+                        badgeView.setVisibility(targetVis);
                         requestAvatarRelayout(entry);
                         GhostQuickToggle.requestLayoutUp(menu);
                     }
                 });
-            } else if (wantVisible && ((right - left) != (oldRight - oldLeft) || entry.avatarContainer == null)) {
+            } else if (wantVisible && ((right - left) != (oldRight - oldLeft) || entry.getAvatarContainer() == null)) {
                 View avatar = ensureAvatarContainerBound(entry);
                 if (avatar != null) {
                     avatar.post(avatar::requestLayout);
@@ -296,17 +363,24 @@ public final class GhostChatMenu {
     }
 
     private static void syncHeaderBadge(HeaderBadgeEntry entry) {
-        if (entry == null || entry.badgeView == null) return;
-        int oldVis = entry.badgeView.getVisibility();
+        if (entry == null) return;
+        View badgeView = entry.getBadgeView();
+        GhostStatusIconDrawable drawable = entry.getDrawable();
+        if (badgeView == null || drawable == null) return;
+        View headerAnchor = entry.getHeaderAnchor();
+        ViewGroup menu = entry.getMenu();
+        int oldVis = badgeView.getVisibility();
 
-        boolean anchorShown = entry.headerAnchor == null
-                || (entry.headerAnchor.getVisibility() == View.VISIBLE && entry.headerAnchor.getAlpha() > 0.05f);
+        View activeAnchor = headerAnchor == null
+                ? null
+                : findVisibleMenuAnchor(headerAnchor, menu, badgeView);
+        boolean anchorShown = headerAnchor == null || activeAnchor != null;
         if (!shouldDisplayBadge(entry) || !anchorShown) {
-            entry.badgeView.setVisibility(View.GONE);
+            badgeView.setVisibility(View.GONE);
             if (oldVis != View.GONE) {
                 requestAvatarRelayout(entry);
-                if (entry.menu != null) {
-                    GhostQuickToggle.requestLayoutUp(entry.menu);
+                if (menu != null) {
+                    GhostQuickToggle.requestLayoutUp(menu);
                 }
             }
             return;
@@ -317,40 +391,40 @@ public final class GhostChatMenu {
         int mode = ov != null ? ov.mode : GhostConfig.OVERRIDE_DEFAULT;
 
         if (paused || mode == GhostConfig.OVERRIDE_ALWAYS_VISIBLE) {
-            entry.drawable.setState(GhostStatusIconDrawable.STATE_PAUSED);
+            drawable.setState(GhostStatusIconDrawable.STATE_PAUSED);
         } else if (mode == GhostConfig.OVERRIDE_CUSTOM) {
-            entry.drawable.setState(GhostStatusIconDrawable.STATE_CUSTOM);
+            drawable.setState(GhostStatusIconDrawable.STATE_CUSTOM);
         } else {
-            entry.drawable.setState(GhostStatusIconDrawable.STATE_ACTIVE);
+            drawable.setState(GhostStatusIconDrawable.STATE_ACTIVE);
         }
 
-        entry.badgeView.setVisibility(View.VISIBLE);
-        if (entry.headerAnchor != null) {
-            entry.badgeView.setAlpha(entry.headerAnchor.getAlpha());
+        badgeView.setVisibility(View.VISIBLE);
+        if (activeAnchor != null) {
+            badgeView.setAlpha(activeAnchor.getAlpha());
         }
 
-        ImageView anchorImg = GhostQuickToggle.findFirstImageView(entry.headerAnchor);
-        ImageView badgeImg = GhostQuickToggle.findFirstImageView(entry.badgeView);
+        ImageView anchorImg = GhostQuickToggle.findFirstImageView(activeAnchor != null ? activeAnchor : headerAnchor);
+        ImageView badgeImg = GhostQuickToggle.findFirstImageView(badgeView);
         ColorFilter cf = anchorImg != null ? anchorImg.getColorFilter() : null;
         if (cf != null) {
             if (badgeImg != null && badgeImg.getColorFilter() != cf) {
                 badgeImg.setColorFilter(cf);
             }
-            if (entry.drawable.getColorFilter() != cf) {
-                entry.drawable.setColorFilter(cf);
+            if (drawable.getColorFilter() != cf) {
+                drawable.setColorFilter(cf);
             }
         } else if (badgeImg != null && badgeImg.getColorFilter() != null
-                && entry.drawable.getColorFilter() != badgeImg.getColorFilter()) {
-            entry.drawable.setColorFilter(badgeImg.getColorFilter());
+                && drawable.getColorFilter() != badgeImg.getColorFilter()) {
+            drawable.setColorFilter(badgeImg.getColorFilter());
         }
 
-        boolean wasAttached = entry.avatarContainer != null;
+        boolean wasAttached = entry.getAvatarContainer() != null;
         ensureAvatarContainerBound(entry);
         if (oldVis != View.VISIBLE || !wasAttached) {
             requestAvatarRelayout(entry);
         }
-        if (oldVis != View.VISIBLE && entry.menu != null) {
-            GhostQuickToggle.requestLayoutUp(entry.menu);
+        if (oldVis != View.VISIBLE && menu != null) {
+            GhostQuickToggle.requestLayoutUp(menu);
         }
     }
 
@@ -361,11 +435,13 @@ public final class GhostChatMenu {
      * per-pass {@code rightMargin} resets.
      */
     private static View ensureAvatarContainerBound(HeaderBadgeEntry entry) {
-        if (entry == null || entry.menu == null || !(entry.menu.getParent() instanceof ViewGroup)) {
+        if (entry == null) return null;
+        ViewGroup menu = entry.getMenu();
+        if (menu == null || !(menu.getParent() instanceof ViewGroup)) {
             return null;
         }
-        ViewGroup actionBar = (ViewGroup) entry.menu.getParent();
-        View existing = entry.avatarContainer;
+        ViewGroup actionBar = (ViewGroup) menu.getParent();
+        View existing = entry.getAvatarContainer();
         if (existing != null && existing.getParent() == actionBar) {
             AVATAR_ENTRIES.put(existing, entry);
             ensureAvatarMeasureHooked(existing);
@@ -374,9 +450,9 @@ public final class GhostChatMenu {
         Context ctx = actionBar.getContext();
         if (ctx == null) return null;
 
-        View avatarContainer = findChatAvatarContainer(actionBar, entry.menu, ctx);
+        View avatarContainer = findChatAvatarContainer(actionBar, menu, ctx);
         if (avatarContainer == null) return null;
-        entry.avatarContainer = avatarContainer;
+        entry.setAvatarContainer(avatarContainer);
         AVATAR_ENTRIES.put(avatarContainer, entry);
         ensureAvatarMeasureHooked(avatarContainer);
         return avatarContainer;
@@ -403,7 +479,9 @@ public final class GhostChatMenu {
             }
             View avatar = (View) param.thisObject;
             HeaderBadgeEntry entry = AVATAR_ENTRIES.get(avatar);
-            if (entry == null || entry.badgeView == null || entry.badgeView.getVisibility() != View.VISIBLE) {
+            View badgeView = entry != null ? entry.getBadgeView() : null;
+            ViewGroup menu = entry != null ? entry.getMenu() : null;
+            if (entry == null || badgeView == null || badgeView.getVisibility() != View.VISIBLE) {
                 return;
             }
             if (!(avatar.getParent() instanceof ViewGroup)) return;
@@ -423,7 +501,7 @@ public final class GhostChatMenu {
                 leftMargin = Math.max(0, ((ViewGroup.MarginLayoutParams) lp).leftMargin);
             }
 
-            int menuOccupiedW = computeVisibleMenuOccupiedWidth(entry.menu);
+            int menuOccupiedW = computeVisibleMenuOccupiedWidth(menu);
             if (menuOccupiedW <= 0) {
                 menuOccupiedW = AndroidHelpers.dp(ctx, 88);
             }

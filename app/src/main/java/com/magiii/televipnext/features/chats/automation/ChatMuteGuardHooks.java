@@ -22,8 +22,9 @@ import java.util.Locale;
 
 /**
  * Chat mute safety guard:
- * intercepts {@code NotificationsController#muteDialog} and {@code muteUntil} toggles for
- * groups/channels to ask for confirmation before changing mute state.
+ * intercepts {@code NotificationsController#muteDialog}, {@code muteUntil}, and
+ * {@code setDialogNotificationsSettings} toggles for groups/channels to ask for
+ * confirmation before changing mute state.
  */
 public final class ChatMuteGuardHooks {
 
@@ -47,6 +48,47 @@ public final class ChatMuteGuardHooks {
         return ConfigManager.lockMuteToggle != null && ConfigManager.lockMuteToggle.isEnable();
     }
 
+    private static boolean hasMuteParams(Class<?>[] pt, int expectedLongs, Class<?> flagType) {
+        if (pt == null || pt.length != expectedLongs + 1) return false;
+        int longs = 0;
+        int flags = 0;
+        for (Class<?> p : pt) {
+            if (p == long.class) longs++;
+            else if (p == flagType) flags++;
+            else return false;
+        }
+        return longs == expectedLongs && flags == 1;
+    }
+
+    static int findDialogIdArgIndex(Class<?>[] pt) {
+        if (pt == null) return -1;
+        for (int i = 0; i < pt.length; i++) {
+            if (pt[i] == long.class) return i;
+        }
+        return -1;
+    }
+
+    static boolean matchesMuteGuardMethod(
+            String name,
+            Class<?>[] pt,
+            String muteDialogMapped,
+            String muteUntilMapped,
+            String setDlgNotifMapped) {
+        if (name == null || pt == null) return false;
+        boolean isMuteDialogSig = hasMuteParams(pt, 2, boolean.class)
+                || hasMuteParams(pt, 1, boolean.class);
+        boolean isMuteIntSig = hasMuteParams(pt, 2, int.class)
+                || hasMuteParams(pt, 1, int.class);
+        if (isMuteDialogSig && ("muteDialog".equals(name)
+                || (muteDialogMapped != null && muteDialogMapped.equals(name)))) {
+            return true;
+        }
+        return isMuteIntSig && ("muteUntil".equals(name)
+                || (muteUntilMapped != null && muteUntilMapped.equals(name))
+                || "setDialogNotificationsSettings".equals(name)
+                || (setDlgNotifMapped != null && setDlgNotifMapped.equals(name)));
+    }
+
     private static void hookMuteLock() {
         Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
         if (ncCls == null) {
@@ -55,21 +97,19 @@ public final class ChatMuteGuardHooks {
         }
         String muteDialogMapped = Obfuscate.getMethodName("NotificationsController", "muteDialog");
         String muteUntilMapped = Obfuscate.getMethodName("NotificationsController", "muteUntil");
+        String setDlgNotifMapped = Obfuscate.getMethodName(
+                "NotificationsController", "setDialogNotificationsSettings");
         for (Method m : ncCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic() || m.isBridge() || m.getReturnType() != void.class) {
                 continue;
             }
-            String n = m.getName();
             Class<?>[] pt = m.getParameterTypes();
-            boolean isMuteDialogSig = (pt.length == 3 && pt[0] == long.class && pt[1] == long.class && pt[2] == boolean.class)
-                    || (pt.length == 2 && pt[0] == long.class && pt[1] == boolean.class);
-            boolean isMuteUntilSig = (pt.length == 3 && pt[0] == long.class && pt[1] == long.class && pt[2] == int.class)
-                    || (pt.length == 2 && pt[0] == long.class && pt[1] == int.class);
-            boolean isMuteMethod = (isMuteDialogSig && ("muteDialog".equals(n)
-                    || (muteDialogMapped != null && muteDialogMapped.equals(n))))
-                    || (isMuteUntilSig && ("muteUntil".equals(n)
-                    || (muteUntilMapped != null && muteUntilMapped.equals(n))));
-            if (!isMuteMethod) continue;
+            if (!matchesMuteGuardMethod(
+                    m.getName(), pt, muteDialogMapped, muteUntilMapped, setDlgNotifMapped)) {
+                continue;
+            }
+            final int dialogIdArgIdx = findDialogIdArgIndex(pt);
+            if (dialogIdArgIdx < 0) continue;
 
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
@@ -77,8 +117,9 @@ public final class ChatMuteGuardHooks {
                     if (!isLockMuteEnabled()) return;
                     if (Looper.myLooper() != Looper.getMainLooper()) return;
                     if (Boolean.TRUE.equals(BYPASS_MUTE_LOCK.get())) return;
-                    if (param.args == null || param.args.length < 2 || !(param.args[0] instanceof Long)) return;
-                    long dialogId = (Long) param.args[0];
+                    if (param.args == null || param.args.length <= dialogIdArgIdx
+                            || !(param.args[dialogIdArgIdx] instanceof Long)) return;
+                    long dialogId = (Long) param.args[dialogIdArgIdx];
                     // Guard groups & channels (negative dialogIds) where accidental unmute is painful
                     if (dialogId >= 0L) return;
 

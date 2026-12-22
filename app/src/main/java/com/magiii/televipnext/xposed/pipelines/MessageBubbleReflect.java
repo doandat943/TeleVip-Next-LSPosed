@@ -871,8 +871,10 @@ final class MessageBubbleReflect {
             drawSideButton2Field = resolveIntOrByteField(cellCls, "drawSideButton2");
             sideStartXField = resolveFloatField(cellCls, "sideStartX");
             sideStartYField = resolveFloatField(cellCls, "sideStartY");
-            getSideStartXMethod = resolveZeroArg(cellCls, "getSideButtonStartX", float.class);
-            getSideStartYMethod = resolveZeroArg(cellCls, "getSideButtonStartY", float.class);
+            getSideStartXMethod = sideStartXField == null
+                    ? resolveZeroArg(cellCls, "getSideButtonStartX", float.class) : null;
+            getSideStartYMethod = sideStartYField == null
+                    ? resolveZeroArg(cellCls, "getSideButtonStartY", float.class) : null;
             drawSummarizeField = resolveBoolField(cellCls, "drawSummarizeButton");
             summarizeXField = resolveFloatField(cellCls, "summarizeButtonX");
             summarizeYField = resolveFloatField(cellCls, "summarizeButtonY");

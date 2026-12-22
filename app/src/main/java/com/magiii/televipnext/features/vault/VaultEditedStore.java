@@ -202,7 +202,7 @@ final class VaultEditedStore {
                 }
             }
             if (committed && shouldCacheKey) {
-                VaultDatabase.EDITED_KEYS_CACHE.add(VaultDatabase.cacheKey(account, dialogId, msgId));
+                VaultDatabase.putEditedKeyCache(VaultDatabase.cacheKey(account, dialogId, msgId));
             }
         }
     }
@@ -257,7 +257,9 @@ final class VaultEditedStore {
                 }
             }
             if (!committed) return 0;
-            VaultDatabase.EDITED_KEYS_CACHE.addAll(keysToCache);
+            for (String k : keysToCache) {
+                VaultDatabase.putEditedKeyCache(k);
+            }
             return saved;
         }
     }
