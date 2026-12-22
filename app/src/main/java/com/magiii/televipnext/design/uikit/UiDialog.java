@@ -49,7 +49,7 @@ public final class UiDialog {
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         et.setPadding(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12));
-        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.controlRadiusDp)));
         return et;
     }
 
@@ -73,7 +73,7 @@ public final class UiDialog {
         et.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         et.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10));
-        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.controlRadiusDp)));
         return et;
     }
 
@@ -438,7 +438,7 @@ public final class UiDialog {
         btn.setPadding(AndroidHelpers.dp(ctx, 12), 0, AndroidHelpers.dp(ctx, 12), 0);
         btn.setMinHeight(heightPx);
 
-        float pillRadius = AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f);
+        float pillRadius = AndroidHelpers.dp(ctx, p.controlRadiusDp);
         if (primary && destructive) {
             int dangerBg = p.tokens.dangerRed;
             int onDanger = ContrastGuard.bestOnColor(dangerBg);

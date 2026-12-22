@@ -1370,13 +1370,13 @@ public final class TelegramThemeEngine {
         SurfaceMaterial m = t.material;
         if (!isDark) {
             switch (m) {
-                case CLEAN_2: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.06f);
+                case SOFT_CLAY: {
+                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.08f);
                     return new SurfacePalette(
                             primary,
-                            ContrastGuard.blend(0xFFEEF1F7, t.accentBlue, 0.09f),
-                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
-                            ContrastGuard.blend(primary, t.accentBlue, 0.11f));
+                            ContrastGuard.blend(0xFFF2F3FA, t.accentBlue, 0.11f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.04f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.14f));
                 }
                 case FROSTED_GLASS: {
                     int primary = ContrastGuard.blend(0xFFF6FAFF, t.accentBlue, 0.09f);
@@ -1386,19 +1386,31 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
                             ContrastGuard.blend(primary, t.accentBlue, 0.14f));
                 }
+                case NEO_BRUTAL:
+                    return new SurfacePalette(0xFFFFFDF7, 0xFFF5F0E3, 0xFFFFFFFF, 0xFF2B303A);
+                case EDITORIAL_PAPER:
+                    return new SurfacePalette(0xFFFAF6EE, 0xFFECE5D8, 0xFFFCF9F2, 0xFFD9CFC0);
+                case CYBER_HUD: {
+                    int primary = ContrastGuard.blend(0xFFF3F7FD, t.accentBlue, 0.06f);
+                    return new SurfacePalette(
+                            primary,
+                            ContrastGuard.blend(0xFFE2E9F4, t.accentBlue, 0.09f),
+                            0xFFFAFCFF,
+                            ContrastGuard.blend(primary, t.accentBlue, 0.18f));
+                }
                 case CLEAN:
                 default:
                     return new SurfacePalette(0xFFFFFFFF, 0xFFF2F4F8, 0xFFFFFFFF, 0xFFE3E6ED);
             }
         }
         switch (m) {
-            case CLEAN_2: {
-                int primary = ContrastGuard.blend(0xFF141822, t.accentBlue, 0.13f);
+            case SOFT_CLAY: {
+                int primary = ContrastGuard.blend(0xFF171B27, t.accentBlue, 0.16f);
                 return new SurfacePalette(
                         primary,
-                        ContrastGuard.blend(0xFF0C0F17, t.accentBlue, 0.09f),
-                        ContrastGuard.blend(0xFF1D2332, t.accentBlue, 0.17f),
-                        ContrastGuard.blend(primary, t.accentBlue, 0.22f));
+                        ContrastGuard.blend(0xFF0E111B, t.accentBlue, 0.12f),
+                        ContrastGuard.blend(0xFF212738, t.accentBlue, 0.20f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.24f));
             }
             case FROSTED_GLASS: {
                 int primary = ContrastGuard.blend(0xFF0E1524, t.accentBlue, 0.15f);
@@ -1408,9 +1420,21 @@ public final class TelegramThemeEngine {
                         ContrastGuard.blend(0xFF152036, t.accentBlue, 0.19f),
                         ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
+            case NEO_BRUTAL:
+                return new SurfacePalette(0xFF15171D, 0xFF0B0C10, 0xFF1F222B, 0xFF3A404E);
+            case EDITORIAL_PAPER:
+                return new SurfacePalette(0xFF1B1815, 0xFF12100E, 0xFF24201C, 0xFF352F29);
+            case CYBER_HUD: {
+                int primary = ContrastGuard.blend(0xFF0A101B, t.accentBlue, 0.12f);
+                return new SurfacePalette(
+                        primary,
+                        ContrastGuard.blend(0xFF05080F, t.accentBlue, 0.08f),
+                        ContrastGuard.blend(0xFF121B2D, t.accentBlue, 0.16f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.28f));
+            }
             case CLEAN:
             default:
-                return new SurfacePalette(0xFF181D25, 0xFF11151B, 0xFF202631, 0xFF282E3A);
+                return new SurfacePalette(0xFF171B22, 0xFF101319, 0xFF1F242E, 0xFF2A303C);
         }
     }
 

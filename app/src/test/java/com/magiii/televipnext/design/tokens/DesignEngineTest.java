@@ -55,33 +55,77 @@ public class DesignEngineTest {
 
     @Test
     public void allMaterialsAndBothModesPassTextContrastThresholds() {
+        int[][] accentSeeds = {
+                {AccentColor.ROSE.ordinal(), 0xFFC81E2B, 0xFFD97706, 0xFFFDF5F3, 0xFF170D10},
+                {AccentColor.BLUE.ordinal(), 0xFF2563EB, 0xFF0EA5E9, 0xFFF2F6FC, 0xFF0E1320},
+                {AccentColor.EMERALD.ordinal(), 0xFF059669, 0xFF10B981, 0xFFF1FBF6, 0xFF0B1712},
+                {AccentColor.AMBER.ordinal(), 0xFFD97706, 0xFFEA580C, 0xFFFDF8EE, 0xFF17120B}
+        };
+        AccentColor[] accents = {AccentColor.ROSE, AccentColor.BLUE, AccentColor.EMERALD, AccentColor.AMBER};
         for (SurfaceMaterial material : SurfaceMaterial.values()) {
-            for (boolean light : new boolean[]{true, false}) {
-                ColorTokens tokens = PaletteEngine.synthesizeTokens(
-                        material,
-                        AccentColor.ROSE,
-                        MaterialSpec.of(material),
-                        light,
-                        0xFFC81E2B,
-                        0xFFD97706,
-                        light ? 0xFFFDF5F3 : 0xFF170D10);
+            for (int i = 0; i < accents.length; i++) {
+                AccentColor accent = accents[i];
+                for (boolean light : new boolean[]{true, false}) {
+                    ColorTokens tokens = PaletteEngine.synthesizeTokens(
+                            material,
+                            accent,
+                            MaterialSpec.of(material),
+                            light,
+                            accentSeeds[i][1],
+                            accentSeeds[i][2],
+                            light ? accentSeeds[i][3] : accentSeeds[i][4]);
 
-                int effectiveCard = ContrastGuard.compositeOver(tokens.cardFillTop, tokens.baseBg);
-                assertTrue(material + " light=" + light + " primary text contrast",
-                        ContrastGuard.contrastRatio(tokens.textPrimary, effectiveCard) >= 4.5);
-                assertTrue(material + " light=" + light + " secondary text contrast",
-                        ContrastGuard.contrastRatio(tokens.textSecondary, effectiveCard) >= 4.5);
-                assertTrue(material + " light=" + light + " accent text contrast",
-                        ContrastGuard.contrastRatio(tokens.accentText, effectiveCard) >= 4.5);
-                assertTrue(material + " light=" + light + " native chip text contrast",
-                        ContrastGuard.contrastRatio(tokens.nativeChipText,
-                                ContrastGuard.compositeOver(tokens.nativeChipBg, effectiveCard)) >= 4.5);
-                assertTrue(material + " light=" + light + " restart badge text contrast",
-                        ContrastGuard.contrastRatio(tokens.restartBadgeText,
-                                ContrastGuard.compositeOver(tokens.restartBadgeBg, effectiveCard)) >= 4.5);
-                assertTrue(material + " light=" + light + " button onAccent contrast",
-                        ContrastGuard.contrastRatio(tokens.onAccentText, tokens.accentBlue) >= 3.0);
+                    int effectiveCard = ContrastGuard.compositeOver(tokens.cardFillTop, tokens.baseBg);
+                    String ctx = material + " accent=" + accent + " light=" + light;
+                    assertTrue(ctx + " primary text contrast",
+                            ContrastGuard.contrastRatio(tokens.textPrimary, effectiveCard) >= 4.5);
+                    assertTrue(ctx + " secondary text contrast",
+                            ContrastGuard.contrastRatio(tokens.textSecondary, effectiveCard) >= 4.5);
+                    assertTrue(ctx + " accent text contrast",
+                            ContrastGuard.contrastRatio(tokens.accentText, effectiveCard) >= 4.5);
+                    assertTrue(ctx + " native chip text contrast",
+                            ContrastGuard.contrastRatio(tokens.nativeChipText,
+                                    ContrastGuard.compositeOver(tokens.nativeChipBg, effectiveCard)) >= 4.5);
+                    assertTrue(ctx + " restart badge text contrast",
+                            ContrastGuard.contrastRatio(tokens.restartBadgeText,
+                                    ContrastGuard.compositeOver(tokens.restartBadgeBg, effectiveCard)) >= 4.5);
+                    assertTrue(ctx + " button onAccent contrast",
+                            ContrastGuard.contrastRatio(tokens.onAccentText, tokens.accentBlue) >= 3.0);
+                }
             }
+        }
+    }
+
+    @Test
+    public void allSixMaterialsHaveDistinctIdentitiesAndVisualSignatures() {
+        SurfaceMaterial[] all = SurfaceMaterial.values();
+        assertEquals(6, all.length);
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        java.util.Set<String> slugs = new java.util.HashSet<>();
+        java.util.Set<MaterialSpec.SurfaceStyle> styles = new java.util.HashSet<>();
+        java.util.Set<String> lightSigs = new java.util.HashSet<>();
+        java.util.Set<String> darkSigs = new java.util.HashSet<>();
+
+        for (SurfaceMaterial mat : all) {
+            assertTrue("Duplicate id for " + mat, ids.add(mat.id));
+            assertTrue("Duplicate slug for " + mat, slugs.add(mat.slug));
+            MaterialSpec spec = MaterialSpec.of(mat);
+            assertTrue("Duplicate SurfaceStyle for " + mat, styles.add(spec.surfaceStyle));
+
+            DesignConfig.setMaterial(mat);
+            assertEquals(mat, DesignConfig.getCurrentMaterial());
+            DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
+            assertEquals(mat, restored.resolveMaterial());
+
+            ColorTokens light = PaletteEngine.synthesizeTokens(
+                    mat, AccentColor.BLUE, spec, true, 0xFF2563EB, 0xFF0EA5E9, 0xFFF2F6FC);
+            ColorTokens dark = PaletteEngine.synthesizeTokens(
+                    mat, AccentColor.BLUE, spec, false, 0xFF2563EB, 0xFF0EA5E9, 0xFF0E1320);
+
+            String lSig = light.baseBg + ":" + light.cardFillTop + ":" + light.cardBorderTop;
+            String dSig = dark.baseBg + ":" + dark.cardFillTop + ":" + dark.cardBorderTop;
+            assertTrue("Duplicate light signature for " + mat + ": " + lSig, lightSigs.add(lSig));
+            assertTrue("Duplicate dark signature for " + mat + ": " + dSig, darkSigs.add(dSig));
         }
     }
 
@@ -146,27 +190,27 @@ public class DesignEngineTest {
                     pureBlue.accentBlue, packWithAtm.accentBlue);
         }
 
-        // Clean 2 baseBg matches warm Tet surfaceTint when AccentColor=ATMOSPHERE and stays uniform (zero glow seam)
-        DesignConfig.State clean2Blue = new DesignConfig.State();
-        clean2Blue.material = SurfaceMaterial.CLEAN_2.slug;
-        clean2Blue.accentColor = AccentColor.BLUE.slug;
-        clean2Blue.atmosphereMode = AtmosphereEngine.MODE_PACK;
-        clean2Blue.atmospherePackId = AtmospherePacks.ID_TET;
-        DesignConfig.State clean2Tet = clean2Blue.copy();
-        clean2Tet.accentColor = AccentColor.ATMOSPHERE.slug;
+        // Soft Clay baseBg matches warm Tet surfaceTint when AccentColor=ATMOSPHERE and stays uniform (zero glow seam)
+        DesignConfig.State softClayBlue = new DesignConfig.State();
+        softClayBlue.material = SurfaceMaterial.SOFT_CLAY.slug;
+        softClayBlue.accentColor = AccentColor.BLUE.slug;
+        softClayBlue.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        softClayBlue.atmospherePackId = AtmospherePacks.ID_TET;
+        DesignConfig.State softClayTet = softClayBlue.copy();
+        softClayTet.accentColor = AccentColor.ATMOSPHERE.slug;
 
-        ColorTokens blueC2 = PaletteEngine.resolve(null, true, clean2Blue, null);
-        ColorTokens tetC2 = PaletteEngine.resolve(null, true, clean2Tet, null);
-        assertNotEquals("Atmosphere AccentColor must update Clean 2 baseBg surfaceTint", blueC2.baseBg, tetC2.baseBg);
-        assertTrue("Tet Clean 2 baseBg must lean warm (R >= B), got " + Integer.toHexString(tetC2.baseBg),
-                ContrastGuard.red(tetC2.baseBg) >= ContrastGuard.blue(tetC2.baseBg));
-        assertEquals("Clean 2 backdrop must stay uniform (zero half-screen glow seam)", 0, tetC2.glowPrimary);
+        ColorTokens blueSc = PaletteEngine.resolve(null, true, softClayBlue, null);
+        ColorTokens tetSc = PaletteEngine.resolve(null, true, softClayTet, null);
+        assertNotEquals("Atmosphere AccentColor must update Soft Clay baseBg surfaceTint", blueSc.baseBg, tetSc.baseBg);
+        assertTrue("Tet Soft Clay baseBg must lean warm (R >= B), got " + Integer.toHexString(tetSc.baseBg),
+                ContrastGuard.red(tetSc.baseBg) >= ContrastGuard.blue(tetSc.baseBg));
+        assertEquals("Soft Clay backdrop must stay uniform (zero half-screen glow seam)", 0, tetSc.glowPrimary);
     }
 
     @Test
     public void surfaceMaterialAndAccentColorPersistIndependently() {
-        DesignConfig.setMaterial(SurfaceMaterial.CLEAN_2);
-        assertEquals(SurfaceMaterial.CLEAN_2, DesignConfig.getCurrentMaterial());
+        DesignConfig.setMaterial(SurfaceMaterial.SOFT_CLAY);
+        assertEquals(SurfaceMaterial.SOFT_CLAY, DesignConfig.getCurrentMaterial());
         DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
         assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
 
@@ -179,7 +223,7 @@ public class DesignEngineTest {
         assertEquals(SurfaceMaterial.FROSTED_GLASS, restored.resolveMaterial());
         assertEquals(AccentColor.AURORA, restored.resolveAccentColor());
 
-        // Decoupled axes: same AccentColor produces the same seed across all 3 SurfaceMaterials
+        // Decoupled axes: same AccentColor produces the same seed across all 6 SurfaceMaterials
         DesignConfig.State cleanAura = new DesignConfig.State();
         cleanAura.material = SurfaceMaterial.CLEAN.slug;
         cleanAura.accentColor = AccentColor.EMERALD.slug;

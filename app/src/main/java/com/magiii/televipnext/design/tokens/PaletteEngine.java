@@ -132,43 +132,168 @@ public final class PaletteEngine {
         int glowSecondary;
         int glowTertiary;
 
+        int divider;
         switch (mat) {
-            case CLEAN_2:
+            case SOFT_CLAY:
                 if (light) {
-                    baseBg = ContrastGuard.blend(0xFFF4F4F6, surfaceTint, 0.65f);
-                    cardFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.025f);
-                    cardFillBottom = cardFillTop;
-                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 24);
-                    cardBorderBottom = cardBorderTop;
-                    dialogFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.02f);
-                    dialogFillBottom = dialogFillTop;
-                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 30);
-                    dialogBorderBottom = dialogBorderTop;
-                    pillFillTop = ContrastGuard.blend(0xFFEEEFF2, rawAccent, 0.08f);
+                    baseBg = ContrastGuard.blend(ContrastGuard.blend(0xFFF2F3F8, surfaceTint, 0.78f), rawAccent, 0.06f);
+                    cardFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.045f);
+                    cardFillBottom = ContrastGuard.blend(0xFFF6F7FC, rawAccent, 0.095f);
+                    cardBorderTop = ContrastGuard.argb(235, 255, 255, 255);
+                    cardBorderBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF0F172A, rawAccent, 0.35f), 26);
+                    dialogFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.035f);
+                    dialogFillBottom = ContrastGuard.blend(0xFFF4F6FB, rawAccent, 0.08f);
+                    dialogBorderTop = ContrastGuard.argb(245, 255, 255, 255);
+                    dialogBorderBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF0F172A, rawAccent, 0.35f), 32);
+                    pillFillTop = ContrastGuard.blend(0xFFEAEBF3, rawAccent, 0.13f);
                     pillFillBottom = pillFillTop;
-                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 28);
-                    pillBorderBottom = pillBorderTop;
-                    tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.10f);
-                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 42);
+                    pillBorderTop = ContrastGuard.argb(200, 255, 255, 255);
+                    pillBorderBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF0F172A, rawAccent, 0.35f), 24);
+                    tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.14f);
+                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 48);
                 } else {
-                    baseBg = ContrastGuard.blend(0xFF101216, surfaceTint, 0.65f);
-                    cardFillTop = ContrastGuard.blend(0xFF1A1D24, rawAccent, 0.08f);
-                    cardFillBottom = cardFillTop;
-                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 38);
-                    cardBorderBottom = cardBorderTop;
-                    dialogFillTop = ContrastGuard.blend(0xFF1F232C, rawAccent, 0.09f);
-                    dialogFillBottom = dialogFillTop;
-                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 46);
-                    dialogBorderBottom = dialogBorderTop;
-                    pillFillTop = ContrastGuard.blend(0xFF242832, rawAccent, 0.12f);
+                    baseBg = ContrastGuard.blend(ContrastGuard.blend(0xFF0E1017, surfaceTint, 0.75f), rawAccent, 0.08f);
+                    cardFillTop = ContrastGuard.blend(0xFF1F2330, rawAccent, 0.15f);
+                    cardFillBottom = ContrastGuard.blend(0xFF161A24, rawAccent, 0.10f);
+                    cardBorderTop = ContrastGuard.argb(42, 255, 255, 255);
+                    cardBorderBottom = ContrastGuard.argb(92, 0, 0, 0);
+                    dialogFillTop = ContrastGuard.blend(0xFF232837, rawAccent, 0.16f);
+                    dialogFillBottom = ContrastGuard.blend(0xFF181C28, rawAccent, 0.11f);
+                    dialogBorderTop = ContrastGuard.argb(48, 255, 255, 255);
+                    dialogBorderBottom = ContrastGuard.argb(104, 0, 0, 0);
+                    pillFillTop = ContrastGuard.blend(0xFF282E3E, rawAccent, 0.16f);
                     pillFillBottom = pillFillTop;
-                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 40);
-                    pillBorderBottom = pillBorderTop;
-                    tabThumbTop = ContrastGuard.blend(0xFF2B313F, rawAccent, 0.22f);
-                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 72);
+                    pillBorderTop = ContrastGuard.argb(38, 255, 255, 255);
+                    pillBorderBottom = ContrastGuard.argb(78, 0, 0, 0);
+                    tabThumbTop = ContrastGuard.blend(0xFF2D3346, rawAccent, 0.26f);
+                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 82);
                 }
                 glowPrimary = 0x00000000;
                 glowSecondary = 0x00000000;
+                glowTertiary = 0x00000000;
+                divider = light ? 0x160F172A : 0x1EFFFFFF;
+                break;
+
+            case NEO_BRUTAL:
+                if (light) {
+                    baseBg = 0xFFFBF8F0;
+                    cardFillTop = 0xFFFFFFFF;
+                    cardFillBottom = 0xFFFFFFFF;
+                    cardBorderTop = 0xFF14181F;
+                    cardBorderBottom = ContrastGuard.blend(0xFF14181F, rawAccent, 0.22f);
+                    dialogFillTop = 0xFFFFFFFF;
+                    dialogFillBottom = 0xFFFFFFFF;
+                    dialogBorderTop = 0xFF14181F;
+                    dialogBorderBottom = ContrastGuard.blend(0xFF14181F, rawAccent, 0.22f);
+                    pillFillTop = 0xFFF2EDE0;
+                    pillFillBottom = 0xFFF2EDE0;
+                    pillBorderTop = 0xFF14181F;
+                    pillBorderBottom = 0xFF14181F;
+                    tabThumbTop = ContrastGuard.ensureContrast(rawAccent, 0xFFFFFFFF, 3.0);
+                    tabThumbBorderTop = 0xFF14181F;
+                    divider = 0x3414181F;
+                } else {
+                    baseBg = 0xFF111216;
+                    cardFillTop = 0xFF1C1F27;
+                    cardFillBottom = 0xFF1C1F27;
+                    cardBorderTop = ContrastGuard.blend(0xFFE2E8F0, rawAccent, 0.18f);
+                    cardBorderBottom = ContrastGuard.blend(0xFF030406, rawAccent, 0.28f);
+                    dialogFillTop = 0xFF20242E;
+                    dialogFillBottom = 0xFF20242E;
+                    dialogBorderTop = ContrastGuard.blend(0xFFE2E8F0, rawAccent, 0.18f);
+                    dialogBorderBottom = ContrastGuard.blend(0xFF030406, rawAccent, 0.28f);
+                    pillFillTop = 0xFF252934;
+                    pillFillBottom = 0xFF252934;
+                    pillBorderTop = ContrastGuard.withAlpha(0xFFE2E8F0, 175);
+                    pillBorderBottom = pillBorderTop;
+                    tabThumbTop = ContrastGuard.ensureContrast(rawAccent, 0xFF1C1F27, 3.0);
+                    tabThumbBorderTop = 0xFFE2E8F0;
+                    divider = 0x34E2E8F0;
+                }
+                glowPrimary = 0x00000000;
+                glowSecondary = 0x00000000;
+                glowTertiary = 0x00000000;
+                break;
+
+            case EDITORIAL_PAPER:
+                if (light) {
+                    baseBg = 0xFFF4EFE6;
+                    cardFillTop = 0xFFFCF9F2;
+                    cardFillBottom = 0xFFFCF9F2;
+                    cardBorderTop = 0x2E3B2F23;
+                    cardBorderBottom = cardBorderTop;
+                    dialogFillTop = 0xFFFCF9F2;
+                    dialogFillBottom = 0xFFFCF9F2;
+                    dialogBorderTop = 0x343B2F23;
+                    dialogBorderBottom = dialogBorderTop;
+                    pillFillTop = 0xFFEDE6D9;
+                    pillFillBottom = 0xFFEDE6D9;
+                    pillBorderTop = 0x2A3B2F23;
+                    pillBorderBottom = pillBorderTop;
+                    tabThumbTop = 0xFFFCF9F2;
+                    tabThumbBorderTop = 0x343B2F23;
+                    divider = 0x243B2F23;
+                } else {
+                    baseBg = 0xFF161412;
+                    cardFillTop = 0xFF201D1A;
+                    cardFillBottom = 0xFF201D1A;
+                    cardBorderTop = 0x2CE8DCC8;
+                    cardBorderBottom = cardBorderTop;
+                    dialogFillTop = 0xFF25211D;
+                    dialogFillBottom = 0xFF25211D;
+                    dialogBorderTop = 0x32E8DCC8;
+                    dialogBorderBottom = dialogBorderTop;
+                    pillFillTop = 0xFF2A2520;
+                    pillFillBottom = 0xFF2A2520;
+                    pillBorderTop = 0x2AE8DCC8;
+                    pillBorderBottom = pillBorderTop;
+                    tabThumbTop = 0xFF332D27;
+                    tabThumbBorderTop = 0x38E8DCC8;
+                    divider = 0x26E8DCC8;
+                }
+                glowPrimary = 0x00000000;
+                glowSecondary = 0x00000000;
+                glowTertiary = 0x00000000;
+                break;
+
+            case CYBER_HUD:
+                if (light) {
+                    baseBg = ContrastGuard.blend(0xFFEAEFF7, rawAccent, 0.05f);
+                    cardFillTop = 0xFFFAFCFF;
+                    cardFillBottom = ContrastGuard.blend(0xFFECF2FA, rawAccent, 0.05f);
+                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 95);
+                    cardBorderBottom = ContrastGuard.withAlpha(rawSecondary, 75);
+                    dialogFillTop = 0xFFFCFDFF;
+                    dialogFillBottom = ContrastGuard.blend(0xFFEDF3FB, rawAccent, 0.06f);
+                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 112);
+                    dialogBorderBottom = ContrastGuard.withAlpha(rawSecondary, 88);
+                    pillFillTop = ContrastGuard.blend(0xFFF3F7FD, rawAccent, 0.07f);
+                    pillFillBottom = ContrastGuard.blend(0xFFE5EEF9, rawAccent, 0.09f);
+                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 110);
+                    pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 82);
+                    tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.14f);
+                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 150);
+                    divider = ContrastGuard.withAlpha(rawAccent, 36);
+                } else {
+                    baseBg = ContrastGuard.blend(0xFF070A10, rawAccent, 0.04f);
+                    cardFillTop = ContrastGuard.blend(0xFF111826, rawAccent, 0.09f);
+                    cardFillBottom = ContrastGuard.blend(0xFF0B101A, rawAccent, 0.05f);
+                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 128);
+                    cardBorderBottom = ContrastGuard.withAlpha(rawSecondary, 88);
+                    dialogFillTop = ContrastGuard.blend(0xFF141D2E, rawAccent, 0.10f);
+                    dialogFillBottom = ContrastGuard.blend(0xFF0C121E, rawAccent, 0.06f);
+                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 144);
+                    dialogBorderBottom = ContrastGuard.withAlpha(rawSecondary, 96);
+                    pillFillTop = ContrastGuard.blend(0xFF151F31, rawAccent, 0.12f);
+                    pillFillBottom = ContrastGuard.blend(0xFF0E1522, rawAccent, 0.08f);
+                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 136);
+                    pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 92);
+                    tabThumbTop = ContrastGuard.blend(0xFF1D2A42, rawAccent, 0.28f);
+                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 185);
+                    divider = ContrastGuard.withAlpha(rawAccent, 46);
+                }
+                glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 28 : 48);
+                glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 20 : 36);
                 glowTertiary = 0x00000000;
                 break;
 
@@ -209,6 +334,7 @@ public final class PaletteEngine {
                 glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 58 : 92);
                 glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 44 : 74);
                 glowTertiary = ContrastGuard.withAlpha(ContrastGuard.blend(rawAccent, rawSecondary, 0.5f), light ? 34 : 54);
+                divider = light ? 0x160F172A : 0x1EFFFFFF;
                 break;
 
             case CLEAN:
@@ -249,6 +375,7 @@ public final class PaletteEngine {
                 glowPrimary = 0x00000000;
                 glowSecondary = 0x00000000;
                 glowTertiary = 0x00000000;
+                divider = light ? 0x160F172A : 0x1EFFFFFF;
                 break;
         }
 
@@ -278,7 +405,6 @@ public final class PaletteEngine {
         int effectiveRestartBg = ContrastGuard.compositeOver(restartBadgeBg, effectiveCardBg);
         int restartBadgeText = ContrastGuard.ensureContrast(warningOrange, effectiveRestartBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
-        int divider = light ? 0x160F172A : 0x1EFFFFFF;
         int ripple = ContrastGuard.withAlpha(accentBlue, light ? 28 : 42);
         int switchTrackOff = light ? 0x330F172A : 0x3AFFFFFF;
         int switchTrackOnStart = accentBlue;

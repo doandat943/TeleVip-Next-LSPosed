@@ -29,6 +29,7 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
+import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ColorTokens;
@@ -129,7 +130,7 @@ final class DesignStudioWidgets {
         FrameLayout thumbBox = new FrameLayout(ctx);
         MaterialThumbView thumb = new MaterialThumbView(ctx, material, p.light, cfg);
         thumbBox.addView(thumb, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 64)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 72)));
 
         if (selected) {
             FrameLayout checkCircle = new FrameLayout(ctx);
@@ -146,7 +147,7 @@ final class DesignStudioWidgets {
             thumbBox.addView(checkCircle, cLp);
         }
         tile.addView(thumbBox, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 64)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 72)));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(material.labelKey));
@@ -630,23 +631,28 @@ final class DesignStudioWidgets {
 
     /**
      * Crisp live-drawn miniature preview of each {@link SurfaceMaterial} delegating directly to
-     * {@link MaterialRenderer#createBackdropDrawable(ColorTokens)} so thumbnails stay bit-accurate
-     * with the real backdrop.
+     * {@link MaterialRenderer#createBackdropDrawable(ColorTokens, float)} and
+     * {@link UiDesign#createCardDrawable(UiDesign.Palette, float)} so thumbnails match each
+     * material's true backdrop, card physics, chrome, tab strip, and switch silhouette.
      */
     private static final class MaterialThumbView extends View {
         private final ColorTokens tokens;
+        private final UiDesign.Palette palette;
         private final Drawable backdrop;
         private final Drawable miniCard;
         private final float d;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint switchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clipPath = new Path();
         private final RectF bgRect = new RectF();
         private final RectF headerRect = new RectF();
         private final RectF tabRect = new RectF();
+        private final RectF activeTabRect = new RectF();
         private final RectF cardRect = new RectF();
         private final RectF textRect = new RectF();
         private final RectF switchRect = new RectF();
+        private final RectF thumbRect = new RectF();
         private final int textBarColor;
         private final int tabTrackColor;
         private int lastW = -1;
@@ -655,12 +661,14 @@ final class DesignStudioWidgets {
         MaterialThumbView(Context ctx, SurfaceMaterial material, boolean light, DesignConfig.State cfg) {
             super(ctx);
             this.tokens = PaletteEngine.resolve(ctx, light, cfg != null ? cfg : DesignConfig.getState(), material);
-            this.backdrop = MaterialRenderer.createBackdropDrawable(tokens);
+            this.palette = UiDesign.Palette.of(tokens);
             this.d = ctx.getResources().getDisplayMetrics().density;
+            this.backdrop = MaterialRenderer.createBackdropDrawable(tokens, d);
             float cardR = Math.min(10f * d, tokens.spec.cardRadiusDp * 0.42f * d);
-            this.miniCard = UiDesign.createCardDrawable(UiDesign.Palette.of(tokens), cardR);
+            this.miniCard = UiDesign.createCardDrawable(palette, cardR);
             this.textBarColor = ContrastGuard.withAlpha(tokens.textPrimary, 150);
             this.tabTrackColor = ContrastGuard.withAlpha(tokens.textTertiary, light ? 46 : 64);
+            this.strokePaint.setStyle(Paint.Style.STROKE);
         }
 
         @Override
@@ -670,9 +678,10 @@ final class DesignStudioWidgets {
             if (w <= 0 || h <= 0) return;
 
             ColorTokens t = tokens;
-            float r = 9f * d;
+            MaterialSpec spec = t.spec;
+            float r = Math.min(10f * d, Math.max(3f * d, spec.cardRadiusDp * 0.45f * d));
             float pad = 6f * d;
-            float cardTop = pad + 14.5f * d;
+            float cardTop = pad + 15.5f * d;
             if (w != lastW || h != lastH) {
                 lastW = w;
                 lastH = h;
@@ -682,7 +691,7 @@ final class DesignStudioWidgets {
                 backdrop.setBounds(0, 0, w, h);
                 cardRect.set(pad, cardTop, w - pad, h - pad);
                 float cy = cardRect.centerY();
-                switchRect.set(w - pad - 18f * d, cy - 4f * d, w - pad - 5f * d, cy + 4f * d);
+                switchRect.set(w - pad - 18f * d, cy - 4.5f * d, w - pad - 5f * d, cy + 4.5f * d);
                 if (t.switchTrackOnStart != t.switchTrackOnEnd) {
                     switchPaint.setShader(new LinearGradient(
                             switchRect.left, cy, switchRect.right, cy,
@@ -698,43 +707,71 @@ final class DesignStudioWidgets {
             backdrop.draw(canvas);
             canvas.restoreToCount(sc);
 
-            // Structural header & tab indicator reflecting the exact MaterialSpec
-            if (t.spec.usesFloatingChrome) {
-                // Centered floating brand pill + side action dots
+            // Structural header reflecting chrome silhouette
+            boolean isHud = spec.surfaceStyle == MaterialSpec.SurfaceStyle.CYBER_HUD;
+            boolean isBrutal = spec.surfaceStyle == MaterialSpec.SurfaceStyle.NEO_BRUTAL;
+            boolean isEditorial = spec.surfaceStyle == MaterialSpec.SurfaceStyle.EDITORIAL_RULED;
+            if (spec.usesFloatingChrome) {
                 float pillW = w * 0.44f;
                 float pillL = (w - pillW) * 0.5f;
+                float pillR = isHud ? 2f * d : 3.25f * d;
                 paint.setColor(t.pillFillTop);
                 headerRect.set(pillL, pad, pillL + pillW, pad + 6.5f * d);
-                canvas.drawRoundRect(headerRect, 3.25f * d, 3.25f * d, paint);
+                canvas.drawRoundRect(headerRect, pillR, pillR, paint);
+                if (isHud) {
+                    strokePaint.setStrokeWidth(Math.max(0.8f, 0.7f * d));
+                    strokePaint.setColor(ContrastGuard.withAlpha(t.accentBlue, 150));
+                    canvas.drawRoundRect(headerRect, pillR, pillR, strokePaint);
+                }
                 paint.setColor(t.accentBlue);
-                canvas.drawCircle(pillL + 4.5f * d, pad + 3.25f * d, 1.8f * d, paint);
+                canvas.drawCircle(pillL + 4.5f * d, pad + 3.25f * d, 1.7f * d, paint);
                 paint.setColor(t.pillFillTop);
-                canvas.drawCircle(pad + 3.2f * d, pad + 3.25f * d, 3.0f * d, paint);
-                canvas.drawCircle(w - pad - 3.2f * d, pad + 3.25f * d, 3.0f * d, paint);
+                canvas.drawCircle(pad + 3.2f * d, pad + 3.25f * d, isHud ? 2.6f * d : 3.0f * d, paint);
+                canvas.drawCircle(w - pad - 3.2f * d, pad + 3.25f * d, isHud ? 2.6f * d : 3.0f * d, paint);
             } else {
-                // Classic left-aligned title bar
                 paint.setColor(t.accentBlue);
-                headerRect.set(pad, pad, w * 0.38f, pad + 4.2f * d);
-                canvas.drawRoundRect(headerRect, 2.1f * d, 2.1f * d, paint);
+                float hdrR = isEditorial ? 0.8f * d : (isBrutal ? 1.4f * d : 2.1f * d);
+                headerRect.set(pad, pad + 0.5f * d, w * 0.38f, pad + 4.7f * d);
+                canvas.drawRoundRect(headerRect, hdrR, hdrR, paint);
             }
 
-            if (t.spec.useSegmentedTabs) {
-                // Segmented pill tab strip (Clean 2 & Frosted Glass)
-                float tabTop = pad + 8.0f * d;
+            // Tab strip honoring useSegmentedTabs and bold Neo-Brutal outline
+            if (spec.useSegmentedTabs) {
+                float tabTop = pad + 8.4f * d;
+                float tabR = (isBrutal || isHud) ? 1.5f * d : 2.2f * d;
                 paint.setColor(tabTrackColor);
-                tabRect.set(pad, tabTop, w - pad, tabTop + 4.2f * d);
-                canvas.drawRoundRect(tabRect, 2.1f * d, 2.1f * d, paint);
+                tabRect.set(pad, tabTop, w - pad, tabTop + 4.6f * d);
+                canvas.drawRoundRect(tabRect, tabR, tabR, paint);
+                if (isBrutal) {
+                    strokePaint.setStrokeWidth(Math.max(1f, 1.0f * d));
+                    strokePaint.setColor(palette.tabThumbBorder);
+                    canvas.drawRoundRect(tabRect, tabR, tabR, strokePaint);
+                }
                 paint.setColor(t.tabThumbTop);
-                tabRect.set(pad + 1f * d, tabTop + 0.7f * d, pad + (w - 2f * pad) * 0.36f, tabTop + 3.5f * d);
-                canvas.drawRoundRect(tabRect, 1.6f * d, 1.6f * d, paint);
+                activeTabRect.set(
+                        pad + 1f * d, tabTop + 0.7f * d,
+                        pad + (w - 2f * pad) * 0.36f, tabTop + 3.9f * d);
+                canvas.drawRoundRect(activeTabRect, Math.max(1f * d, tabR - 0.5f * d),
+                        Math.max(1f * d, tabR - 0.5f * d), paint);
+                if (isBrutal) {
+                    strokePaint.setStrokeWidth(Math.max(0.9f, 0.85f * d));
+                    strokePaint.setColor(palette.tabThumbBorder);
+                    canvas.drawRoundRect(activeTabRect, Math.max(1f * d, tabR - 0.5f * d),
+                            Math.max(1f * d, tabR - 0.5f * d), strokePaint);
+                }
+                paint.setColor(palette.tabThumbActiveText);
+                float midY = activeTabRect.centerY();
+                textRect.set(activeTabRect.left + 3f * d, midY - 0.7f * d,
+                        activeTabRect.right - 3f * d, midY + 0.7f * d);
+                canvas.drawRoundRect(textRect, 0.7f * d, 0.7f * d, paint);
             } else {
-                // Underline tab rail (Clean)
-                float lineY = pad + 10.5f * d;
+                float lineY = pad + 11.2f * d;
                 paint.setColor(tabTrackColor);
-                canvas.drawRect(pad, lineY, w - pad, lineY + 1.0f * d, paint);
+                canvas.drawRect(pad, lineY, w - pad, lineY + (isEditorial ? 0.8f * d : 1.0f * d), paint);
                 paint.setColor(t.accentBlue);
-                tabRect.set(pad, lineY - 0.6f * d, pad + (w - 2f * pad) * 0.34f, lineY + 1.0f * d);
-                canvas.drawRoundRect(tabRect, 0.8f * d, 0.8f * d, paint);
+                float activeH = isEditorial ? 1.2f * d : 1.6f * d;
+                tabRect.set(pad, lineY - 0.6f * d, pad + (w - 2f * pad) * 0.34f, lineY - 0.6f * d + activeH);
+                canvas.drawRoundRect(tabRect, isEditorial ? 0f : 0.8f * d, isEditorial ? 0f : 0.8f * d, paint);
             }
 
             miniCard.setBounds(
@@ -744,13 +781,66 @@ final class DesignStudioWidgets {
 
             float cy = cardRect.centerY();
             paint.setColor(textBarColor);
-            textRect.set(pad + 6f * d, cy - 2.2f * d, w * 0.56f, cy + 2.2f * d);
-            canvas.drawRoundRect(textRect, 2.2f * d, 2.2f * d, paint);
+            float txtR = isEditorial ? 0.8f * d : (isBrutal || isHud ? 1.2f * d : 2.2f * d);
+            textRect.set(pad + 6f * d, cy - 2.1f * d, w * 0.54f, cy + 2.1f * d);
+            canvas.drawRoundRect(textRect, txtR, txtR, paint);
 
-            canvas.drawRoundRect(switchRect, 4f * d, 4f * d, switchPaint);
-
-            paint.setColor(t.switchThumb);
-            canvas.drawCircle(w - pad - 9f * d, cy, 2.6f * d, paint);
+            // Miniature switch matching MaterialSpec.SwitchStyle
+            switch (spec.switchStyle) {
+                case BRUTAL_BOX: {
+                    float sr = 1.5f * d;
+                    canvas.drawRoundRect(switchRect, sr, sr, switchPaint);
+                    strokePaint.setStrokeWidth(Math.max(1f, 1.1f * d));
+                    strokePaint.setColor(palette.tabThumbBorder);
+                    canvas.drawRoundRect(switchRect, sr, sr, strokePaint);
+                    float sz = 5.4f * d;
+                    thumbRect.set(switchRect.right - 2f * d - sz, cy - sz * 0.5f,
+                            switchRect.right - 2f * d, cy + sz * 0.5f);
+                    paint.setColor(t.switchThumb);
+                    canvas.drawRoundRect(thumbRect, 1f * d, 1f * d, paint);
+                    canvas.drawRoundRect(thumbRect, 1f * d, 1f * d, strokePaint);
+                    break;
+                }
+                case HUD_TECH: {
+                    float sr = 1.5f * d;
+                    canvas.drawRoundRect(switchRect, sr, sr, switchPaint);
+                    strokePaint.setStrokeWidth(Math.max(0.8f, 0.8f * d));
+                    strokePaint.setColor(ContrastGuard.withAlpha(t.accentBlue, 180));
+                    canvas.drawRoundRect(switchRect, sr, sr, strokePaint);
+                    thumbRect.set(switchRect.right - 4.4f * d, cy - 2.9f * d,
+                            switchRect.right - 2.0f * d, cy + 2.9f * d);
+                    paint.setColor(t.switchThumb);
+                    canvas.drawRoundRect(thumbRect, 0.6f * d, 0.6f * d, paint);
+                    break;
+                }
+                case EDITORIAL_SLIM: {
+                    thumbRect.set(switchRect.left, cy - 1.3f * d, switchRect.right, cy + 1.3f * d);
+                    canvas.drawRoundRect(thumbRect, 1.3f * d, 1.3f * d, switchPaint);
+                    float kx = switchRect.right - 2.8f * d;
+                    paint.setColor(t.switchThumb);
+                    canvas.drawCircle(kx, cy, 3.0f * d, paint);
+                    strokePaint.setStrokeWidth(Math.max(0.9f, 0.9f * d));
+                    strokePaint.setColor(t.accentBlue);
+                    canvas.drawCircle(kx, cy, 3.0f * d, strokePaint);
+                    break;
+                }
+                case MATERIAL_EXPRESSIVE: {
+                    thumbRect.set(switchRect.left - 0.5f * d, cy - 4.8f * d,
+                            switchRect.right + 0.5f * d, cy + 4.8f * d);
+                    canvas.drawRoundRect(thumbRect, 4.8f * d, 4.8f * d, switchPaint);
+                    paint.setColor(t.switchThumb);
+                    canvas.drawCircle(thumbRect.right - 4.8f * d, cy, 3.3f * d, paint);
+                    break;
+                }
+                case IOS_PILL:
+                default: {
+                    thumbRect.set(switchRect.left, cy - 4f * d, switchRect.right, cy + 4f * d);
+                    canvas.drawRoundRect(thumbRect, 4f * d, 4f * d, switchPaint);
+                    paint.setColor(t.switchThumb);
+                    canvas.drawCircle(switchRect.right - 4f * d, cy, 2.7f * d, paint);
+                    break;
+                }
+            }
         }
     }
 }

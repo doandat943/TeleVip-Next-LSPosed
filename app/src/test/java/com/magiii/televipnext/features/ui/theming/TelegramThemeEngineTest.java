@@ -68,7 +68,7 @@ public class TelegramThemeEngineTest {
                 assertNotEquals(tokens.accentBlue, div.intValue());
                 assertEquals(0xFF, (div >>> 24) & 0xFF);
             }
-            assertEquals("All 3 materials should produce distinct surfaces (isDark=" + isDark + ")",
+            assertEquals("All " + SurfaceMaterial.values().length + " materials should produce distinct surfaces (isDark=" + isDark + ")",
                     SurfaceMaterial.values().length, secondarySurfaces.size());
         }
     }
@@ -76,7 +76,7 @@ public class TelegramThemeEngineTest {
     @Test
     public void smartActionBarAdaptsToModernLightAndClassicColoredHeaders() {
         DesignConfig.State st = activeThemeState();
-        ColorTokens tokens = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFFEAB308, 0xFFEA580C);
+        ColorTokens tokens = makeTokens(SurfaceMaterial.SOFT_CLAY, true, 0xFFEAB308, 0xFFEA580C);
 
         // Modern white Day ActionBar -> gets light tonal surface
         Integer modernBar = TelegramThemeEngine.resolveColorOverride(
@@ -134,7 +134,7 @@ public class TelegramThemeEngineTest {
     public void amoledBlackComposesWithActiveThemeAccentsAndBubbles() {
         DesignConfig.State st = activeThemeState();
         st.amoledBlackTelegram = true;
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFFA855F7, 0xFFEC4899);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.SOFT_CLAY, false, 0xFFA855F7, 0xFFEC4899);
 
         // Surfaces become Pure AMOLED Black
         assertEquals(Integer.valueOf(TelegramThemeEngine.COLOR_PURE_BLACK),
@@ -213,7 +213,7 @@ public class TelegramThemeEngineTest {
 
     @Test
     public void lightGradientStopsAndBannerSurfacesStayOpaqueAndLuminousWithDarkAccents() {
-        ColorTokens darkOliveMonet = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFF6A5F00, 0xFF606144);
+        ColorTokens darkOliveMonet = makeTokens(SurfaceMaterial.SOFT_CLAY, true, 0xFF6A5F00, 0xFF606144);
         int[] stops = WallpaperRenderer.resolveGradientColors(darkOliveMonet, false, false);
         assertEquals(4, stops.length);
         for (int stop : stops) {
@@ -420,8 +420,8 @@ public class TelegramThemeEngineTest {
     public void problematicNativeKeysStayUntouchedAndDialogCardsKeepHierarchy() {
         DesignConfig.State st = activeThemeState();
         st.amoledBlackTelegram = true;
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFF38BDF8, 0xFF818CF8);
-        ColorTokens lightOlive = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFF6A5F00, 0xFF606144);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.SOFT_CLAY, false, 0xFF38BDF8, 0xFF818CF8);
+        ColorTokens lightOlive = makeTokens(SurfaceMaterial.SOFT_CLAY, true, 0xFF6A5F00, 0xFF606144);
 
         String[] untouchedKeys = {
                 "chats_pinnedOverlay",
@@ -469,13 +469,12 @@ public class TelegramThemeEngineTest {
             for (boolean amoled : isDark ? new boolean[]{false, true} : new boolean[]{false}) {
                 int[] cleanStops = WallpaperRenderer.resolveGradientColors(
                         makeTokens(SurfaceMaterial.CLEAN, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
-                int[] clean2Stops = WallpaperRenderer.resolveGradientColors(
-                        makeTokens(SurfaceMaterial.CLEAN_2, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
-                int[] glassStops = WallpaperRenderer.resolveGradientColors(
-                        makeTokens(SurfaceMaterial.FROSTED_GLASS, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
-                for (int i = 0; i < cleanStops.length; i++) {
-                    assertEquals(cleanStops[i], clean2Stops[i]);
-                    assertEquals(cleanStops[i], glassStops[i]);
+                for (SurfaceMaterial mat : SurfaceMaterial.values()) {
+                    int[] matStops = WallpaperRenderer.resolveGradientColors(
+                            makeTokens(mat, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
+                    for (int i = 0; i < cleanStops.length; i++) {
+                        assertEquals(cleanStops[i], matStops[i]);
+                    }
                 }
             }
         }
@@ -486,10 +485,10 @@ public class TelegramThemeEngineTest {
         st.accentColor = AccentColor.BLUE.slug;
         st.material = SurfaceMaterial.CLEAN.slug;
         String baseSig = TelegramThemeEngine.buildChatWallpaperSignature(st);
-        st.material = SurfaceMaterial.CLEAN_2.slug;
-        assertEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
-        st.material = SurfaceMaterial.FROSTED_GLASS.slug;
-        assertEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+        for (SurfaceMaterial mat : SurfaceMaterial.values()) {
+            st.material = mat.slug;
+            assertEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+        }
 
         st.accentColor = AccentColor.ROSE.slug;
         assertNotEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
@@ -507,7 +506,7 @@ public class TelegramThemeEngineTest {
     public void actionBarDefaultSearchTextColorIsNeverOverriddenToPureBlack() {
         DesignConfig.State st = activeThemeState();
         st.amoledBlackTelegram = true;
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFF38BDF8, 0xFFC084FC);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.SOFT_CLAY, false, 0xFF38BDF8, 0xFFC084FC);
         // actionBarDefaultSearch is a TextView text color key (not a background surface)
         assertNull("actionBarDefaultSearch must never be recolored to AMOLED pure black",
                 TelegramThemeEngine.resolveColorOverride(

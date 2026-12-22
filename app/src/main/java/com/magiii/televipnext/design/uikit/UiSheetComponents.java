@@ -847,7 +847,7 @@ public final class UiSheetComponents {
             crLp.topMargin = dp(ctx, 8);
         }
 
-        final float chipRadius = dp(ctx, p.usesFloatingChrome ? 11f : 9f);
+        final float chipRadius = dp(ctx, Math.max(4f, p.controlRadiusDp - 1f));
         final TextView[] chips = new TextView[labels.length];
         final Runnable sync = () -> {
             int sel = selectedIdxGetter.get();
@@ -931,7 +931,7 @@ public final class UiSheetComponents {
             box.addView(titleTv, matchWrap());
         }
 
-        final float chipRadius = dp(ctx, p.usesFloatingChrome ? 11f : 9f);
+        final float chipRadius = dp(ctx, Math.max(4f, p.controlRadiusDp - 1f));
         final TextView[] chips = new TextView[labels.length];
         final ChipGridRow[] holder = new ChipGridRow[1];
         final Runnable sync = () -> {
@@ -1238,7 +1238,7 @@ public final class UiSheetComponents {
         btn.setMinimumHeight(dp(ctx, 42));
         btn.setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10));
 
-        float radius = dp(ctx, p.usesFloatingChrome ? 12f : 10f);
+        float radius = dp(ctx, p.controlRadiusDp);
         if (style == BUTTON_PRIMARY) {
             int onAccent = p.tokens.onAccentText;
             btn.setTextColor(onAccent);
@@ -1289,7 +1289,7 @@ public final class UiSheetComponents {
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         et.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9));
-        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 12f : 10f)));
+        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.controlRadiusDp)));
         return et;
     }
 

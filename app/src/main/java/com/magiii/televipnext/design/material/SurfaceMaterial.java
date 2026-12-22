@@ -3,17 +3,24 @@ package com.magiii.televipnext.design.material;
 import com.magiii.televipnext.core.i18n.Keys;
 
 /**
- * Pure UI geometry &amp; material languages for TeleVip Next's Design Studio (decoupled from color).
+ * Six distinct UI geometry &amp; physical material languages for TeleVip Next's Design Studio
+ * (orthogonal to {@link com.magiii.televipnext.design.tokens.AccentColor}).
  * <ul>
  *     <li>{@link #CLEAN} — crisp elevated cards, hairline borders, underline tabs</li>
- *     <li>{@link #CLEAN_2} — generously rounded tonal cards with segmented pill tabs</li>
- *     <li>{@link #FROSTED_GLASS} — floating pill chrome, translucent specular glass panels, radial backdrop</li>
+ *     <li>{@link #SOFT_CLAY} — pillowy pastel-tinted cushions with expressive controls</li>
+ *     <li>{@link #FROSTED_GLASS} — floating pill chrome, specular glass panels, aurora backdrop</li>
+ *     <li>{@link #NEO_BRUTAL} — bold ink outlines, hard poster shadows, dot-matrix canvas</li>
+ *     <li>{@link #EDITORIAL_PAPER} — warm archival paper, accent top rule, ruled ledger lines</li>
+ *     <li>{@link #CYBER_HUD} — precision micro-grid panels, glowing corner ticks, tech switches</li>
  * </ul>
  */
 public enum SurfaceMaterial {
     CLEAN(0, "clean", Keys.DesignMaterialClean, Keys.DesignMaterialCleanDesc),
-    CLEAN_2(1, "clean_2", Keys.DesignMaterialClean2, Keys.DesignMaterialClean2Desc),
-    FROSTED_GLASS(2, "frosted_glass", Keys.DesignMaterialFrostedGlass, Keys.DesignMaterialFrostedGlassDesc);
+    SOFT_CLAY(1, "soft_clay", Keys.DesignMaterialSoftClay, Keys.DesignMaterialSoftClayDesc),
+    FROSTED_GLASS(2, "frosted_glass", Keys.DesignMaterialFrostedGlass, Keys.DesignMaterialFrostedGlassDesc),
+    NEO_BRUTAL(3, "neo_brutal", Keys.DesignMaterialNeoBrutal, Keys.DesignMaterialNeoBrutalDesc),
+    EDITORIAL_PAPER(4, "editorial_paper", Keys.DesignMaterialEditorialPaper, Keys.DesignMaterialEditorialPaperDesc),
+    CYBER_HUD(5, "cyber_hud", Keys.DesignMaterialCyberHud, Keys.DesignMaterialCyberHudDesc);
 
     public final int id;
     public final String slug;
