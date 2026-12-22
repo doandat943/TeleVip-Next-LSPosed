@@ -7,7 +7,7 @@ public final class MaterialSpec {
 
     public enum SurfaceStyle {
         HAIRLINE,
-        SOFT_CLAY,
+        TONAL_ROUNDED,
         SPECULAR_GLASS,
         NEO_BRUTAL,
         EDITORIAL_RULED,
@@ -24,7 +24,6 @@ public final class MaterialSpec {
 
     public enum SwitchStyle {
         IOS_PILL,
-        MATERIAL_EXPRESSIVE,
         BRUTAL_BOX,
         EDITORIAL_SLIM,
         HUD_TECH
@@ -35,9 +34,9 @@ public final class MaterialSpec {
             SurfaceStyle.HAIRLINE, BackdropStyle.SOLID, SwitchStyle.IOS_PILL,
             false, false, false, false, false);
 
-    private static final MaterialSpec SPEC_SOFT_CLAY = new MaterialSpec(
-            26f, 30f, 16f,
-            SurfaceStyle.SOFT_CLAY, BackdropStyle.SOLID, SwitchStyle.MATERIAL_EXPRESSIVE,
+    private static final MaterialSpec SPEC_CLEAN_2 = new MaterialSpec(
+            22f, 28f, 14f,
+            SurfaceStyle.TONAL_ROUNDED, BackdropStyle.SOLID, SwitchStyle.IOS_PILL,
             false, true, false, true, false);
 
     private static final MaterialSpec SPEC_FROSTED_GLASS = new MaterialSpec(
@@ -102,8 +101,8 @@ public final class MaterialSpec {
     public static MaterialSpec of(SurfaceMaterial material) {
         SurfaceMaterial m = material != null ? material : SurfaceMaterial.CLEAN;
         switch (m) {
-            case SOFT_CLAY:
-                return SPEC_SOFT_CLAY;
+            case CLEAN_2:
+                return SPEC_CLEAN_2;
             case FROSTED_GLASS:
                 return SPEC_FROSTED_GLASS;
             case NEO_BRUTAL:

@@ -28,7 +28,7 @@ public final class DesignConfig {
     }
 
     public static final class State {
-        /** Surface Material slug ({@code clean}, {@code soft_clay}, {@code frosted_glass}, {@code neo_brutal}, {@code editorial_paper}, {@code cyber_hud}). */
+        /** Surface Material slug ({@code clean}, {@code clean_2}, {@code frosted_glass}, {@code neo_brutal}, {@code editorial_paper}, {@code cyber_hud}). */
         public String material = SurfaceMaterial.CLEAN.slug;
         /** Accent Color source slug ({@code monet}, {@code atmosphere}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
         public String accentColor = AccentColor.BLUE.slug;

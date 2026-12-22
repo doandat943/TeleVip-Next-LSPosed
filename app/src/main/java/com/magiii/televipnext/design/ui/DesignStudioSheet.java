@@ -114,7 +114,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme soft clay neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,

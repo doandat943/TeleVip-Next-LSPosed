@@ -1370,13 +1370,13 @@ public final class TelegramThemeEngine {
         SurfaceMaterial m = t.material;
         if (!isDark) {
             switch (m) {
-                case SOFT_CLAY: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.08f);
+                case CLEAN_2: {
+                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.06f);
                     return new SurfacePalette(
                             primary,
-                            ContrastGuard.blend(0xFFF2F3FA, t.accentBlue, 0.11f),
-                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.04f),
-                            ContrastGuard.blend(primary, t.accentBlue, 0.14f));
+                            ContrastGuard.blend(0xFFEEF1F7, t.accentBlue, 0.09f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.11f));
                 }
                 case FROSTED_GLASS: {
                     int primary = ContrastGuard.blend(0xFFF6FAFF, t.accentBlue, 0.09f);
@@ -1387,7 +1387,7 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(primary, t.accentBlue, 0.14f));
                 }
                 case NEO_BRUTAL:
-                    return new SurfacePalette(0xFFFFFDF7, 0xFFF5F0E3, 0xFFFFFFFF, 0xFF2B303A);
+                    return new SurfacePalette(0xFFFFFFFF, 0xFFF4F4F0, 0xFFFFFFFF, 0xFF2B303A);
                 case EDITORIAL_PAPER:
                     return new SurfacePalette(0xFFFAF6EE, 0xFFECE5D8, 0xFFFCF9F2, 0xFFD9CFC0);
                 case CYBER_HUD: {
@@ -1404,13 +1404,13 @@ public final class TelegramThemeEngine {
             }
         }
         switch (m) {
-            case SOFT_CLAY: {
-                int primary = ContrastGuard.blend(0xFF171B27, t.accentBlue, 0.16f);
+            case CLEAN_2: {
+                int primary = ContrastGuard.blend(0xFF141822, t.accentBlue, 0.13f);
                 return new SurfacePalette(
                         primary,
-                        ContrastGuard.blend(0xFF0E111B, t.accentBlue, 0.12f),
-                        ContrastGuard.blend(0xFF212738, t.accentBlue, 0.20f),
-                        ContrastGuard.blend(primary, t.accentBlue, 0.24f));
+                        ContrastGuard.blend(0xFF0C0F17, t.accentBlue, 0.09f),
+                        ContrastGuard.blend(0xFF1D2332, t.accentBlue, 0.17f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
             case FROSTED_GLASS: {
                 int primary = ContrastGuard.blend(0xFF0E1524, t.accentBlue, 0.15f);

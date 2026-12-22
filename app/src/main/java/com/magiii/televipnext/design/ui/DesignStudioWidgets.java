@@ -824,14 +824,6 @@ final class DesignStudioWidgets {
                     canvas.drawCircle(kx, cy, 3.0f * d, strokePaint);
                     break;
                 }
-                case MATERIAL_EXPRESSIVE: {
-                    thumbRect.set(switchRect.left - 0.5f * d, cy - 4.8f * d,
-                            switchRect.right + 0.5f * d, cy + 4.8f * d);
-                    canvas.drawRoundRect(thumbRect, 4.8f * d, 4.8f * d, switchPaint);
-                    paint.setColor(t.switchThumb);
-                    canvas.drawCircle(thumbRect.right - 4.8f * d, cy, 3.3f * d, paint);
-                    break;
-                }
                 case IOS_PILL:
                 default: {
                     thumbRect.set(switchRect.left, cy - 4f * d, switchRect.right, cy + 4f * d);

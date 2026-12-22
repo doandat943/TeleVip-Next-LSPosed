@@ -70,11 +70,6 @@ public final class MaterialRenderer {
             float density) {
         float d = Math.max(1f, density);
         switch (t.spec.surfaceStyle) {
-            case SOFT_CLAY:
-                return new SoftClayDrawable(
-                        fillTop, fillBottom, borderTop, borderBottom, radiusPx,
-                        isCardOrDialog ? d * 1.25f : d * 0.9f,
-                        isCardOrDialog ? d * 1.6f : d * 1.0f);
             case SPECULAR_GLASS:
                 return new SpecularGlassDrawable(
                         fillTop, fillBottom, borderTop, borderBottom,
@@ -82,8 +77,8 @@ public final class MaterialRenderer {
             case NEO_BRUTAL:
                 return new NeoBrutalDrawable(
                         fillTop, borderTop, borderBottom, radiusPx,
-                        isCardOrDialog ? Math.max(2f, d * 1.8f) : Math.max(1.5f, d * 1.5f),
-                        isCardOrDialog ? Math.max(3, Math.round(d * 3f)) : 0);
+                        isCardOrDialog ? Math.max(2f, d * 1.6f) : Math.max(1.5f, d * 1.4f),
+                        isCardOrDialog ? Math.max(3, Math.round(d * 2.6f)) : 0);
             case EDITORIAL_RULED:
                 if (isCardOrDialog) {
                     return new EditorialCardDrawable(
@@ -97,6 +92,8 @@ public final class MaterialRenderer {
                         Math.max(1f, d * 1.0f),
                         isCardOrDialog ? Math.max(2f, d * 1.8f) : 0f,
                         isCardOrDialog ? d * 9f : 0f);
+            case TONAL_ROUNDED:
+                return flatStrokeDrawable(fillTop, borderTop, radiusPx, Math.max(1, Math.round(d * 0.85f)));
             case HAIRLINE:
             default:
                 return flatStrokeDrawable(
@@ -374,82 +371,8 @@ public final class MaterialRenderer {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** Soft pillowy clay cushion drawable with vertical pastel gradient and soft inner bevels. */
-    private static final class SoftClayDrawable extends Drawable {
-        private final int fillTop;
-        private final int fillBottom;
-        private final int topHighlight;
-        private final int bottomShade;
-        private final float radiusPx;
-        private final float hiStrokePx;
-        private final float loStrokePx;
-        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private final Path clip = new Path();
-        private int lastW = -1;
-        private int lastH = -1;
-
-        SoftClayDrawable(
-                int fillTop, int fillBottom, int topHighlight, int bottomShade,
-                float radiusPx, float hiStrokePx, float loStrokePx) {
-            this.fillTop = fillTop;
-            this.fillBottom = fillBottom;
-            this.topHighlight = topHighlight;
-            this.bottomShade = bottomShade;
-            this.radiusPx = radiusPx;
-            this.hiStrokePx = Math.max(1f, hiStrokePx);
-            this.loStrokePx = Math.max(1f, loStrokePx);
-            this.fillPaint.setStyle(Paint.Style.FILL);
-            this.rimPaint.setStyle(Paint.Style.STROKE);
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            int w = b.width();
-            int h = b.height();
-            if (w <= 0 || h <= 0) return;
-            rect.set(b);
-            float r = Math.min(radiusPx, Math.min(w, h) * 0.5f);
-            if (w != lastW || h != lastH) {
-                lastW = w;
-                lastH = h;
-                fillPaint.setShader(new LinearGradient(
-                        0f, b.top, 0f, b.bottom, fillTop, fillBottom, Shader.TileMode.CLAMP));
-                rimPaint.setShader(new LinearGradient(
-                        0f, b.top, 0f, b.bottom, topHighlight, bottomShade, Shader.TileMode.CLAMP));
-                clip.reset();
-                clip.addRoundRect(rect, r, r, Path.Direction.CW);
-            }
-            int sc = canvas.save();
-            canvas.clipPath(clip);
-            canvas.drawRoundRect(rect, r, r, fillPaint);
-            float inset = Math.max(hiStrokePx, loStrokePx) * 0.65f;
-            rimPaint.setStrokeWidth(Math.max(hiStrokePx, loStrokePx));
-            rect.inset(inset, inset);
-            canvas.drawRoundRect(rect, Math.max(0f, r - inset), Math.max(0f, r - inset), rimPaint);
-            canvas.restoreToCount(sc);
-        }
-
-        @Override public void setAlpha(int alpha) {
-            fillPaint.setAlpha(alpha);
-            rimPaint.setAlpha(alpha);
-        }
-
-        @Override public void setColorFilter(ColorFilter cf) {
-            fillPaint.setColorFilter(cf);
-            rimPaint.setColorFilter(cf);
-        }
-
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-    }
-
-    /** Bold Neo-Brutalist poster card with crisp ink border and solid hard offset shadow. */
+    /** Bold Neo-Brutalist poster card with crisp ink border and hard poster ledge inside bounds. */
     private static final class NeoBrutalDrawable extends Drawable {
-        private final int fillColor;
-        private final int borderColor;
-        private final int shadowColor;
         private final float radiusPx;
         private final float strokePx;
         private final int shadowPx;
@@ -462,9 +385,6 @@ public final class MaterialRenderer {
         NeoBrutalDrawable(
                 int fillColor, int borderColor, int shadowColor,
                 float radiusPx, float strokePx, int shadowPx) {
-            this.fillColor = fillColor;
-            this.borderColor = borderColor;
-            this.shadowColor = shadowColor;
             this.radiusPx = radiusPx;
             this.strokePx = Math.max(1.5f, strokePx);
             this.shadowPx = Math.max(0, shadowPx);
@@ -482,26 +402,18 @@ public final class MaterialRenderer {
             Rect b = getBounds();
             if (b.width() <= 0 || b.height() <= 0) return;
             float inset = strokePx * 0.5f;
-            float bodyRight = b.right - shadowPx;
-            float bodyBottom = b.bottom - shadowPx;
-            float maxR = Math.min(bodyRight - b.left, bodyBottom - b.top) * 0.5f;
-            float r = Math.min(radiusPx, Math.max(0f, maxR));
+            float outerR = Math.min(radiusPx, Math.min(b.width(), b.height()) * 0.5f);
 
             if (shadowPx > 0) {
-                shadowRect.set(b.left + shadowPx, b.top + shadowPx, b.right, b.bottom);
-                canvas.drawRoundRect(shadowRect, r, r, shadowPaint);
+                shadowRect.set(b);
+                canvas.drawRoundRect(shadowRect, outerR, outerR, shadowPaint);
             }
+            float bodyRight = b.right - shadowPx;
+            float bodyBottom = b.bottom - shadowPx;
             bodyRect.set(b.left + inset, b.top + inset, bodyRight - inset, bodyBottom - inset);
-            canvas.drawRoundRect(bodyRect, r, r, fillPaint);
-            canvas.drawRoundRect(bodyRect, r, r, borderPaint);
-        }
-
-        @Override
-        public boolean getPadding(Rect padding) {
-            if (shadowPx <= 0) return super.getPadding(padding);
-            int st = Math.max(1, Math.round(strokePx));
-            padding.set(st, st, st + shadowPx, st + shadowPx);
-            return true;
+            float faceR = Math.min(radiusPx, Math.max(0f, Math.min(bodyRect.width(), bodyRect.height()) * 0.5f));
+            canvas.drawRoundRect(bodyRect, faceR, faceR, fillPaint);
+            canvas.drawRoundRect(bodyRect, faceR, faceR, borderPaint);
         }
 
         @Override

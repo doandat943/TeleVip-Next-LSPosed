@@ -130,6 +130,27 @@ public class DesignEngineTest {
     }
 
     @Test
+    public void neoBrutalBordersStayNeutralInkIndependentOfAccentColor() {
+        for (boolean light : new boolean[]{true, false}) {
+            ColorTokens rose = PaletteEngine.synthesizeTokens(
+                    SurfaceMaterial.NEO_BRUTAL, AccentColor.ROSE,
+                    MaterialSpec.of(SurfaceMaterial.NEO_BRUTAL), light,
+                    0xFFE11D48, 0xFFDB2777, light ? 0xFFFDF2F4 : 0xFF1A0E12);
+            ColorTokens emerald = PaletteEngine.synthesizeTokens(
+                    SurfaceMaterial.NEO_BRUTAL, AccentColor.EMERALD,
+                    MaterialSpec.of(SurfaceMaterial.NEO_BRUTAL), light,
+                    0xFF059669, 0xFF0D9488, light ? 0xFFF1FBF6 : 0xFF0B1712);
+
+            assertEquals("Neo-Brutal borderTop must match borderBottom (no smeared shade)",
+                    rose.cardBorderTop, rose.cardBorderBottom);
+            assertEquals("Neo-Brutal border must stay neutral across accents",
+                    rose.cardBorderTop, emerald.cardBorderTop);
+            assertEquals("Neo-Brutal baseBg must stay neutral across accents",
+                    rose.baseBg, emerald.baseBg);
+        }
+    }
+
+    @Test
     public void seasonalAtmosphereEngineSchedulesAllEightBuiltInPacksCleanly() {
         assertEquals(8, AtmospherePacks.allBuiltIn().size());
 
@@ -190,27 +211,27 @@ public class DesignEngineTest {
                     pureBlue.accentBlue, packWithAtm.accentBlue);
         }
 
-        // Soft Clay baseBg matches warm Tet surfaceTint when AccentColor=ATMOSPHERE and stays uniform (zero glow seam)
-        DesignConfig.State softClayBlue = new DesignConfig.State();
-        softClayBlue.material = SurfaceMaterial.SOFT_CLAY.slug;
-        softClayBlue.accentColor = AccentColor.BLUE.slug;
-        softClayBlue.atmosphereMode = AtmosphereEngine.MODE_PACK;
-        softClayBlue.atmospherePackId = AtmospherePacks.ID_TET;
-        DesignConfig.State softClayTet = softClayBlue.copy();
-        softClayTet.accentColor = AccentColor.ATMOSPHERE.slug;
+        // Clean 2 baseBg matches warm Tet surfaceTint when AccentColor=ATMOSPHERE and stays uniform (zero glow seam)
+        DesignConfig.State clean2Blue = new DesignConfig.State();
+        clean2Blue.material = SurfaceMaterial.CLEAN_2.slug;
+        clean2Blue.accentColor = AccentColor.BLUE.slug;
+        clean2Blue.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        clean2Blue.atmospherePackId = AtmospherePacks.ID_TET;
+        DesignConfig.State clean2Tet = clean2Blue.copy();
+        clean2Tet.accentColor = AccentColor.ATMOSPHERE.slug;
 
-        ColorTokens blueSc = PaletteEngine.resolve(null, true, softClayBlue, null);
-        ColorTokens tetSc = PaletteEngine.resolve(null, true, softClayTet, null);
-        assertNotEquals("Atmosphere AccentColor must update Soft Clay baseBg surfaceTint", blueSc.baseBg, tetSc.baseBg);
-        assertTrue("Tet Soft Clay baseBg must lean warm (R >= B), got " + Integer.toHexString(tetSc.baseBg),
-                ContrastGuard.red(tetSc.baseBg) >= ContrastGuard.blue(tetSc.baseBg));
-        assertEquals("Soft Clay backdrop must stay uniform (zero half-screen glow seam)", 0, tetSc.glowPrimary);
+        ColorTokens blueC2 = PaletteEngine.resolve(null, true, clean2Blue, null);
+        ColorTokens tetC2 = PaletteEngine.resolve(null, true, clean2Tet, null);
+        assertNotEquals("Atmosphere AccentColor must update Clean 2 baseBg surfaceTint", blueC2.baseBg, tetC2.baseBg);
+        assertTrue("Tet Clean 2 baseBg must lean warm (R >= B), got " + Integer.toHexString(tetC2.baseBg),
+                ContrastGuard.red(tetC2.baseBg) >= ContrastGuard.blue(tetC2.baseBg));
+        assertEquals("Clean 2 backdrop must stay uniform (zero half-screen glow seam)", 0, tetC2.glowPrimary);
     }
 
     @Test
     public void surfaceMaterialAndAccentColorPersistIndependently() {
-        DesignConfig.setMaterial(SurfaceMaterial.SOFT_CLAY);
-        assertEquals(SurfaceMaterial.SOFT_CLAY, DesignConfig.getCurrentMaterial());
+        DesignConfig.setMaterial(SurfaceMaterial.CLEAN_2);
+        assertEquals(SurfaceMaterial.CLEAN_2, DesignConfig.getCurrentMaterial());
         DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
         assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
 

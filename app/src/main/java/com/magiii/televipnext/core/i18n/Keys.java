@@ -1377,8 +1377,8 @@ public class Keys {
     public static final String DesignSurfaceMaterial = "DesignSurfaceMaterial";
     public static final String DesignMaterialClean = "DesignMaterialClean";
     public static final String DesignMaterialCleanDesc = "DesignMaterialCleanDesc";
-    public static final String DesignMaterialSoftClay = "DesignMaterialSoftClay";
-    public static final String DesignMaterialSoftClayDesc = "DesignMaterialSoftClayDesc";
+    public static final String DesignMaterialClean2 = "DesignMaterialClean2";
+    public static final String DesignMaterialClean2Desc = "DesignMaterialClean2Desc";
     public static final String DesignMaterialFrostedGlass = "DesignMaterialFrostedGlass";
     public static final String DesignMaterialFrostedGlassDesc = "DesignMaterialFrostedGlassDesc";
     public static final String DesignMaterialNeoBrutal = "DesignMaterialNeoBrutal";

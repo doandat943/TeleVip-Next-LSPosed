@@ -1378,32 +1378,6 @@ public final class UiDesign {
                 return;
             }
 
-            if (style == MaterialSpec.SwitchStyle.MATERIAL_EXPRESSIVE) {
-                int trackColor = (int) colorEval.evaluate(progress, palette.pillFillTop, palette.accentBlue);
-                trackPaint.setStyle(Paint.Style.FILL);
-                trackPaint.setColor(trackColor);
-                canvas.drawRoundRect(trackRect, r, r, trackPaint);
-                if (progress < 0.99f) {
-                    float stroke = Math.max(1.5f, 1.8f * d);
-                    int strokeColor = ContrastGuard.withAlpha(
-                            palette.textSecondary, Math.round((1f - progress) * 160f));
-                    trackPaint.setStyle(Paint.Style.STROKE);
-                    trackPaint.setStrokeWidth(stroke);
-                    trackPaint.setColor(strokeColor);
-                    float ins = stroke * 0.5f;
-                    trackRect.set(ins, ins, w - ins, h - ins);
-                    canvas.drawRoundRect(trackRect, r - ins, r - ins, trackPaint);
-                    trackPaint.setStyle(Paint.Style.FILL);
-                }
-                float dynR = thumbR * (0.72f + 0.26f * progress);
-                int dynThumb = (int) colorEval.evaluate(
-                        progress, palette.textSecondary, palette.tokens.onAccentText);
-                thumbPaint.setStyle(Paint.Style.FILL);
-                thumbPaint.setColor(dynThumb);
-                canvas.drawCircle(cx, cy, dynR, thumbPaint);
-                return;
-            }
-
             if (style == MaterialSpec.SwitchStyle.BRUTAL_BOX) {
                 float stroke = Math.max(1.6f, 1.6f * d);
                 float ins = stroke * 0.5f;
