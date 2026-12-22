@@ -210,8 +210,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
         removeAllViews();
 
-        boolean hasGarland = activePack.isActive()
-                && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE;
+        boolean hasGarland = activePack.hasHeaderDecor();
 
         // 2. Delicate, muted top motif along the upper edge (scaled cleanly without clipping)
         if (hasGarland) {

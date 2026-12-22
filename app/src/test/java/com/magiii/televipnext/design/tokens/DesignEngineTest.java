@@ -4,7 +4,7 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
-import com.magiii.televipnext.design.atmosphere.ParticleShape;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.MaterialSpec;
@@ -161,19 +161,25 @@ public class DesignEngineTest {
         assertEquals(4, AtmospherePacks.byCategory(AtmospherePack.Category.STYLE).size());
 
         java.util.Set<String> ids = new java.util.HashSet<>();
-        java.util.Set<AtmospherePack.EmblemHatStyle> hats = new java.util.HashSet<>();
-        java.util.Set<AtmospherePack.HeaderMotif> motifs = new java.util.HashSet<>();
-        java.util.Set<ParticleShape> shapes = new java.util.HashSet<>();
+        java.util.Set<AtmospherePack.MotionKind> motions = new java.util.HashSet<>();
+        java.util.Set<AtmosphereRenderer> renderers = new java.util.HashSet<>();
         for (AtmospherePack pk : all) {
             assertTrue("Duplicate pack id: " + pk.id, ids.add(pk.id));
             assertNotNull("Missing category: " + pk.id, pk.category);
             assertFalse("Empty titleKey: " + pk.id, pk.titleKey.isEmpty());
             assertFalse("Empty subtitleKey: " + pk.id, pk.subtitleKey.isEmpty());
             assertFalse("Empty greetingKey: " + pk.id, pk.greetingKey.isEmpty());
-            assertTrue("Duplicate emblem hat: " + pk.id, hats.add(pk.emblemHatStyle));
-            assertTrue("Duplicate header motif: " + pk.id, motifs.add(pk.headerMotif));
-            assertTrue("Duplicate particle shape: " + pk.id, shapes.add(pk.particleShape));
+            assertNotNull("Missing renderer: " + pk.id, pk.renderer);
+            assertNotEquals("Pack must provide custom renderer: " + pk.id, AtmosphereRenderer.NONE, pk.renderer);
+            assertTrue("Duplicate renderer: " + pk.id, renderers.add(pk.renderer));
+            assertTrue("Expected header decor: " + pk.id, pk.hasHeaderDecor());
+            assertTrue("Expected title accessory: " + pk.id, pk.hasTitleAccessory());
+            assertTrue("Expected ambient scene particles: " + pk.id, pk.hasParticles());
+            assertNotEquals("MotionKind cannot be NONE: " + pk.id, AtmospherePack.MotionKind.NONE, pk.motionKind);
+            motions.add(pk.motionKind);
         }
+        assertTrue("Expected at least 10 distinct MotionKind engines, got " + motions.size(),
+                motions.size() >= 10);
 
         assertEquals(AtmospherePacks.ID_NEW_YEAR_FIREWORKS,
                 AtmosphereEngine.resolveSeasonalPack(2026, 1, 1).id);
@@ -194,10 +200,30 @@ public class DesignEngineTest {
         assertEquals(AtmospherePacks.ID_NONE,
                 AtmosphereEngine.resolveSeasonalPack(2026, 7, 15).id);
 
-        AtmospherePack tet = AtmospherePacks.byId(AtmospherePacks.ID_TET);
-        assertEquals(AtmospherePack.EmblemHatStyle.BANH_CHUNG, tet.emblemHatStyle);
-        assertEquals(AtmospherePack.HeaderMotif.TET_BANH_CHUNG_MAI, tet.headerMotif);
-        assertEquals(ParticleShape.TET_FESTIVE, tet.particleShape);
+        assertEquals(AtmospherePack.MotionKind.FLUTTER_DRIFT,
+                AtmospherePacks.byId(AtmospherePacks.ID_TET).motionKind);
+        assertEquals(AtmospherePack.MotionKind.FIREWORK_BURST,
+                AtmospherePacks.byId(AtmospherePacks.ID_NEW_YEAR_FIREWORKS).motionKind);
+        assertEquals(AtmospherePack.MotionKind.AURORA_CURTAIN,
+                AtmospherePacks.byId(AtmospherePacks.ID_NORDIC_AURORA).motionKind);
+        assertEquals(AtmospherePack.MotionKind.SWOOPING_FLIGHT,
+                AtmospherePacks.byId(AtmospherePacks.ID_HALLOWEEN).motionKind);
+        assertEquals(AtmospherePack.MotionKind.SACRED_GEOMETRY,
+                AtmospherePacks.byId(AtmospherePacks.ID_ISLAMIC_QURAN).motionKind);
+        assertEquals(AtmospherePack.MotionKind.GOTHIC_VEIL,
+                AtmospherePacks.byId(AtmospherePacks.ID_GOTHIC_NOIR).motionKind);
+        assertEquals(AtmospherePack.MotionKind.RISING_LANTERN,
+                AtmospherePacks.byId(AtmospherePacks.ID_INDIA_DIWALI).motionKind);
+        assertEquals(AtmospherePack.MotionKind.RISING_LANTERN,
+                AtmospherePacks.byId(AtmospherePacks.ID_MID_AUTUMN).motionKind);
+        assertEquals(AtmospherePack.MotionKind.DESERT_WIND,
+                AtmospherePacks.byId(AtmospherePacks.ID_EGYPT_PHARAOH).motionKind);
+        assertEquals(AtmospherePack.MotionKind.VAPORWAVE_HORIZON,
+                AtmospherePacks.byId(AtmospherePacks.ID_CYBER_VAPORWAVE).motionKind);
+        assertEquals(AtmospherePack.MotionKind.GILDED_BAROQUE,
+                AtmospherePacks.byId(AtmospherePacks.ID_ROYAL_BAROQUE).motionKind);
+        assertEquals(AtmospherePack.MotionKind.SNOWFALL,
+                AtmospherePacks.byId(AtmospherePacks.ID_CHRISTMAS).motionKind);
 
         for (String newId : new String[]{
                 AtmospherePacks.ID_ISLAMIC_QURAN,
@@ -219,8 +245,8 @@ public class DesignEngineTest {
         cfg.atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
         AtmospherePack pinned = AtmosphereEngine.resolveActivePack(cfg, 2026, 7, 15);
         assertEquals(AtmospherePacks.ID_VIETNAM_NON_LA, pinned.id);
-        assertEquals(AtmospherePack.EmblemHatStyle.NON_LA, pinned.emblemHatStyle);
-        assertEquals(ParticleShape.LOTUS_PETAL, pinned.particleShape);
+        assertEquals(AtmospherePack.MotionKind.FLUTTER_DRIFT, pinned.motionKind);
+        assertTrue(pinned.hasTitleAccessory());
 
         cfg.atmosphereMode = AtmosphereEngine.MODE_OFF;
         assertFalse(AtmosphereEngine.resolveActivePack(cfg, 2026, 12, 25).isActive());

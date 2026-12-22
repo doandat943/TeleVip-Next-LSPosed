@@ -1,11 +1,13 @@
 package com.magiii.televipnext.design.atmosphere;
 
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
+
 /**
- * Immutable descriptor for a cultural, seasonal, or fashion/aesthetic Atmosphere Pack.
+ * Immutable descriptor for a modular cultural, seasonal, or fashion/aesthetic Atmosphere Pack.
  * <p>
- * Drives emblem accessories (e.g. Vietnamese Nón Lá, Bánh Chưng, Islamic Rub el Hizb Star, Gothic
- * Cathedral Rose, Santa Hat, Sakura Crown), overhead header motifs, ambient floating particles,
- * and harmonious accent tints across TeleVip Next and the optional Telegram overlay.
+ * All visual drawing, icon rendering, title accessories, header garlands, bespoke ambient
+ * simulations, and wallpaper motifs live inside the pack's own {@link AtmosphereRenderer} under
+ * {@code design/atmosphere/packs/}.
  */
 public final class AtmospherePack {
 
@@ -16,44 +18,19 @@ public final class AtmospherePack {
         STYLE
     }
 
-    public enum EmblemHatStyle {
+    public enum MotionKind {
         NONE,
-        NON_LA,
-        BANH_CHUNG,
-        SANTA_HAT,
-        MOON_HALO,
-        SAKURA_CROWN,
-        MAPLE_CROWN,
-        WITCH_HAT,
-        PARTY_HAT,
-        ISLAMIC_STAR,
-        DIWALI_DIYA,
-        EGYPT_PYRAMID,
-        AURORA_CROWN,
-        GOTHIC_ROSE,
-        RETRO_SUN,
-        ROYAL_CROWN,
-        BOTANICAL_WREATH
-    }
-
-    public enum HeaderMotif {
-        NONE,
-        VIETNAM_NON_LA_BAMBOO,
-        TET_BANH_CHUNG_MAI,
-        CHRISTMAS_FAIRY_LIGHTS,
-        MID_AUTUMN_MOON_STARS,
-        SAKURA_BRANCH,
-        KOREA_AUTUMN_CANOPY,
-        HALLOWEEN_MOON_BATS,
-        NEW_YEAR_FIREWORKS,
-        ISLAMIC_ARABESQUE,
-        DIWALI_DIYAS,
-        EGYPT_LOTUS_FRIEZE,
-        NORDIC_AURORA,
-        GOTHIC_ARCH_ROSES,
+        FLUTTER_DRIFT,
+        FIREWORK_BURST,
+        RISING_LANTERN,
+        AURORA_CURTAIN,
+        SWOOPING_FLIGHT,
+        SNOWFALL,
+        DESERT_WIND,
         VAPORWAVE_HORIZON,
-        BAROQUE_FILIGREE,
-        BOTANICAL_VINE
+        SACRED_GEOMETRY,
+        GOTHIC_VEIL,
+        GILDED_BAROQUE
     }
 
     public interface SeasonMatcher {
@@ -71,12 +48,11 @@ public final class AtmospherePack {
     public final int secondaryDark;
     public final int backdropWashLight;
     public final int backdropWashDark;
-    public final ParticleShape particleShape;
+    public final MotionKind motionKind;
     public final int[] particleColorsLight;
     public final int[] particleColorsDark;
     public final float particleDensity;
-    public final EmblemHatStyle emblemHatStyle;
-    public final HeaderMotif headerMotif;
+    public final AtmosphereRenderer renderer;
     private final SeasonMatcher seasonMatcher;
 
     private AtmospherePack(Builder b) {
@@ -91,12 +67,11 @@ public final class AtmospherePack {
         this.secondaryDark = b.secondaryDark;
         this.backdropWashLight = b.backdropWashLight;
         this.backdropWashDark = b.backdropWashDark;
-        this.particleShape = b.particleShape != null ? b.particleShape : ParticleShape.NONE;
+        this.motionKind = b.motionKind != null ? b.motionKind : MotionKind.NONE;
         this.particleColorsLight = b.particleColorsLight != null ? b.particleColorsLight.clone() : new int[0];
         this.particleColorsDark = b.particleColorsDark != null ? b.particleColorsDark.clone() : new int[0];
         this.particleDensity = b.particleDensity;
-        this.emblemHatStyle = b.emblemHatStyle != null ? b.emblemHatStyle : EmblemHatStyle.NONE;
-        this.headerMotif = b.headerMotif != null ? b.headerMotif : HeaderMotif.NONE;
+        this.renderer = b.renderer != null ? b.renderer : AtmosphereRenderer.NONE;
         this.seasonMatcher = b.seasonMatcher;
     }
 
@@ -109,7 +84,15 @@ public final class AtmospherePack {
     }
 
     public boolean hasParticles() {
-        return particleShape != ParticleShape.NONE && particleDensity > 0.01f;
+        return isActive() && motionKind != MotionKind.NONE && particleDensity > 0.01f;
+    }
+
+    public boolean hasHeaderDecor() {
+        return isActive() && renderer.hasHeaderDecor();
+    }
+
+    public boolean hasTitleAccessory() {
+        return isActive() && renderer.hasTitleAccessory();
     }
 
     public boolean isInSeason(int year, int month, int day) {
@@ -132,12 +115,11 @@ public final class AtmospherePack {
         private int secondaryDark = 0xFFA78BFA;
         private int backdropWashLight = 0x00000000;
         private int backdropWashDark = 0x00000000;
-        private ParticleShape particleShape = ParticleShape.NONE;
+        private MotionKind motionKind = MotionKind.NONE;
         private int[] particleColorsLight = new int[0];
         private int[] particleColorsDark = new int[0];
         private float particleDensity = 0.8f;
-        private EmblemHatStyle emblemHatStyle = EmblemHatStyle.NONE;
-        private HeaderMotif headerMotif = HeaderMotif.NONE;
+        private AtmosphereRenderer renderer = AtmosphereRenderer.NONE;
         private SeasonMatcher seasonMatcher;
 
         private Builder(String id) {
@@ -170,17 +152,16 @@ public final class AtmospherePack {
             return this;
         }
 
-        public Builder particles(ParticleShape shape, float density, int[] lightColors, int[] darkColors) {
-            this.particleShape = shape;
+        public Builder motion(MotionKind kind, float density, int[] lightColors, int[] darkColors) {
+            this.motionKind = kind != null ? kind : MotionKind.NONE;
             this.particleDensity = density;
             this.particleColorsLight = lightColors;
             this.particleColorsDark = darkColors;
             return this;
         }
 
-        public Builder artwork(EmblemHatStyle hat, HeaderMotif motif) {
-            this.emblemHatStyle = hat;
-            this.headerMotif = motif;
+        public Builder renderer(AtmosphereRenderer renderer) {
+            this.renderer = renderer != null ? renderer : AtmosphereRenderer.NONE;
             return this;
         }
 

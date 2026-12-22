@@ -567,6 +567,7 @@ final class DesignStudioWidgets {
         tile.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 9), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 9));
 
         int accent = p.light ? pack.accentLight : pack.accentDark;
+        int secondary = p.light ? pack.secondaryLight : pack.secondaryDark;
         int fill = selected ? ContrastGuard.withAlpha(accent, p.light ? 26 : 44) : p.pillFillTop;
         int effectiveSurface = ContrastGuard.compositeOver(fill, ContrastGuard.compositeOver(p.cardFillTop, p.baseBg));
         int safeAccentText = ContrastGuard.ensureContrast(accent, effectiveSurface, ContrastGuard.MIN_TEXT_CONTRAST);
@@ -585,9 +586,24 @@ final class DesignStudioWidgets {
             onClick.run();
         });
 
+        FrameLayout medallion = new FrameLayout(ctx);
+        GradientDrawable medBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{
+                        ContrastGuard.withAlpha(accent, p.light ? 32 : 52),
+                        ContrastGuard.withAlpha(secondary, p.light ? 22 : 40)
+                });
+        medBg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
+        medBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.85f)),
+                ContrastGuard.withAlpha(accent, p.light ? 78 : 112));
+        medallion.setBackground(medBg);
+
         ImageView iconIv = new ImageView(ctx);
         iconIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, accent));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 22), AndroidHelpers.dp(ctx, 22));
+        medallion.addView(iconIv, new FrameLayout.LayoutParams(
+                AndroidHelpers.dp(ctx, 22), AndroidHelpers.dp(ctx, 22), Gravity.CENTER));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
+                AndroidHelpers.dp(ctx, 34), AndroidHelpers.dp(ctx, 34));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(pack.titleKey));
@@ -601,12 +617,12 @@ final class DesignStudioWidgets {
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
         if (rtl) {
-            iconLp.leftMargin = AndroidHelpers.dp(ctx, 8);
+            iconLp.leftMargin = AndroidHelpers.dp(ctx, 9);
             tile.addView(lbl, lblLp);
-            tile.addView(iconIv, iconLp);
+            tile.addView(medallion, iconLp);
         } else {
-            iconLp.rightMargin = AndroidHelpers.dp(ctx, 8);
-            tile.addView(iconIv, iconLp);
+            iconLp.rightMargin = AndroidHelpers.dp(ctx, 9);
+            tile.addView(medallion, iconLp);
             tile.addView(lbl, lblLp);
         }
         return tile;

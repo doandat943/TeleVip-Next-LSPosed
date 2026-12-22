@@ -401,7 +401,7 @@ public final class WallpaperRenderer {
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         fill.setStyle(Paint.Style.FILL);
 
-        String packId = (pack != null && pack.isActive()) ? pack.id : AtmospherePacks.ID_NONE;
+        boolean activePack = (pack != null && pack.isActive());
         Path tmpPath = new Path();
 
         int cell = 128;
@@ -426,150 +426,15 @@ public final class WallpaperRenderer {
                 canvas.rotate(angle);
                 canvas.scale(scale, scale);
 
-                switch (packId) {
-                    case AtmospherePacks.ID_VIETNAM_NON_LA:
-                        if (alt) drawLotusMotif(canvas, stroke, fill, tmpPath);
-                        else drawNonLaMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_JAPAN_SAKURA:
-                        if (alt) drawBlossomMotif(canvas, stroke, fill, tmpPath);
-                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_TET:
-                        if (alt) drawBanhChungMotif(canvas, stroke, fill);
-                        else drawBlossomMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_ISLAMIC_QURAN:
-                        if (alt) drawIslamicStarMotif(canvas, stroke, fill);
-                        else drawCrescentMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_INDIA_DIWALI:
-                        if (alt) drawDiyaMotif(canvas, stroke, fill, tmpPath);
-                        else drawLotusMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_EGYPT_PHARAOH:
-                        if (alt) drawPyramidMotif(canvas, stroke, fill, tmpPath);
-                        else drawSunDiscMotif(canvas, stroke, fill);
-                        break;
-                    case AtmospherePacks.ID_CHRISTMAS:
-                    case AtmospherePacks.ID_NORDIC_AURORA:
-                        if (alt) drawSnowflakeMotif(canvas, stroke);
-                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_MID_AUTUMN:
-                    case AtmospherePacks.ID_HALLOWEEN:
-                        if (alt) drawCrescentMotif(canvas, stroke, fill, tmpPath);
-                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_KOREA_AUTUMN:
-                    case AtmospherePacks.ID_COTTAGE_BOTANICAL:
-                        if (alt) drawLeafMotif(canvas, stroke, fill, tmpPath);
-                        else if (packId.equals(AtmospherePacks.ID_COTTAGE_BOTANICAL)) drawBlossomMotif(canvas, stroke, fill, tmpPath);
-                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_GOTHIC_NOIR:
-                        if (alt) drawGothicArchMotif(canvas, stroke, fill, tmpPath);
-                        else drawBlossomMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_CYBER_VAPORWAVE:
-                        if (alt) drawRetroDiamondMotif(canvas, stroke, tmpPath);
-                        else drawRetroSunMotif(canvas, stroke, fill);
-                        break;
-                    case AtmospherePacks.ID_ROYAL_BAROQUE:
-                        if (alt) drawRetroDiamondMotif(canvas, stroke, tmpPath);
-                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        break;
-                    case AtmospherePacks.ID_NEW_YEAR_FIREWORKS:
-                        drawFireworkMotif(canvas, stroke, fill);
-                        break;
-                    default:
-                        if (alt) drawSparkleMotif(canvas, stroke, fill, tmpPath);
-                        else drawBubbleRingMotif(canvas, stroke, fill);
-                        break;
+                if (activePack) {
+                    pack.renderer.drawWallpaperMotif(canvas, alt, stroke, fill, tmpPath);
+                } else if (alt) {
+                    drawSparkleMotif(canvas, stroke, fill, tmpPath);
+                } else {
+                    drawBubbleRingMotif(canvas, stroke, fill);
                 }
                 canvas.restore();
             }
-        }
-    }
-
-    private static void drawNonLaMotif(Canvas c, Paint stroke, Paint fill, Path hat) {
-        hat.reset();
-        hat.moveTo(0f, -15f);
-        hat.lineTo(24f, 11f);
-        hat.quadTo(0f, 17f, -24f, 11f);
-        hat.close();
-        c.drawPath(hat, fill);
-        c.drawPath(hat, stroke);
-        c.drawLine(-14f, 0f, 14f, 0f, stroke);
-    }
-
-    private static void drawLotusMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        for (int i = -1; i <= 1; i++) {
-            c.save();
-            c.rotate(i * 28f);
-            p.reset();
-            p.moveTo(0f, 12f);
-            p.quadTo(11f, -2f, 0f, -18f);
-            p.quadTo(-11f, -2f, 0f, 12f);
-            c.drawPath(p, fill);
-            c.drawPath(p, stroke);
-            c.restore();
-        }
-    }
-
-    private static void drawBlossomMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        for (int i = 0; i < 5; i++) {
-            c.save();
-            c.rotate(i * 72f);
-            p.reset();
-            p.moveTo(0f, -3f);
-            p.cubicTo(8f, -10f, 9f, -20f, 0f, -22f);
-            p.cubicTo(-9f, -20f, -8f, -10f, 0f, -3f);
-            c.drawPath(p, fill);
-            c.drawPath(p, stroke);
-            c.restore();
-        }
-        c.drawCircle(0f, 0f, 3.2f, stroke);
-    }
-
-    private static void drawSnowflakeMotif(Canvas c, Paint stroke) {
-        for (int i = 0; i < 6; i++) {
-            c.save();
-            c.rotate(i * 60f);
-            c.drawLine(0f, 0f, 0f, -20f, stroke);
-            c.drawLine(0f, -12f, -5f, -16f, stroke);
-            c.drawLine(0f, -12f, 5f, -16f, stroke);
-            c.restore();
-        }
-    }
-
-    private static void drawCrescentMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        p.reset();
-        p.moveTo(6f, -17f);
-        p.cubicTo(-12f, -16f, -14f, 14f, 8f, 16f);
-        p.cubicTo(-3f, 10f, -3f, -10f, 6f, -17f);
-        p.close();
-        c.drawPath(p, fill);
-        c.drawPath(p, stroke);
-    }
-
-    private static void drawLeafMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        p.reset();
-        p.moveTo(0f, -20f);
-        p.quadTo(16f, -4f, 0f, 16f);
-        p.quadTo(-16f, -4f, 0f, -20f);
-        c.drawPath(p, fill);
-        c.drawPath(p, stroke);
-        c.drawLine(0f, -14f, 0f, 20f, stroke);
-    }
-
-    private static void drawFireworkMotif(Canvas c, Paint stroke, Paint fill) {
-        for (int i = 0; i < 8; i++) {
-            c.save();
-            c.rotate(i * 45f);
-            c.drawLine(0f, -6f, 0f, -19f, stroke);
-            c.drawCircle(0f, -22f, 2.2f, fill);
-            c.restore();
         }
     }
 
@@ -589,87 +454,5 @@ public final class WallpaperRenderer {
         c.drawCircle(0f, 0f, 14f, fill);
         c.drawCircle(0f, 0f, 14f, stroke);
         c.drawCircle(16f, -12f, 5.5f, stroke);
-    }
-
-    private static void drawBanhChungMotif(Canvas c, Paint stroke, Paint fill) {
-        c.drawRect(-14f, -14f, 14f, 14f, fill);
-        c.drawRect(-14f, -14f, 14f, 14f, stroke);
-        c.drawLine(-5f, -14f, -5f, 14f, stroke);
-        c.drawLine(5f, -14f, 5f, 14f, stroke);
-        c.drawLine(-14f, -5f, 14f, -5f, stroke);
-        c.drawLine(-14f, 5f, 14f, 5f, stroke);
-    }
-
-    private static void drawIslamicStarMotif(Canvas c, Paint stroke, Paint fill) {
-        c.drawRect(-12f, -12f, 12f, 12f, fill);
-        c.drawRect(-12f, -12f, 12f, 12f, stroke);
-        c.save();
-        c.rotate(45f);
-        c.drawRect(-12f, -12f, 12f, 12f, stroke);
-        c.restore();
-        c.drawCircle(0f, 0f, 5f, stroke);
-    }
-
-    private static void drawDiyaMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        p.reset();
-        p.moveTo(0f, -18f);
-        p.cubicTo(8f, -6f, 6f, 0f, 0f, 0f);
-        p.cubicTo(-6f, 0f, -8f, -6f, 0f, -18f);
-        c.drawPath(p, fill);
-        c.drawPath(p, stroke);
-        p.reset();
-        p.moveTo(-16f, 2f);
-        p.lineTo(16f, 2f);
-        p.quadTo(12f, 14f, 0f, 14f);
-        p.quadTo(-12f, 14f, -16f, 2f);
-        p.close();
-        c.drawPath(p, stroke);
-    }
-
-    private static void drawPyramidMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        p.reset();
-        p.moveTo(0f, -18f);
-        p.lineTo(20f, 14f);
-        p.lineTo(-20f, 14f);
-        p.close();
-        c.drawPath(p, fill);
-        c.drawPath(p, stroke);
-        c.drawLine(0f, -18f, 2f, 14f, stroke);
-    }
-
-    private static void drawSunDiscMotif(Canvas c, Paint stroke, Paint fill) {
-        c.drawCircle(0f, 0f, 12f, fill);
-        c.drawCircle(0f, 0f, 12f, stroke);
-        c.drawLine(-20f, 0f, -14f, 0f, stroke);
-        c.drawLine(14f, 0f, 20f, 0f, stroke);
-    }
-
-    private static void drawGothicArchMotif(Canvas c, Paint stroke, Paint fill, Path p) {
-        p.reset();
-        p.moveTo(-14f, 16f);
-        p.lineTo(-14f, -2f);
-        p.quadTo(-12f, -16f, 0f, -22f);
-        p.quadTo(12f, -16f, 14f, -2f);
-        p.lineTo(14f, 16f);
-        p.close();
-        c.drawPath(p, fill);
-        c.drawPath(p, stroke);
-    }
-
-    private static void drawRetroDiamondMotif(Canvas c, Paint stroke, Path p) {
-        p.reset();
-        p.moveTo(0f, -18f);
-        p.lineTo(14f, 0f);
-        p.lineTo(0f, 18f);
-        p.lineTo(-14f, 0f);
-        p.close();
-        c.drawPath(p, stroke);
-    }
-
-    private static void drawRetroSunMotif(Canvas c, Paint stroke, Paint fill) {
-        c.drawCircle(0f, 0f, 14f, fill);
-        c.drawCircle(0f, 0f, 14f, stroke);
-        c.drawLine(-14f, 4f, 14f, 4f, stroke);
-        c.drawLine(-10f, 9f, 10f, 9f, stroke);
     }
 }

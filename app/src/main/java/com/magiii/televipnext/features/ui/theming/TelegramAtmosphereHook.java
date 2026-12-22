@@ -330,7 +330,7 @@ public final class TelegramAtmosphereHook {
             particles.bringToFront();
 
             // 2. Top-edge cultural/holiday garland cleanly beneath the Android status bar & cutout
-            if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+            if (pack.hasHeaderDecor()) {
                 AtmosphereArtwork.HeaderDecorView headerDecor;
                 int decorH = Math.round(32f * density);
                 int topMargin = computeGarlandTopMarginPx(safeTopInset, density);
@@ -363,8 +363,7 @@ public final class TelegramAtmosphereHook {
             }
 
             // 3. Live-tracked title hat perched onto the real "Telegram" title (Stories OR ActionBar)
-            boolean showHat = cfg.applyAtmosphereTitleHat
-                    && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
+            boolean showHat = cfg.applyAtmosphereTitleHat && pack.hasTitleAccessory();
             if (showHat) {
                 AtmosphereArtwork.TitleHatOverlayView hatView;
                 if (existingHat instanceof AtmosphereArtwork.TitleHatOverlayView) {
@@ -582,8 +581,7 @@ public final class TelegramAtmosphereHook {
             View existing = drawerHost.findViewWithTag(TAG_DRAWER_OVERLAY);
             DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-            boolean show = cfg != null && cfg.applyAtmosphereToTelegram
-                    && pack.isActive() && pack.headerMotif != AtmospherePack.HeaderMotif.NONE;
+            boolean show = cfg != null && cfg.applyAtmosphereToTelegram && pack.hasHeaderDecor();
 
             if (!show) {
                 if (existing != null) existing.setVisibility(View.GONE);

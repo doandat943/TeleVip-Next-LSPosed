@@ -456,7 +456,7 @@ public class SettingsActivity {
             rootView.addView(normalHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-            if (activePack.isActive() && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+            if (activePack.hasHeaderDecor()) {
                 AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
                 headerDecor.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(

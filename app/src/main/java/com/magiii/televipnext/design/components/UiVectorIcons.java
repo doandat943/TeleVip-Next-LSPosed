@@ -529,8 +529,7 @@ public final class UiVectorIcons {
             int accentPrimary, int accentSecondary, boolean gradientFill, int cornerRadiusPx) {
         final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
 
-        final boolean hasAccessory = pack.isActive()
-                && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
+        final boolean hasAccessory = pack.hasTitleAccessory();
         final GradientDrawable bg;
         final int eyeColor;
         if (gradientFill) {
@@ -573,7 +572,7 @@ public final class UiVectorIcons {
                     c.drawCircle(14.2f, 10.8f, 1.35f, eyeCut);
                     c.restore();
 
-                    AtmosphereArtwork.drawEmblemAccessory(c, pack.emblemHatStyle, 12.0f, 7.6f, 0.92f);
+                    AtmosphereArtwork.drawEmblemAccessory(c, pack, 12.0f, 7.6f, 0.92f);
                 } else {
                     c.drawPath(path1, fill);
                     c.drawCircle(9.8f, 10.8f, 1.35f, eyeCut);

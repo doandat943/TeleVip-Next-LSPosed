@@ -117,7 +117,7 @@ public class GhostDrawable extends Drawable {
             canvas.restore();
         } else {
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-            if (pack.isActive() && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE) {
+            if (pack.hasTitleAccessory()) {
                 // Center combined ghost + cultural/holiday emblem hat (e.g. Vietnamese Nón Lá, Santa Hat)
                 canvas.save();
                 canvas.translate(12f, 21.6f);
@@ -128,7 +128,7 @@ public class GhostDrawable extends Drawable {
                 canvas.drawPath(eyeRight, eyePaint);
                 canvas.restore();
 
-                AtmosphereArtwork.drawEmblemAccessory(canvas, pack.emblemHatStyle, 11.6f, 7.45f, 0.94f);
+                AtmosphereArtwork.drawEmblemAccessory(canvas, pack, 11.6f, 7.45f, 0.94f);
             } else {
                 canvas.drawPath(bodyPath, paint);
                 canvas.drawPath(eyeLeft, eyePaint);

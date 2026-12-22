@@ -78,7 +78,7 @@ final class DesignAtmosphereTabBuilder {
         FrameLayout previewBanner = buildAtmospherePreviewBanner(
                 activity, p, mediumTf, rtl, cfg, activePack, tintUi, previewParticlesHolder);
         page.addView(previewBanner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 108)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 124)));
 
         // 2. Mode & 2-Column Cultural Pack Grid Card
         LinearLayout packsCard = UiSheetComponents.createCard(activity, p);
@@ -334,11 +334,11 @@ final class DesignAtmosphereTabBuilder {
             }
         });
 
-        if (activePack.isActive() && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+        if (activePack.hasHeaderDecor()) {
             AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
             headerDecor.configure(activePack, p.light);
             box.addView(headerDecor, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 32), Gravity.TOP));
+                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 34), Gravity.TOP));
         }
 
         ParticleOverlayView particles = new ParticleOverlayView(ctx);

@@ -133,7 +133,7 @@ public final class WelcomeGate {
         column.setOrientation(LinearLayout.VERTICAL);
 
         // 1. Top bar: Back / Exit button
-        boolean hasHeaderDecor = hasAtm && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE;
+        boolean hasHeaderDecor = activePack.hasHeaderDecor();
         this.topBarExtraPx = dp(hasHeaderDecor ? 34 : 10);
         this.topBar = new LinearLayout(context);
         this.topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -399,7 +399,7 @@ public final class WelcomeGate {
                 this.root.addView(particles, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
-            if (activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+            if (activePack.hasHeaderDecor()) {
                 AtmosphereArtwork.HeaderDecorView decorView = new AtmosphereArtwork.HeaderDecorView(context);
                 decorView.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
