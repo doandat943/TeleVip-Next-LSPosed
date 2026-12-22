@@ -81,6 +81,7 @@ public final class HiddenChatsHooks {
 
     private static final Object INIT_LOCK = new Object();
     private static volatile boolean initialized = false;
+    private static final HiddenChatsTapDetector TITLE_TAP_DETECTOR = new HiddenChatsTapDetector();
 
     private static final Set<Class<?>> HOOKED_DIALOGS_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final ThreadLocal<Boolean> BYPASS_FILTER = new ThreadLocal<>();
@@ -102,6 +103,7 @@ public final class HiddenChatsHooks {
                 installLayer3NotificationHooks();
                 installLayer4UiAndTriggerHooks();
                 attachTriggersToLiveDialogs();
+                HiddenChatsWifiMonitor.syncRegistration(HostApplicationContext.getApplicationContext());
             } catch (Throwable t) {
                 initialized = false;
                 Logger.e(t);
@@ -764,6 +766,48 @@ public final class HiddenChatsHooks {
             com.magiii.televipnext.features.ui.chatlist.ChatListHooks.bindDialogsTitleLongPressTargets(
                     dialogsActivityObj, actionBar);
         } catch (Throwable ignored) {}
+    }
+
+    public static void handleTitleTap(View titleView) {
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        HiddenChatsTapDetector.Action action = TITLE_TAP_DETECTOR.onTap(
+                HiddenChatsSession.monotonicNowMs(), HiddenChatsSession.isUnlocked(), cfg);
+        switch (action) {
+            case OPEN_VAULT_PIN:
+                if (titleView != null) {
+                    titleView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                }
+                openVaultWithAuth(Utils.getCurrentActivity());
+                break;
+            case OPEN_VAULT_DIRECT: {
+                if (titleView != null) {
+                    titleView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                }
+                Activity act = Utils.getCurrentActivity();
+                HiddenChatsSession.markUnlocked(false);
+                cancelMaskedNotifications(act);
+                refreshVisibleDialogsLists();
+                if (act != null && !act.isFinishing()) {
+                    HiddenChatsSheet.showSetupOrUnlocked(act, false, null);
+                }
+                break;
+            }
+            case LOCK_NOW: {
+                if (titleView != null) {
+                    titleView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                }
+                HiddenChatsSession.lockNow();
+                refreshVisibleDialogsLists();
+                Activity act = Utils.getCurrentActivity();
+                if (act != null && !act.isFinishing()) {
+                    Toast.makeText(act, Translator.get(Keys.HiddenChatsLockedToast), Toast.LENGTH_SHORT).show();
+                }
+                break;
+            }
+            case NONE:
+            default:
+                break;
+        }
     }
 
     public static void openVaultWithAuth(Activity activity) {

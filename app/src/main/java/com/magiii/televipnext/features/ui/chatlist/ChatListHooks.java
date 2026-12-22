@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -73,6 +74,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 public final class ChatListHooks {
 
     private static final int TAG_TITLE_LONG_PRESS = 0x5456544C;
+    private static final int TAG_TITLE_TAP_OBSERVER = 0x5456544D;
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
     private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
     private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
@@ -727,21 +729,63 @@ public final class ChatListHooks {
      * Attaches the header title long-press handler for {@link HiddenChatsHooks}.
      */
     public static void attachUnifiedTitleLongPress(View titleView) {
-        if (titleView == null
-                || (Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS)) && titleView.isLongClickable())) {
-            return;
+        if (titleView == null) return;
+        if (!Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS)) || !titleView.isLongClickable()) {
+            titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
+            titleView.setLongClickable(true);
+            titleView.setOnLongClickListener(v -> {
+                HiddenChatsConfig.State hs = HiddenChatsConfig.load();
+                if (hs.enabled && hs.hasPinConfigured() && hs.triggerTitleLongPress) {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity());
+                    return true;
+                }
+                return false;
+            });
         }
-        titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
-        titleView.setLongClickable(true);
-        titleView.setOnLongClickListener(v -> {
-            HiddenChatsConfig.State hs = HiddenChatsConfig.load();
-            if (hs.enabled && hs.hasPinConfigured() && hs.triggerTitleLongPress) {
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity());
-                return true;
-            }
-            return false;
-        });
+        if (!Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_TAP_OBSERVER))) {
+            titleView.setTag(TAG_TITLE_TAP_OBSERVER, Boolean.TRUE);
+            final int touchSlop = ViewConfiguration.get(titleView.getContext()).getScaledTouchSlop();
+            final long longPressTimeout = ViewConfiguration.getLongPressTimeout();
+            titleView.setOnTouchListener(new View.OnTouchListener() {
+                private float downX;
+                private float downY;
+                private long downTime;
+                private boolean tracking;
+                private boolean moved;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent event) {
+                    int action = event.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        downX = event.getX();
+                        downY = event.getY();
+                        downTime = event.getEventTime();
+                        tracking = true;
+                        moved = false;
+                    } else if (action == MotionEvent.ACTION_MOVE && tracking && !moved) {
+                        float dx = event.getX() - downX;
+                        float dy = event.getY() - downY;
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
+                            moved = true;
+                        }
+                    } else if (action == MotionEvent.ACTION_CANCEL) {
+                        tracking = false;
+                        moved = false;
+                    } else if (action == MotionEvent.ACTION_UP) {
+                        boolean validTap = tracking && !moved
+                                && event.getEventTime() >= downTime
+                                && (event.getEventTime() - downTime) < longPressTimeout;
+                        tracking = false;
+                        moved = false;
+                        if (validTap) {
+                            HiddenChatsHooks.handleTitleTap(v);
+                        }
+                    }
+                    return false;
+                }
+            });
+        }
     }
 
     /**

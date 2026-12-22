@@ -45,6 +45,12 @@ public final class HiddenChatsConfig {
 
     public static final int[] AUTO_LOCK_PRESETS = {0, 30, 60, 300};
 
+    public static final int SECRET_TAP_MODE_PIN = 0;
+    public static final int SECRET_TAP_MODE_DIRECT = 1;
+    public static final int MIN_SECRET_TAP_COUNT = 2;
+    public static final int MAX_SECRET_TAP_COUNT = 7;
+    public static final int DEFAULT_SECRET_TAP_COUNT = 5;
+
     public static final int AUTH_INVALID = 0;
     public static final int AUTH_REAL = 1;
     public static final int AUTH_DECOY = 2;
@@ -56,6 +62,22 @@ public final class HiddenChatsConfig {
 
     private static volatile State cached;
     private static final ConcurrentHashMap<Integer, Set<Long>> FAST_HIDDEN_SETS = new ConcurrentHashMap<>();
+
+    public static final class WifiRule {
+        public String ssid = "";
+        public String bssid = "";
+
+        public WifiRule() {}
+
+        public WifiRule(String ssid, String bssid) {
+            this.ssid = safe(ssid);
+            this.bssid = safe(bssid);
+        }
+
+        public WifiRule copy() {
+            return new WifiRule(this.ssid, this.bssid);
+        }
+    }
 
     public static final class State {
         public boolean enabled = false;
@@ -69,8 +91,20 @@ public final class HiddenChatsConfig {
         public int autoLockSeconds = 0;
         public boolean triggerSearchLongPress = true;
         public boolean triggerTitleLongPress = true;
+        public boolean triggerSecretTapEnabled = false;
+        public int triggerSecretTapCount = DEFAULT_SECRET_TAP_COUNT;
+        public int triggerSecretTapMode = SECRET_TAP_MODE_PIN;
+        public boolean hideOnTitleDoubleTap = false;
         public boolean stealthHideSettingsEntry = false;
         public boolean flagSecureEnabled = true;
+
+        public boolean wifiRulesEnabled = false;
+        public boolean wifiWhitelistKeepOnScreenOff = true;
+        public boolean wifiWhitelistKeepOnBackground = true;
+        public boolean wifiWhitelistLockOnDisconnect = true;
+        public boolean wifiMatchBssid = false;
+        public List<WifiRule> wifiWhitelist = new ArrayList<>();
+        public List<WifiRule> wifiBlacklist = new ArrayList<>();
 
         public int failedAttempts = 0;
         public long lockoutUntilMs = 0L;
@@ -90,8 +124,19 @@ public final class HiddenChatsConfig {
             s.autoLockSeconds = this.autoLockSeconds;
             s.triggerSearchLongPress = this.triggerSearchLongPress;
             s.triggerTitleLongPress = this.triggerTitleLongPress;
+            s.triggerSecretTapEnabled = this.triggerSecretTapEnabled;
+            s.triggerSecretTapCount = this.triggerSecretTapCount;
+            s.triggerSecretTapMode = this.triggerSecretTapMode;
+            s.hideOnTitleDoubleTap = this.hideOnTitleDoubleTap;
             s.stealthHideSettingsEntry = this.stealthHideSettingsEntry;
             s.flagSecureEnabled = this.flagSecureEnabled;
+            s.wifiRulesEnabled = this.wifiRulesEnabled;
+            s.wifiWhitelistKeepOnScreenOff = this.wifiWhitelistKeepOnScreenOff;
+            s.wifiWhitelistKeepOnBackground = this.wifiWhitelistKeepOnBackground;
+            s.wifiWhitelistLockOnDisconnect = this.wifiWhitelistLockOnDisconnect;
+            s.wifiMatchBssid = this.wifiMatchBssid;
+            s.wifiWhitelist = copyWifiRules(this.wifiWhitelist);
+            s.wifiBlacklist = copyWifiRules(this.wifiBlacklist);
             s.failedAttempts = this.failedAttempts;
             s.lockoutUntilMs = this.lockoutUntilMs;
             s.hiddenDialogs = new LinkedHashMap<>();
@@ -103,6 +148,18 @@ public final class HiddenChatsConfig {
                 }
             }
             return s;
+        }
+
+        private static List<WifiRule> copyWifiRules(List<WifiRule> src) {
+            List<WifiRule> out = new ArrayList<>();
+            if (src != null) {
+                for (WifiRule r : src) {
+                    if (r != null) {
+                        out.add(r.copy());
+                    }
+                }
+            }
+            return out;
         }
 
         public boolean hasPinConfigured() {
@@ -335,6 +392,17 @@ public final class HiddenChatsConfig {
         }
         if (out.autoLockSeconds < 0) out.autoLockSeconds = 0;
         if (out.autoLockSeconds > 3600) out.autoLockSeconds = 3600;
+        if (out.triggerSecretTapCount < MIN_SECRET_TAP_COUNT) {
+            out.triggerSecretTapCount = MIN_SECRET_TAP_COUNT;
+        } else if (out.triggerSecretTapCount > MAX_SECRET_TAP_COUNT) {
+            out.triggerSecretTapCount = MAX_SECRET_TAP_COUNT;
+        }
+        if (out.triggerSecretTapMode != SECRET_TAP_MODE_PIN
+                && out.triggerSecretTapMode != SECRET_TAP_MODE_DIRECT) {
+            out.triggerSecretTapMode = SECRET_TAP_MODE_PIN;
+        }
+        out.wifiWhitelist = HiddenChatsWifiMonitor.normalizeRuleList(out.wifiWhitelist);
+        out.wifiBlacklist = HiddenChatsWifiMonitor.normalizeRuleList(out.wifiBlacklist);
         if (out.failedAttempts < 0) out.failedAttempts = 0;
         if (out.lockoutUntilMs < 0L) out.lockoutUntilMs = 0L;
         return out;

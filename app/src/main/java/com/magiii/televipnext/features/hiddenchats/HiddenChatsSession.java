@@ -40,9 +40,12 @@ public final class HiddenChatsSession {
 
     private static final Object LOCK = new Object();
     private static volatile boolean lifecycleRegistered = false;
+    private static volatile Context appContext;
 
     private static final AtomicReference<SessionState> SESSION_STATE =
             new AtomicReference<>(SessionState.LOCKED);
+    private static final AtomicReference<HiddenChatsWifiMonitor.WifiSnapshot> LAST_WIFI_SNAPSHOT =
+            new AtomicReference<>(HiddenChatsWifiMonitor.WifiSnapshot.EMPTY);
     private static volatile long backgroundSinceMs = 0L;
     private static volatile long suppressBackgroundLockUntilMs = 0L;
     private static volatile Long testMonotonicNowMs = null;
@@ -69,11 +72,13 @@ public final class HiddenChatsSession {
         synchronized (LOCK) {
             if (lifecycleRegistered) return;
             lifecycleRegistered = true;
+            appContext = app.getApplicationContext();
             try {
+                HiddenChatsWifiMonitor.init(app);
                 app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                     @Override public void onActivityCreated(Activity a, Bundle b) {}
                     @Override public void onActivityResumed(Activity a) {
-                        checkElapsedBackgroundLock();
+                        onForegroundCheck();
                     }
                     @Override public void onActivityPaused(Activity a) {}
                     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
@@ -86,7 +91,7 @@ public final class HiddenChatsSession {
                         int count = STARTED_ACTIVITIES.incrementAndGet();
                         if (count == 1) {
                             MainThread.removeCallbacks(DELAYED_LOCK_TASK);
-                            checkElapsedBackgroundLock();
+                            onForegroundCheck();
                             backgroundSinceMs = 0L;
                         }
                     }
@@ -106,7 +111,7 @@ public final class HiddenChatsSession {
                     @Override
                     public void onReceive(Context context, Intent intent) {
                         if (Intent.ACTION_SCREEN_OFF.equals(intent != null ? intent.getAction() : null)) {
-                            lockNow();
+                            onScreenOff();
                         }
                     }
                 }, filter);
@@ -170,6 +175,10 @@ public final class HiddenChatsSession {
         SESSION_STATE.set(decoy ? SessionState.UNLOCKED_DECOY : SessionState.UNLOCKED_REAL);
         backgroundSinceMs = 0L;
         removeDelayedLockCallbacks();
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (cfg.wifiRulesEnabled) {
+            LAST_WIFI_SNAPSHOT.set(HiddenChatsWifiMonitor.getCurrentSnapshot(appContext));
+        }
     }
 
     public static boolean hasActiveProtectedUi() {
@@ -279,6 +288,50 @@ public final class HiddenChatsSession {
         });
     }
 
+    static void onScreenOff() {
+        if (!isUnlocked() && OPEN_HIDDEN_CHATS.isEmpty() && PROTECTED_SHEETS.isEmpty()) return;
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (cfg.wifiRulesEnabled) {
+            HiddenChatsWifiMonitor.WifiSnapshot cur = HiddenChatsWifiMonitor.getCurrentSnapshot(appContext);
+            HiddenChatsWifiMonitor.WifiSnapshot prev = LAST_WIFI_SNAPSHOT.getAndSet(cur);
+            if (HiddenChatsWifiMonitor.evaluateLockDecision(
+                    prev, cur, HiddenChatsWifiMonitor.LockEvent.SCREEN_OFF, cfg)
+                    == HiddenChatsWifiMonitor.LockDecision.KEEP_UNLOCKED) {
+                return;
+            }
+        }
+        lockNow();
+    }
+
+    static void onForegroundCheck() {
+        if (isUnlocked() || !OPEN_HIDDEN_CHATS.isEmpty() || !PROTECTED_SHEETS.isEmpty()) {
+            HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+            if (cfg.wifiRulesEnabled) {
+                HiddenChatsWifiMonitor.WifiSnapshot cur = HiddenChatsWifiMonitor.getCurrentSnapshot(appContext);
+                HiddenChatsWifiMonitor.WifiSnapshot prev = LAST_WIFI_SNAPSHOT.getAndSet(cur);
+                if (HiddenChatsWifiMonitor.evaluateLockDecision(
+                        prev, cur, HiddenChatsWifiMonitor.LockEvent.FOREGROUND_CHECK, cfg)
+                        == HiddenChatsWifiMonitor.LockDecision.LOCK_NOW) {
+                    lockNow();
+                    return;
+                }
+            }
+        }
+        checkElapsedBackgroundLock();
+    }
+
+    static void onWifiSnapshotChanged(HiddenChatsWifiMonitor.WifiSnapshot cur) {
+        HiddenChatsWifiMonitor.WifiSnapshot next = cur != null ? cur : HiddenChatsWifiMonitor.WifiSnapshot.EMPTY;
+        HiddenChatsWifiMonitor.WifiSnapshot prev = LAST_WIFI_SNAPSHOT.getAndSet(next);
+        if (!isUnlocked() && OPEN_HIDDEN_CHATS.isEmpty() && PROTECTED_SHEETS.isEmpty()) return;
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (HiddenChatsWifiMonitor.evaluateLockDecision(
+                prev, next, HiddenChatsWifiMonitor.LockEvent.NETWORK_CHANGED, cfg)
+                == HiddenChatsWifiMonitor.LockDecision.LOCK_NOW) {
+            lockNow();
+        }
+    }
+
     static void onAppEnteredBackground() {
         long suppressUntil = suppressBackgroundLockUntilMs;
         if (suppressUntil > 0L) {
@@ -289,6 +342,21 @@ public final class HiddenChatsSession {
         }
         if (!isUnlocked() && OPEN_HIDDEN_CHATS.isEmpty() && PROTECTED_SHEETS.isEmpty()) return;
         HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (cfg.wifiRulesEnabled) {
+            HiddenChatsWifiMonitor.WifiSnapshot cur = HiddenChatsWifiMonitor.getCurrentSnapshot(appContext);
+            HiddenChatsWifiMonitor.WifiSnapshot prev = LAST_WIFI_SNAPSHOT.getAndSet(cur);
+            HiddenChatsWifiMonitor.LockDecision decision = HiddenChatsWifiMonitor.evaluateLockDecision(
+                    prev, cur, HiddenChatsWifiMonitor.LockEvent.BACKGROUND, cfg);
+            if (decision == HiddenChatsWifiMonitor.LockDecision.LOCK_NOW) {
+                lockNow();
+                return;
+            }
+            if (decision == HiddenChatsWifiMonitor.LockDecision.KEEP_UNLOCKED) {
+                backgroundSinceMs = 0L;
+                removeDelayedLockCallbacks();
+                return;
+            }
+        }
         if (cfg.autoLockSeconds <= 0) {
             lockNow();
         } else {
@@ -327,7 +395,10 @@ public final class HiddenChatsSession {
 
     static void resetForTest() {
         testMonotonicNowMs = null;
+        appContext = null;
         SESSION_STATE.set(SessionState.LOCKED);
+        LAST_WIFI_SNAPSHOT.set(HiddenChatsWifiMonitor.WifiSnapshot.EMPTY);
+        HiddenChatsWifiMonitor.resetForTest();
         backgroundSinceMs = 0L;
         suppressBackgroundLockUntilMs = 0L;
         STARTED_ACTIVITIES.set(0);
