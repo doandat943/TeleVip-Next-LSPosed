@@ -123,11 +123,19 @@ public final class WelcomeGate {
 
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
         final boolean hasAtm = activePack.isActive();
+        final UiDesign.Palette cardP = activePack.hasBackdrop() ? p.withTranslucentCardsForBackdrop() : p;
 
         this.root = new FrameLayout(context);
         this.root.setBackground(UiDesign.createAuroraBackground(p));
         this.root.setClickable(true);
         this.root.setFocusable(true);
+        if (activePack.hasBackdrop()) {
+            AtmosphereArtwork.AtmosphereBackdropView backdropView =
+                    new AtmosphereArtwork.AtmosphereBackdropView(context);
+            backdropView.configure(activePack, p.light);
+            this.root.addView(backdropView, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
 
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -220,7 +228,7 @@ public final class WelcomeGate {
         // Card 1: Concise privacy, disclaimer, and quick-tips notices
         LinearLayout noticeCard = new LinearLayout(context);
         noticeCard.setOrientation(LinearLayout.VERTICAL);
-        noticeCard.setBackground(UiDesign.createCardDrawable(p, dp(p.cardRadiusDp)));
+        noticeCard.setBackground(UiDesign.createCardDrawable(cardP, dp(p.cardRadiusDp)));
         noticeCard.setClipToOutline(true);
 
         int badgeRadius = dp(10);
@@ -275,7 +283,7 @@ public final class WelcomeGate {
         this.optInCard.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         this.optInCard.setGravity(Gravity.CENTER_VERTICAL);
         this.optInCard.setPadding(dp(14), dp(11), dp(14), dp(11));
-        this.optInCard.setBackground(UiDesign.createCardDrawable(p, optInRadius));
+        this.optInCard.setBackground(UiDesign.createCardDrawable(cardP, optInRadius));
         this.optInCard.setForeground(UiDesign.createPillRippleOverlay(p.ripple, optInRadius));
         this.optInCard.setClipToOutline(true);
         this.optInCard.setOnTouchListener((v, ev) -> {

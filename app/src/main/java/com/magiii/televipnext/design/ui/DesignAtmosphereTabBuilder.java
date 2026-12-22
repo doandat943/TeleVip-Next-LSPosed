@@ -78,7 +78,7 @@ final class DesignAtmosphereTabBuilder {
         FrameLayout previewBanner = buildAtmospherePreviewBanner(
                 activity, p, mediumTf, rtl, cfg, activePack, tintUi, previewParticlesHolder);
         page.addView(previewBanner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 124)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 136)));
 
         // 2. Mode & 2-Column Cultural Pack Grid Card
         LinearLayout packsCard = UiSheetComponents.createCard(activity, p);
@@ -334,6 +334,14 @@ final class DesignAtmosphereTabBuilder {
             }
         });
 
+        if (activePack.hasBackdrop()) {
+            AtmosphereArtwork.AtmosphereBackdropView backdrop =
+                    new AtmosphereArtwork.AtmosphereBackdropView(ctx);
+            backdrop.configure(activePack, p.light);
+            box.addView(backdrop, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
         if (activePack.hasHeaderDecor()) {
             AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
             headerDecor.configure(activePack, p.light);
@@ -356,9 +364,15 @@ final class DesignAtmosphereTabBuilder {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(
                 AndroidHelpers.dp(ctx, 14),
-                AndroidHelpers.dp(ctx, 10),
+                AndroidHelpers.dp(ctx, 16),
                 AndroidHelpers.dp(ctx, 14),
                 AndroidHelpers.dp(ctx, 12));
+        if (activePack.hasBackdrop()) {
+            int scrimSolid = p.light ? 0xCCF8FAFC : 0xCC0F172A;
+            infoRow.setBackground(new GradientDrawable(
+                    GradientDrawable.Orientation.BOTTOM_TOP,
+                    new int[]{scrimSolid, p.light ? 0x88F8FAFC : 0x880F172A, 0x00000000}));
+        }
 
         int rawAccent = tintUi
                 ? (p.light ? activePack.accentLight : activePack.accentDark)

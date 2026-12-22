@@ -10,6 +10,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
+import com.magiii.televipnext.design.atmosphere.core.backdrop.StyleBackdrops;
 import com.magiii.televipnext.design.atmosphere.core.scene.VaporwaveHorizonScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -22,6 +23,16 @@ public final class VaporwavePack {
     private VaporwavePack() {}
 
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
+        @Override
+        public boolean hasBackdrop() {
+            return true;
+        }
+
+        @Override
+        public AmbientScene createBackdropScene(AtmospherePack pack) {
+            return StyleBackdrops.vaporwave();
+        }
+
         @Override
         public void drawPackIcon(Canvas canvas, AtmosphereDrawContext ctx) {
             ctx.resetForEmblem();
@@ -63,31 +74,41 @@ public final class VaporwavePack {
 
         @Override
         public void drawHeaderDecor(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
-            float cy = Math.min(h * 0.44f, 13.0f * d);
-            float sunX = w * 0.5f;
-            ctx.glow.setColor(ContrastGuard.withAlpha(0xFFE879F9, light ? 32 : 52));
-            canvas.drawCircle(sunX, cy, 13f * d, ctx.glow);
-            ctx.fill.setColor(light ? 0xFFC026D3 : 0xFFE879F9);
-            canvas.drawCircle(sunX, cy, 7.6f * d, ctx.fill);
-            ctx.stroke.setColor(light ? 0xFF0891B2 : 0xFF22D3EE);
-            ctx.stroke.setStrokeWidth(1.1f * d);
-            canvas.drawLine(0f, cy + 3.2f * d, w, cy + 3.2f * d, ctx.stroke);
-            ctx.stroke.setColor(ContrastGuard.withAlpha(0xFFC026D3, 150));
-            ctx.stroke.setStrokeWidth(0.85f * d);
-            canvas.drawLine(0f, cy + 6.5f * d, w, cy + 6.5f * d, ctx.stroke);
+            // Sleek unclipped cyber neon laser trim + corner HUD brackets + pulsing equalizer dashes
+            int cyan = light ? 0xFF0891B2 : 0xFF22D3EE;
+            int magenta = light ? 0xFFC026D3 : 0xFFE879F9;
+            float lineY = 5.5f * d;
 
+            ctx.glow.setColor(ContrastGuard.withAlpha(cyan, light ? 36 : 58));
+            canvas.drawRect(0f, lineY - 2.5f * d, w, lineY + 2.5f * d, ctx.glow);
+            ctx.stroke.setColor(cyan);
+            ctx.stroke.setStrokeWidth(Math.max(1.2f, 1.4f * d));
+            canvas.drawLine(0f, lineY, w, lineY, ctx.stroke);
+
+            ctx.stroke.setColor(ContrastGuard.withAlpha(magenta, 195));
+            ctx.stroke.setStrokeWidth(Math.max(0.9f, 1.0f * d));
+            canvas.drawLine(w * 0.14f, lineY + 3.8f * d, w * 0.86f, lineY + 3.8f * d, ctx.stroke);
+
+            // Moving neon laser pulse travelling horizontally along the top bar
+            float pulseX = ((tSec * 0.28f) % 1f) * w;
+            ctx.glow.setColor(ContrastGuard.withAlpha(magenta, light ? 95 : 140));
+            canvas.drawCircle(pulseX, lineY, 5.5f * d, ctx.glow);
+            ctx.fill.setColor(0xFFFFFFFF);
+            canvas.drawCircle(pulseX, lineY, 1.6f * d, ctx.fill);
+
+            // Tiny corner cyber bracket ticks and diamond nodes
             for (int i = 0; i < 6; i++) {
-                float x = (i < 3 ? (0.09f + i * 0.11f) : (0.69f + (i - 3) * 0.11f)) * w;
-                float dy = (float) Math.sin(tSec * 2.2f + i * 1.1f) * 1.8f * d;
-                float r = 3.4f * d;
+                float x = (0.08f + i * 0.168f) * w;
+                float r = 2.6f * d;
+                float cy = lineY + 10.5f * d + (float) Math.sin(tSec * 2.2f + i * 1.1f) * 1.4f * d;
                 ctx.path1.reset();
-                ctx.path1.moveTo(x, cy + dy - r);
-                ctx.path1.lineTo(x + r, cy + dy);
-                ctx.path1.lineTo(x, cy + dy + r);
-                ctx.path1.lineTo(x - r, cy + dy);
+                ctx.path1.moveTo(x, cy - r);
+                ctx.path1.lineTo(x + r, cy);
+                ctx.path1.lineTo(x, cy + r);
+                ctx.path1.lineTo(x - r, cy);
                 ctx.path1.close();
-                ctx.stroke.setColor((i % 2 == 0) ? (light ? 0xFF0891B2 : 0xFF22D3EE) : (light ? 0xFFC026D3 : 0xFFE879F9));
-                ctx.stroke.setStrokeWidth(1.15f * d);
+                ctx.stroke.setColor(i % 2 == 0 ? cyan : magenta);
+                ctx.stroke.setStrokeWidth(Math.max(0.9f, 1.1f * d));
                 canvas.drawPath(ctx.path1, ctx.stroke);
             }
         }

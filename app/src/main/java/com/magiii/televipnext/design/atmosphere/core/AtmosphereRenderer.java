@@ -24,6 +24,18 @@ public interface AtmosphereRenderer {
         return true;
     }
 
+    default boolean hasBackdrop() {
+        return false;
+    }
+
+    /**
+     * Creates a pure-Java full-bleed scenic world backdrop rendered behind UI cards and messages.
+     * Shaders must be built lazily inside {@link AmbientScene#draw} only.
+     */
+    default AmbientScene createBackdropScene(AtmospherePack pack) {
+        return AmbientScene.NONE;
+    }
+
     /** Draws a rich full-bleed icon inside the 0..24 x 0..24 virtual canvas. */
     void drawPackIcon(Canvas canvas, AtmosphereDrawContext ctx);
 

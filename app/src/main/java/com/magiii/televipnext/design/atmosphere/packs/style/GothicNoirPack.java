@@ -11,6 +11,7 @@ import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
+import com.magiii.televipnext.design.atmosphere.core.backdrop.StyleBackdrops;
 import com.magiii.televipnext.design.atmosphere.core.scene.GothicVignetteScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -23,6 +24,16 @@ public final class GothicNoirPack {
     private GothicNoirPack() {}
 
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
+        @Override
+        public boolean hasBackdrop() {
+            return true;
+        }
+
+        @Override
+        public AmbientScene createBackdropScene(AtmospherePack pack) {
+            return StyleBackdrops.gothicNoir();
+        }
+
         @Override
         public void drawPackIcon(Canvas canvas, AtmosphereDrawContext ctx) {
             ctx.resetForEmblem();

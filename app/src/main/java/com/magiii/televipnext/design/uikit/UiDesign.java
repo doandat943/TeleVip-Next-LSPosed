@@ -117,6 +117,10 @@ public final class UiDesign {
         public final int switchDisabledThumb;
 
         private Palette(ColorTokens t) {
+            this(t, false);
+        }
+
+        private Palette(ColorTokens t, boolean translucentForBackdrop) {
             this.tokens = t;
             this.style = t.material;
             this.light = t.light;
@@ -130,15 +134,17 @@ public final class UiDesign {
 
             this.baseBg = t.baseBg;
 
-            this.cardFillTop = t.cardFillTop;
-            this.cardFillBottom = t.cardFillBottom;
+            int cardAlpha = translucentForBackdrop ? (t.light ? 202 : 182) : -1;
+            int pillAlpha = translucentForBackdrop ? (t.light ? 194 : 176) : -1;
+            this.cardFillTop = cardAlpha >= 0 ? ContrastGuard.withAlpha(t.cardFillTop, cardAlpha) : t.cardFillTop;
+            this.cardFillBottom = cardAlpha >= 0 ? ContrastGuard.withAlpha(t.cardFillBottom, cardAlpha) : t.cardFillBottom;
             this.cardBorderTop = t.cardBorderTop;
             this.cardBorderBottom = t.cardBorderBottom;
             this.dialogFillTop = t.dialogFillTop;
             this.dialogFillBottom = t.dialogFillBottom;
 
-            this.pillFillTop = t.pillFillTop;
-            this.pillFillBottom = t.pillFillBottom;
+            this.pillFillTop = pillAlpha >= 0 ? ContrastGuard.withAlpha(t.pillFillTop, pillAlpha) : t.pillFillTop;
+            this.pillFillBottom = pillAlpha >= 0 ? ContrastGuard.withAlpha(t.pillFillBottom, pillAlpha) : t.pillFillBottom;
             this.pillBorderTop = t.pillBorderTop;
             this.pillBorderBottom = t.pillBorderBottom;
             this.tabThumbFill = t.tabThumbTop;
@@ -191,6 +197,14 @@ public final class UiDesign {
 
         public static Palette of(ColorTokens tokens) {
             return new Palette(tokens);
+        }
+
+        /**
+         * Returns a copy with lightly translucent card and pill fills so a full-bleed
+         * {@code AtmosphereBackdropView} glows cleanly behind cards while modal dialogs stay opaque.
+         */
+        public Palette withTranslucentCardsForBackdrop() {
+            return new Palette(this.tokens, true);
         }
     }
 

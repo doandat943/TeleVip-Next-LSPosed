@@ -58,6 +58,7 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_HEADER_OVERLAY = "televipnext_tg_atmosphere_header";
     private static final String TAG_DIALOGS_PARTICLES = "televipnext_tg_atmosphere_dialogs_particles";
     private static final String TAG_TITLE_HAT_OVERLAY = "televipnext_tg_atmosphere_title_hat";
+    private static final String TAG_CHAT_BG_BACKDROP = "televipnext_tg_atmosphere_chat_backdrop";
     private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
     private static final String TAG_PROFILE_OVERLAY = "televipnext_tg_atmosphere_profile";
     private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
@@ -417,6 +418,7 @@ public final class TelegramAtmosphereHook {
                     && pack.isActive();
 
             if (!show) {
+                TelegramUiViewHelper.hideOverlay(host, contentView, TAG_CHAT_BG_BACKDROP);
                 TelegramUiViewHelper.hideOverlay(host, contentView, TAG_CHAT_BG_OVERLAY);
                 return;
             }
@@ -432,6 +434,18 @@ public final class TelegramAtmosphereHook {
                         return p;
                     });
             particles.configure(pack, light, densityVal);
+
+            if (pack.hasBackdrop()) {
+                boolean hasCustomWallpaper = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(cfg.telegramChatWallpaperMode);
+                AtmosphereArtwork.AtmosphereBackdropView backdrop = TelegramUiViewHelper.ensureOverlayBefore(
+                        host, contentView, particles, targetIdx, TAG_CHAT_BG_BACKDROP,
+                        AtmosphereArtwork.AtmosphereBackdropView.class, true,
+                        () -> new AtmosphereArtwork.AtmosphereBackdropView(finalHost.getContext()));
+                backdrop.setAlpha(hasCustomWallpaper ? 0.28f : 0.56f);
+                backdrop.configure(pack, light);
+            } else {
+                TelegramUiViewHelper.hideOverlay(host, contentView, TAG_CHAT_BG_BACKDROP);
+            }
         } catch (Throwable ignored) {}
     }
 

@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 
+import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
 
 import java.lang.ref.WeakReference;
@@ -102,6 +103,160 @@ public final class AtmosphereArtwork {
                 return PixelFormat.TRANSLUCENT;
             }
         };
+    }
+
+    /**
+     * Full-bleed touch-passthrough world backdrop host rendered behind UI cards and chat messages.
+     * Drives each pack's scenic {@link AmbientScene} (sky gradient, horizon sun/moon, scrolling
+     * synthwave grid, skylines, sweeping corner branches, stained-glass rose windows, etc.).
+     */
+    public static final class AtmosphereBackdropView extends View {
+        private final float density;
+        private final AtmosphereDrawContext drawCtx = new AtmosphereDrawContext();
+
+        private AtmospherePack pack = AtmospherePacks.NONE;
+        private AmbientScene backdropScene = AmbientScene.NONE;
+        private boolean light = false;
+        private boolean initialized = false;
+        private boolean attached = false;
+        private boolean windowVisible = true;
+        private long lastFrameMs = 0L;
+        private long startUptimeMs = -1L;
+
+        public AtmosphereBackdropView(Context context) {
+            super(context);
+            this.density = context.getResources().getDisplayMetrics().density;
+            setClickable(false);
+            setFocusable(false);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        public void configure(AtmospherePack pack, boolean light) {
+            AtmospherePack nextPack = pack != null ? pack : AtmospherePacks.NONE;
+            boolean enabled = nextPack.hasBackdrop();
+            boolean packChanged = !nextPack.id.equals(this.pack.id);
+            boolean sameConfig = !packChanged && this.light == light;
+
+            this.pack = nextPack;
+            this.light = light;
+            if (sameConfig && (initialized || !enabled)) {
+                setVisibility(enabled ? VISIBLE : GONE);
+                return;
+            }
+            if (packChanged || !enabled) {
+                this.backdropScene = enabled ? nextPack.renderer.createBackdropScene(nextPack) : AmbientScene.NONE;
+            }
+            this.initialized = false;
+            this.lastFrameMs = 0L;
+            if (enabled && getWidth() > 0 && getHeight() > 0) {
+                initScene(getWidth(), getHeight());
+            }
+            setVisibility(enabled ? VISIBLE : GONE);
+            invalidate();
+        }
+
+        private void initScene(int w, int h) {
+            if (!pack.hasBackdrop() || w <= 0 || h <= 0) {
+                backdropScene = AmbientScene.NONE;
+                initialized = true;
+                return;
+            }
+            if (backdropScene == AmbientScene.NONE) {
+                backdropScene = pack.renderer.createBackdropScene(pack);
+            }
+            backdropScene.init(w, h, density, 1.0f, light, 0x42445250L ^ pack.id.hashCode());
+            initialized = true;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            return false;
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w <= 0 || h <= 0 || !pack.hasBackdrop()) return;
+            if (!initialized || oldw <= 0 || oldh <= 0) {
+                initScene(w, h);
+            } else {
+                backdropScene.onResize(w, h, oldw, oldh);
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            attached = true;
+            lastFrameMs = 0L;
+            if (startUptimeMs < 0L) {
+                startUptimeMs = SystemClock.uptimeMillis();
+            }
+            if (pack.hasBackdrop() && getVisibility() == VISIBLE) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            attached = false;
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            windowVisible = (visibility == VISIBLE);
+            lastFrameMs = 0L;
+            if (attached && windowVisible && getVisibility() == VISIBLE && pack.hasBackdrop()) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE && attached && windowVisible && isShown() && pack.hasBackdrop()) {
+                lastFrameMs = 0L;
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (pack == null || !pack.hasBackdrop()) return;
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if (!initialized) {
+                initScene(w, h);
+            }
+            if (backdropScene == AmbientScene.NONE) return;
+
+            boolean animate = attached && windowVisible && !AtmosphereEngine.isReducedMotion(getContext());
+            long now = SystemClock.uptimeMillis();
+            if (startUptimeMs < 0L || now < startUptimeMs) {
+                startUptimeMs = now;
+            }
+            float dt = 0f;
+            if (animate) {
+                if (lastFrameMs > 0L) {
+                    dt = Math.min(0.05f, Math.max(0f, (now - lastFrameMs) / 1000f));
+                }
+                lastFrameMs = now;
+            }
+            float tSec = animate ? ((now - startUptimeMs) * 0.001f) : 0.8f;
+            if (animate && dt > 0f) {
+                backdropScene.step(dt, tSec, w, h, density);
+            }
+
+            drawCtx.resetDefaults();
+            backdropScene.draw(canvas, w, h, density, tSec, light, drawCtx);
+
+            if (animate && isShown()) {
+                postInvalidateOnAnimation();
+            }
+        }
     }
 
     /** Touch-passthrough top-edge header decoration host delegating to the active pack renderer. */

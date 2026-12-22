@@ -95,6 +95,10 @@ public final class AtmospherePack {
         return isActive() && renderer.hasTitleAccessory();
     }
 
+    public boolean hasBackdrop() {
+        return isActive() && renderer.hasBackdrop();
+    }
+
     public boolean isInSeason(int year, int month, int day) {
         return seasonMatcher != null && seasonMatcher.matches(year, month, day);
     }

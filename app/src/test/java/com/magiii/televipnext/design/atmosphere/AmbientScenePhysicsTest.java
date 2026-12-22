@@ -1,6 +1,7 @@
 package com.magiii.televipnext.design.atmosphere;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
+import com.magiii.televipnext.design.atmosphere.core.backdrop.StyleBackdrops;
 import com.magiii.televipnext.design.atmosphere.core.scene.AuroraCurtainScene;
 import com.magiii.televipnext.design.atmosphere.core.scene.DesertWindScene;
 import com.magiii.televipnext.design.atmosphere.core.scene.FireworkShowScene;
@@ -42,6 +43,34 @@ public class AmbientScenePhysicsTest {
             assertTrue("Expected active elements after resize for " + pk.id,
                     scene.getActiveElementCount() > 0);
         }
+    }
+
+    @Test
+    public void allSixteenBackdropsRunPureJavaInitResizeAndStepAndVaporwaveGridScrolls() {
+        for (AtmospherePack pk : AtmospherePacks.allBuiltIn()) {
+            assertTrue("Expected backdrop for " + pk.id, pk.hasBackdrop());
+            AmbientScene bg = pk.renderer.createBackdropScene(pk);
+            bg.init(1080, 2400, 3f, 1.0f, true, 42L);
+            float t = 0f;
+            for (int i = 0; i < 30; i++) {
+                t += 0.016f;
+                bg.step(0.016f, t, 1080, 2400, 3f);
+            }
+            bg.onResize(900, 408, 1080, 2400);
+            for (int i = 0; i < 10; i++) {
+                t += 0.016f;
+                bg.step(0.016f, t, 900, 408, 3f);
+            }
+            assertTrue("Expected non-negative element count for backdrop " + pk.id,
+                    bg.getActiveElementCount() >= 0);
+        }
+
+        AtmospherePack vw = AtmospherePacks.byId(AtmospherePacks.ID_CYBER_VAPORWAVE);
+        StyleBackdrops.VaporwaveBackdrop vwBg = (StyleBackdrops.VaporwaveBackdrop) vw.renderer.createBackdropScene(vw);
+        vwBg.init(1080, 2400, 3f, 1.0f, true, 1L);
+        float s0 = vwBg.getGridScroll();
+        vwBg.step(0.25f, 0.25f, 1080, 2400, 3f);
+        assertNotEquals("Vaporwave 3D perspective grid must scroll over time", s0, vwBg.getGridScroll(), 0.01f);
     }
 
     @Test

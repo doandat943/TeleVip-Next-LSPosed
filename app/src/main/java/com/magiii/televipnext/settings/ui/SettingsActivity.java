@@ -388,11 +388,15 @@ public class SettingsActivity {
         }
 
         lastLightTheme = light;
-        final UiDesign.Palette p = UiDesign.Palette.of(light);
-        currentPalette = p;
+        final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        final UiDesign.Palette basePalette = UiDesign.Palette.of(light);
+        final UiDesign.Palette p = activePack.hasBackdrop()
+                ? basePalette.withTranslucentCardsForBackdrop()
+                : basePalette;
+        currentPalette = basePalette;
         cachedClientName = ClientManager.getCurrentDisplayName(context);
         nativeChipController.reset(p, isRtl, cachedClientName);
-        rootView.setBackground(UiDesign.createAuroraBackground(p));
+        rootView.setBackground(UiDesign.createAuroraBackground(basePalette));
 
         try {
             int statusH = resolveInitialTopInset();
@@ -401,6 +405,15 @@ public class SettingsActivity {
             lastHeaderPadTop = statusH + dp(108);
             lastNavPadBottom = navH + dp(28);
             searchController.resetForRebuild(statusH + dp(70), Math.max(navH, imeH) + dp(28));
+
+            // 0. Full-bleed living thematic world backdrop behind scrollable cards
+            if (activePack.hasBackdrop()) {
+                AtmosphereArtwork.AtmosphereBackdropView backdropView =
+                        new AtmosphereArtwork.AtmosphereBackdropView(context);
+                backdropView.configure(activePack, p.light);
+                rootView.addView(backdropView, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
 
             // 1. 4-page horizontal pager with independent Pull-to-Search vertical ScrollViews
             tabPager = new SettingsTabPagerView(context, new SettingsTabPagerView.Host() {
@@ -432,12 +445,12 @@ public class SettingsActivity {
 
             populateContent(p);
 
-            AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
             if (activePack.isActive()) {
                 float pDensity = AtmosphereEngine.resolveEffectiveParticleDensity(DesignConfig.getState(), activePack);
                 if (pDensity > 0.02f) {
                     ParticleOverlayView particles = new ParticleOverlayView(context);
                     particles.configure(activePack, p.light, pDensity);
+                    particles.setAlpha(activePack.hasBackdrop() ? 0.84f : 1.0f);
                     rootView.addView(particles, new FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 }
@@ -453,6 +466,13 @@ public class SettingsActivity {
 
             // 3. Top Header + Tab Bar overlay
             normalHeader = buildFloatingHeader(p, statusH);
+            if (activePack.hasBackdrop()) {
+                int scrimTop = p.light ? 0x55FFFFFF : 0x66000000;
+                int scrimMid = p.light ? 0x22FFFFFF : 0x28000000;
+                normalHeader.setBackground(new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{scrimTop, scrimMid, 0x00000000}));
+            }
             rootView.addView(normalHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
@@ -461,7 +481,7 @@ public class SettingsActivity {
                 headerDecor.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
-                decorLp.topMargin = Math.max(0, statusH - dp(2));
+                decorLp.topMargin = statusH + dp(2);
                 rootView.addView(headerDecor, decorLp);
                 atmosphereHeaderDecor = headerDecor;
             }

@@ -12,6 +12,7 @@ import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
+import com.magiii.televipnext.design.atmosphere.core.backdrop.VietnamBackdrops;
 import com.magiii.televipnext.design.atmosphere.core.scene.RisingLanternEmberScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -24,6 +25,16 @@ public final class MidAutumnPack {
     private MidAutumnPack() {}
 
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
+        @Override
+        public boolean hasBackdrop() {
+            return true;
+        }
+
+        @Override
+        public AmbientScene createBackdropScene(AtmospherePack pack) {
+            return VietnamBackdrops.midAutumn();
+        }
+
         @Override
         public void drawPackIcon(Canvas canvas, AtmosphereDrawContext ctx) {
             ctx.resetForEmblem();

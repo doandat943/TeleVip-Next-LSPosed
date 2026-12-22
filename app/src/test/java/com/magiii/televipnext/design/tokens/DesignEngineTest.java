@@ -174,6 +174,7 @@ public class DesignEngineTest {
             assertTrue("Duplicate renderer: " + pk.id, renderers.add(pk.renderer));
             assertTrue("Expected header decor: " + pk.id, pk.hasHeaderDecor());
             assertTrue("Expected title accessory: " + pk.id, pk.hasTitleAccessory());
+            assertTrue("Expected full-world backdrop: " + pk.id, pk.hasBackdrop());
             assertTrue("Expected ambient scene particles: " + pk.id, pk.hasParticles());
             assertNotEquals("MotionKind cannot be NONE: " + pk.id, AtmospherePack.MotionKind.NONE, pk.motionKind);
             motions.add(pk.motionKind);
