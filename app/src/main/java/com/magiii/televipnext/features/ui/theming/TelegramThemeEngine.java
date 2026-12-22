@@ -1324,7 +1324,8 @@ public final class TelegramThemeEngine {
     }
 
     public static String buildPaletteAndMaterialSignature(DesignConfig.State st) {
-        return st.material + "|" + buildAccentSignature(st);
+        return st.material + "|" + DesignConfig.normalizeBackgroundTint(st.backgroundTint)
+                + "|" + buildAccentSignature(st);
     }
 
     static String buildColorThemeSignature(DesignConfig.State st) {
@@ -1368,9 +1369,13 @@ public final class TelegramThemeEngine {
             return new SurfacePalette(COLOR_PURE_BLACK, COLOR_PURE_BLACK, COLOR_AMOLED_ELEVATED, COLOR_AMOLED_DIVIDER);
         }
         SurfaceMaterial m = t.material;
+        boolean tinted = t.backgroundTinted;
         if (!isDark) {
             switch (m) {
                 case CLEAN_2: {
+                    if (!tinted) {
+                        return new SurfacePalette(0xFFFFFFFF, 0xFFEEF1F7, 0xFFFFFFFF, 0xFFE3E6ED);
+                    }
                     int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.06f);
                     return new SurfacePalette(
                             primary,
@@ -1379,6 +1384,9 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(primary, t.accentBlue, 0.11f));
                 }
                 case FROSTED_GLASS: {
+                    if (!tinted) {
+                        return new SurfacePalette(0xFFF6F8FB, 0xFFE7ECF3, 0xFFFFFFFF, 0xFFDCE2EC);
+                    }
                     int primary = ContrastGuard.blend(0xFFF6FAFF, t.accentBlue, 0.09f);
                     return new SurfacePalette(
                             primary,
@@ -1387,10 +1395,25 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(primary, t.accentBlue, 0.14f));
                 }
                 case NEO_BRUTAL:
-                    return new SurfacePalette(0xFFFFFFFF, 0xFFF4F4F0, 0xFFFFFFFF, 0xFF2B303A);
+                    return tinted
+                            ? new SurfacePalette(
+                                    0xFFFFFFFF,
+                                    ContrastGuard.blend(0xFFF4F4F0, t.accentBlue, 0.06f),
+                                    0xFFFFFFFF,
+                                    0xFF2B303A)
+                            : new SurfacePalette(0xFFFFFFFF, 0xFFF4F4F0, 0xFFFFFFFF, 0xFF2B303A);
                 case EDITORIAL_PAPER:
-                    return new SurfacePalette(0xFFFAF6EE, 0xFFECE5D8, 0xFFFCF9F2, 0xFFD9CFC0);
+                    return tinted
+                            ? new SurfacePalette(
+                                    ContrastGuard.blend(0xFFFAF6EE, t.accentBlue, 0.025f),
+                                    ContrastGuard.blend(0xFFECE5D8, t.accentBlue, 0.05f),
+                                    ContrastGuard.blend(0xFFFCF9F2, t.accentBlue, 0.02f),
+                                    ContrastGuard.blend(0xFFD9CFC0, t.accentBlue, 0.06f))
+                            : new SurfacePalette(0xFFFAF6EE, 0xFFECE5D8, 0xFFFCF9F2, 0xFFD9CFC0);
                 case CYBER_HUD: {
+                    if (!tinted) {
+                        return new SurfacePalette(0xFFF4F6FA, 0xFFE2E6EE, 0xFFFAFCFF, 0xFFD1D8E3);
+                    }
                     int primary = ContrastGuard.blend(0xFFF3F7FD, t.accentBlue, 0.06f);
                     return new SurfacePalette(
                             primary,
@@ -1399,12 +1422,24 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(primary, t.accentBlue, 0.18f));
                 }
                 case CLEAN:
-                default:
-                    return new SurfacePalette(0xFFFFFFFF, 0xFFF2F4F8, 0xFFFFFFFF, 0xFFE3E6ED);
+                default: {
+                    if (!tinted) {
+                        return new SurfacePalette(0xFFFFFFFF, 0xFFF2F4F8, 0xFFFFFFFF, 0xFFE3E6ED);
+                    }
+                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f);
+                    return new SurfacePalette(
+                            primary,
+                            ContrastGuard.blend(0xFFF2F4F8, t.accentBlue, 0.06f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.015f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.09f));
+                }
             }
         }
         switch (m) {
             case CLEAN_2: {
+                if (!tinted) {
+                    return new SurfacePalette(0xFF141822, 0xFF0C0F17, 0xFF1D2332, 0xFF282E3A);
+                }
                 int primary = ContrastGuard.blend(0xFF141822, t.accentBlue, 0.13f);
                 return new SurfacePalette(
                         primary,
@@ -1413,6 +1448,9 @@ public final class TelegramThemeEngine {
                         ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
             case FROSTED_GLASS: {
+                if (!tinted) {
+                    return new SurfacePalette(0xFF11151C, 0xFF080D14, 0xFF1A202B, 0xFF2B3240);
+                }
                 int primary = ContrastGuard.blend(0xFF0E1524, t.accentBlue, 0.15f);
                 return new SurfacePalette(
                         primary,
@@ -1421,10 +1459,25 @@ public final class TelegramThemeEngine {
                         ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
             case NEO_BRUTAL:
-                return new SurfacePalette(0xFF15171D, 0xFF0B0C10, 0xFF1F222B, 0xFF3A404E);
+                return tinted
+                        ? new SurfacePalette(
+                                0xFF15171D,
+                                ContrastGuard.blend(0xFF0B0C10, t.accentBlue, 0.07f),
+                                0xFF1F222B,
+                                0xFF3A404E)
+                        : new SurfacePalette(0xFF15171D, 0xFF0B0C10, 0xFF1F222B, 0xFF3A404E);
             case EDITORIAL_PAPER:
-                return new SurfacePalette(0xFF1B1815, 0xFF12100E, 0xFF24201C, 0xFF352F29);
+                return tinted
+                        ? new SurfacePalette(
+                                ContrastGuard.blend(0xFF1B1815, t.accentBlue, 0.04f),
+                                ContrastGuard.blend(0xFF12100E, t.accentBlue, 0.06f),
+                                ContrastGuard.blend(0xFF24201C, t.accentBlue, 0.04f),
+                                ContrastGuard.blend(0xFF352F29, t.accentBlue, 0.08f))
+                        : new SurfacePalette(0xFF1B1815, 0xFF12100E, 0xFF24201C, 0xFF352F29);
             case CYBER_HUD: {
+                if (!tinted) {
+                    return new SurfacePalette(0xFF0C1018, 0xFF05080F, 0xFF161C27, 0xFF2A3242);
+                }
                 int primary = ContrastGuard.blend(0xFF0A101B, t.accentBlue, 0.12f);
                 return new SurfacePalette(
                         primary,
@@ -1433,8 +1486,17 @@ public final class TelegramThemeEngine {
                         ContrastGuard.blend(primary, t.accentBlue, 0.28f));
             }
             case CLEAN:
-            default:
-                return new SurfacePalette(0xFF171B22, 0xFF101319, 0xFF1F242E, 0xFF2A303C);
+            default: {
+                if (!tinted) {
+                    return new SurfacePalette(0xFF171B22, 0xFF101319, 0xFF1F242E, 0xFF2A303C);
+                }
+                int primary = ContrastGuard.blend(0xFF171B22, t.accentBlue, 0.06f);
+                return new SurfacePalette(
+                        primary,
+                        ContrastGuard.blend(0xFF101319, t.accentBlue, 0.08f),
+                        ContrastGuard.blend(0xFF1F242E, t.accentBlue, 0.08f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.14f));
+            }
         }
     }
 

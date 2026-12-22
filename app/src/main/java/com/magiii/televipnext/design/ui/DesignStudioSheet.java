@@ -56,6 +56,8 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("SurfaceMaterial", Keys.DesignSurfaceMaterial);
     private static final UiOptionSpec OPT_ACCENT_COLOR =
             UiOptionSpec.of("AccentColor", Keys.DesignAccentColor);
+    private static final UiOptionSpec OPT_BACKGROUND_TINT =
+            UiOptionSpec.of("BackgroundTint", Keys.DesignBackgroundTint, Keys.DesignBackgroundTintDesc);
     private static final UiOptionSpec OPT_APPLY_THEME_TO_TELEGRAM =
             UiOptionSpec.of("ApplyThemeToTelegram", Keys.DesignApplyThemeToTelegram, Keys.DesignApplyThemeToTelegramDesc);
     private static final UiOptionSpec OPT_TELEGRAM_ACCENTS =
@@ -114,10 +116,11 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background tint neutral tinted gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
+                    OPT_BACKGROUND_TINT,
                     OPT_APPLY_THEME_TO_TELEGRAM,
                     OPT_TELEGRAM_ACCENTS,
                     OPT_TELEGRAM_SURFACES,
@@ -340,6 +343,38 @@ public final class DesignStudioSheet {
                     }
                 }), UiSheetComponents.matchWrap());
         ui.bind(colorCard, OPT_ACCENT_COLOR);
+
+        final String[] tintModes = new String[]{
+                DesignConfig.BG_TINT_AUTO,
+                DesignConfig.BG_TINT_NEUTRAL,
+                DesignConfig.BG_TINT_TINTED
+        };
+        final String[] tintLabels = new String[]{
+                Translator.get(Keys.DesignBackgroundTintAuto),
+                Translator.get(Keys.DesignBackgroundTintNeutral),
+                Translator.get(Keys.DesignBackgroundTintTinted)
+        };
+        ui.chips(
+                colorCard,
+                OPT_BACKGROUND_TINT,
+                Translator.get(OPT_BACKGROUND_TINT.descKey),
+                tintLabels,
+                () -> {
+                    String cur = DesignConfig.getBackgroundTint();
+                    for (int i = 0; i < tintModes.length; i++) {
+                        if (tintModes[i].equals(cur)) return i;
+                    }
+                    return 0;
+                },
+                idx -> {
+                    String next = tintModes[Math.max(0, Math.min(idx, tintModes.length - 1))];
+                    if (!next.equals(DesignConfig.getBackgroundTint())) {
+                        DesignConfig.setBackgroundTint(next);
+                        notifyAndRebind.run();
+                    }
+                },
+                null,
+                true);
         page.addView(colorCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 3. Telegram Theme Card (Hide Seen-style collapsible switch group + AMOLED Black)

@@ -13,6 +13,7 @@ public final class ColorTokens {
     public final AccentColor accentColor;
     public final MaterialSpec spec;
     public final boolean light;
+    public final boolean backgroundTinted;
 
     // Backdrop & ambient glows
     public final int baseBg;
@@ -74,6 +75,7 @@ public final class ColorTokens {
             AccentColor accentColor,
             MaterialSpec spec,
             boolean light,
+            boolean backgroundTinted,
             int baseBg,
             int glowPrimary,
             int glowSecondary,
@@ -119,6 +121,7 @@ public final class ColorTokens {
         this.accentColor = accentColor;
         this.spec = spec;
         this.light = light;
+        this.backgroundTinted = backgroundTinted;
         this.baseBg = baseBg;
         this.glowPrimary = glowPrimary;
         this.glowSecondary = glowSecondary;

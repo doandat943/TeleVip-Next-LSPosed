@@ -329,8 +329,9 @@ public final class MaterialRenderer {
             Bitmap tile = Bitmap.createBitmap(cell, cell, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(tile);
             Paint line = new Paint();
+            int lineBase = t.light ? 0xFF334155 : 0xFF64748B;
             int baseLine = ContrastGuard.withAlpha(
-                    ContrastGuard.blend(t.light ? 0xFF334155 : 0xFF64748B, t.accentBlue, 0.45f),
+                    t.backgroundTinted ? ContrastGuard.blend(lineBase, t.accentBlue, 0.45f) : lineBase,
                     t.light ? 22 : 28);
             line.setColor(baseLine);
             line.setStrokeWidth(Math.max(1f, density * 0.6f));

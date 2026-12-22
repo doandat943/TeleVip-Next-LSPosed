@@ -235,6 +235,13 @@ public class DesignEngineTest {
         DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
         assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
 
+        DesignConfig.setBackgroundTint(DesignConfig.BG_TINT_NEUTRAL);
+        assertEquals(DesignConfig.BG_TINT_NEUTRAL, DesignConfig.getBackgroundTint());
+        DesignConfig.setBackgroundTint("invalid_value");
+        assertEquals(DesignConfig.BG_TINT_AUTO, DesignConfig.getBackgroundTint());
+        DesignConfig.setBackgroundTint(DesignConfig.BG_TINT_TINTED);
+        assertEquals(DesignConfig.BG_TINT_TINTED, DesignConfig.getBackgroundTint());
+
         DesignConfig.setAccentColor(AccentColor.MONET);
         assertEquals(AccentColor.MONET, DesignConfig.getCurrentAccentColor());
         DesignConfig.setAccentColor(AccentColor.AURORA);
@@ -243,6 +250,7 @@ public class DesignEngineTest {
         DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
         assertEquals(SurfaceMaterial.FROSTED_GLASS, restored.resolveMaterial());
         assertEquals(AccentColor.AURORA, restored.resolveAccentColor());
+        assertEquals(DesignConfig.BG_TINT_TINTED, restored.backgroundTint);
 
         // Decoupled axes: same AccentColor produces the same seed across all 6 SurfaceMaterials
         DesignConfig.State cleanAura = new DesignConfig.State();
@@ -259,6 +267,48 @@ public class DesignEngineTest {
         assertEquals(SurfaceMaterial.FROSTED_GLASS, tGlass.material);
         assertEquals(tClean.accentBlue, tGlass.accentBlue);
         assertNotEquals(tClean.baseBg, tGlass.baseBg);
+    }
+
+    @Test
+    public void backgroundTintModesControlCanvasTintAcrossAllMaterialsAndContrast() {
+        for (SurfaceMaterial mat : SurfaceMaterial.values()) {
+            for (boolean light : new boolean[]{true, false}) {
+                MaterialSpec spec = MaterialSpec.of(mat);
+                int tintRose = light ? 0xFFFDF2F4 : 0xFF1A0E12;
+                int tintEmerald = light ? 0xFFF1FBF6 : 0xFF0B1712;
+
+                ColorTokens neutralRose = PaletteEngine.synthesizeTokens(
+                        mat, AccentColor.ROSE, spec, light, 0xFFE11D48, 0xFFDB2777, tintRose,
+                        DesignConfig.BG_TINT_NEUTRAL);
+                ColorTokens neutralEmerald = PaletteEngine.synthesizeTokens(
+                        mat, AccentColor.EMERALD, spec, light, 0xFF059669, 0xFF0D9488, tintEmerald,
+                        DesignConfig.BG_TINT_NEUTRAL);
+                assertFalse(neutralRose.backgroundTinted);
+                assertEquals(mat + " neutral baseBg must ignore accent (light=" + light + ")",
+                        neutralRose.baseBg, neutralEmerald.baseBg);
+                assertEquals(mat + " neutral glowPrimary must ignore accent (light=" + light + ")",
+                        neutralRose.glowPrimary, neutralEmerald.glowPrimary);
+                assertEquals(mat + " neutral cardFillTop must ignore accent (light=" + light + ")",
+                        neutralRose.cardFillTop, neutralEmerald.cardFillTop);
+
+                ColorTokens tintedRose = PaletteEngine.synthesizeTokens(
+                        mat, AccentColor.ROSE, spec, light, 0xFFE11D48, 0xFFDB2777, tintRose,
+                        DesignConfig.BG_TINT_TINTED);
+                ColorTokens tintedEmerald = PaletteEngine.synthesizeTokens(
+                        mat, AccentColor.EMERALD, spec, light, 0xFF059669, 0xFF0D9488, tintEmerald,
+                        DesignConfig.BG_TINT_TINTED);
+                assertTrue(tintedRose.backgroundTinted);
+                assertNotEquals(mat + " tinted baseBg must reflect accent (light=" + light + ")",
+                        tintedRose.baseBg, tintedEmerald.baseBg);
+
+                for (ColorTokens tok : new ColorTokens[]{neutralRose, tintedRose, neutralEmerald, tintedEmerald}) {
+                    int effCard = ContrastGuard.compositeOver(tok.cardFillTop, tok.baseBg);
+                    assertTrue(mat + " textPrimary WCAG", ContrastGuard.contrastRatio(tok.textPrimary, effCard) >= 4.5);
+                    assertTrue(mat + " textSecondary WCAG", ContrastGuard.contrastRatio(tok.textSecondary, effCard) >= 4.5);
+                    assertTrue(mat + " accentText WCAG", ContrastGuard.contrastRatio(tok.accentText, effCard) >= 4.5);
+                }
+            }
+        }
     }
 
     @Test

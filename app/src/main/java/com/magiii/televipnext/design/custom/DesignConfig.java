@@ -20,6 +20,10 @@ public final class DesignConfig {
     public static final String WALLPAPER_MODE_PATTERN = "pattern";
     public static final String WALLPAPER_MODE_IMAGE = "image";
 
+    public static final String BG_TINT_AUTO = "auto";
+    public static final String BG_TINT_NEUTRAL = "neutral";
+    public static final String BG_TINT_TINTED = "tinted";
+
     public static String normalizeWallpaperMode(String mode) {
         if (WALLPAPER_MODE_GRADIENT.equals(mode)) return WALLPAPER_MODE_GRADIENT;
         if (WALLPAPER_MODE_PATTERN.equals(mode)) return WALLPAPER_MODE_PATTERN;
@@ -27,11 +31,19 @@ public final class DesignConfig {
         return WALLPAPER_MODE_TELEGRAM;
     }
 
+    public static String normalizeBackgroundTint(String mode) {
+        if (BG_TINT_NEUTRAL.equals(mode)) return BG_TINT_NEUTRAL;
+        if (BG_TINT_TINTED.equals(mode)) return BG_TINT_TINTED;
+        return BG_TINT_AUTO;
+    }
+
     public static final class State {
         /** Surface Material slug ({@code clean}, {@code clean_2}, {@code frosted_glass}, {@code neo_brutal}, {@code editorial_paper}, {@code cyber_hud}). */
         public String material = SurfaceMaterial.CLEAN.slug;
         /** Accent Color source slug ({@code monet}, {@code atmosphere}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
         public String accentColor = AccentColor.BLUE.slug;
+        /** Background accent-tint mode ({@code auto}, {@code neutral}, {@code tinted}). */
+        public String backgroundTint = BG_TINT_AUTO;
         /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
         public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
         /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
@@ -67,6 +79,7 @@ public final class DesignConfig {
             State c = new State();
             c.material = material;
             c.accentColor = accentColor;
+            c.backgroundTint = backgroundTint;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
             c.particleIntensity = particleIntensity;
@@ -88,6 +101,7 @@ public final class DesignConfig {
         public void normalize() {
             material = SurfaceMaterial.fromSlug(material).slug;
             accentColor = AccentColor.fromSlug(accentColor).slug;
+            backgroundTint = normalizeBackgroundTint(backgroundTint);
             atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
             if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
                 atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
@@ -159,6 +173,14 @@ public final class DesignConfig {
     public static void setAccentColor(AccentColor color) {
         if (color == null) return;
         update(s -> s.accentColor = color.slug);
+    }
+
+    public static String getBackgroundTint() {
+        return getState().backgroundTint;
+    }
+
+    public static void setBackgroundTint(String mode) {
+        update(s -> s.backgroundTint = normalizeBackgroundTint(mode));
     }
 
     public static void setAtmosphereMode(String mode, String packId) {

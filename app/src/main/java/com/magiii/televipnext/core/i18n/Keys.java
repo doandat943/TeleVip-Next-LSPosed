@@ -1388,6 +1388,11 @@ public class Keys {
     public static final String DesignMaterialCyberHud = "DesignMaterialCyberHud";
     public static final String DesignMaterialCyberHudDesc = "DesignMaterialCyberHudDesc";
     public static final String DesignAccentColor = "DesignAccentColor";
+    public static final String DesignBackgroundTint = "DesignBackgroundTint";
+    public static final String DesignBackgroundTintDesc = "DesignBackgroundTintDesc";
+    public static final String DesignBackgroundTintAuto = "DesignBackgroundTintAuto";
+    public static final String DesignBackgroundTintNeutral = "DesignBackgroundTintNeutral";
+    public static final String DesignBackgroundTintTinted = "DesignBackgroundTintTinted";
     public static final String DesignColorMonet = "DesignColorMonet";
     public static final String DesignColorAtmosphere = "DesignColorAtmosphere";
     public static final String DesignColorBlue = "DesignColorBlue";

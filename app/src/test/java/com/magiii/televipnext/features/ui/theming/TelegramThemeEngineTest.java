@@ -71,6 +71,29 @@ public class TelegramThemeEngineTest {
             assertEquals("All " + SurfaceMaterial.values().length + " materials should produce distinct surfaces (isDark=" + isDark + ")",
                     SurfaceMaterial.values().length, secondarySurfaces.size());
         }
+
+        // Neutral and tinted modes also produce 6 distinct surfaces and respond to backgroundTint
+        for (String tintMode : new String[]{DesignConfig.BG_TINT_NEUTRAL, DesignConfig.BG_TINT_TINTED}) {
+            for (boolean isDark : new boolean[]{false, true}) {
+                Set<Integer> secs = new HashSet<>();
+                for (SurfaceMaterial mat : SurfaceMaterial.values()) {
+                    ColorTokens tokens = PaletteEngine.synthesizeTokens(
+                            mat, AccentColor.AURORA, MaterialSpec.of(mat), !isDark,
+                            0xFF7C3AED, 0xFFEC4899, isDark ? 0xFF0E1320 : 0xFFF2F6FC, tintMode);
+                    Integer sec = TelegramThemeEngine.resolveColorOverride(
+                            "windowBackgroundGray", isDark ? 0xFF141820 : 0xFFF0F0F0, tokens, st, isDark);
+                    assertNotNull("Expected surface override for " + mat + " mode=" + tintMode, sec);
+                    secs.add(sec);
+                }
+                assertEquals("All 6 materials distinct for mode=" + tintMode + " isDark=" + isDark,
+                        SurfaceMaterial.values().length, secs.size());
+            }
+        }
+        DesignConfig.State sigState = activeThemeState();
+        sigState.backgroundTint = DesignConfig.BG_TINT_NEUTRAL;
+        String neutralSig = TelegramThemeEngine.buildPaletteAndMaterialSignature(sigState);
+        sigState.backgroundTint = DesignConfig.BG_TINT_TINTED;
+        assertNotEquals(neutralSig, TelegramThemeEngine.buildPaletteAndMaterialSignature(sigState));
     }
 
     @Test
