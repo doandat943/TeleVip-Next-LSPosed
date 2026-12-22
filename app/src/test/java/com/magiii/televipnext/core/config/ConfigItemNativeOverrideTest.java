@@ -573,4 +573,36 @@ public class ConfigItemNativeOverrideTest {
         assertEquals("", customTitleVal[0]);
         assertFalse(NativeMutualExclusionEngine.isItemActive(titleItem));
     }
+
+    @Test
+    public void cherrygramTargetsSupportSplitScreensWithLegacyFallbackAndRetainBindings() {
+        ClientManager.Client cg = ClientManager.Client.Cherrygram;
+        String profiles = "uz.unnarsx.cherrygram.preferences.ProfilesPreferencesEntry";
+        String msgBubbles = "uz.unnarsx.cherrygram.preferences.MessageBubblesPreferencesEntry";
+        String legacy = "uz.unnarsx.cherrygram.preferences.MessagesAndProfilesPreferencesEntry";
+
+        NativeFeatureTarget hidePhone = NativeFeatureRegistry.resolve(cg, Keys.HidePhone);
+        assertNotNull(hidePhone);
+        assertEquals(profiles, hidePhone.targetClassName);
+        assertNotNull(hidePhone.fallbackTarget);
+        assertEquals(legacy, hidePhone.fallbackTarget.targetClassName);
+        assertNotNull(hidePhone.nativeConfigBinding);
+        assertEquals(NativeConfigBinding.Kind.CHERRYGRAM_DELEGATE, hidePhone.nativeConfigBinding.kind);
+
+        NativeFeatureTarget showId = NativeFeatureRegistry.resolve(cg, Keys.ShowUserID);
+        assertNotNull(showId);
+        assertEquals(profiles, showId.targetClassName);
+        assertNotNull(showId.fallbackTarget);
+        assertEquals(legacy, showId.fallbackTarget.targetClassName);
+        assertNotNull(showId.nativeConfigBinding);
+        assertEquals(NativeConfigBinding.Kind.CHERRYGRAM_DELEGATE, showId.nativeConfigBinding.kind);
+
+        NativeFeatureTarget fwdDate = NativeFeatureRegistry.resolve(cg, Keys.ShowForwardedDate);
+        assertNotNull(fwdDate);
+        assertEquals(msgBubbles, fwdDate.targetClassName);
+        assertNotNull(fwdDate.fallbackTarget);
+        assertEquals(legacy, fwdDate.fallbackTarget.targetClassName);
+        assertNotNull(fwdDate.nativeConfigBinding);
+        assertEquals("CP_ForwardMsgDate", fwdDate.nativeConfigBinding.prefKey);
+    }
 }

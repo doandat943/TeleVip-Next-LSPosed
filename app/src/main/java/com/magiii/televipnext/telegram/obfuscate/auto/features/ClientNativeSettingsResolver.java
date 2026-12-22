@@ -396,7 +396,9 @@ public final class ClientNativeSettingsResolver {
 
     private static void resolveCherrygramNativeConfigs(MappingContext ctx, DexScanner scanner) {
         if (!MappingContext.hasClass(scanner,
-                "Luz/unnarsx/cherrygram/preferences/MessagesAndProfilesPreferencesEntry;")) {
+                "Luz/unnarsx/cherrygram/core/configs/CherrygramCoreConfig;")
+                && !MappingContext.hasClass(scanner,
+                "Luz/unnarsx/cherrygram/preferences/GeneralPreferencesEntry;")) {
             return;
         }
         resolveCherrygramBoolDelegate(

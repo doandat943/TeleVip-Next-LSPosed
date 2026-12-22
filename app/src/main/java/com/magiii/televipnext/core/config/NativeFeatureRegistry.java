@@ -105,14 +105,21 @@ public final class NativeFeatureRegistry {
         final ClientManager.Client c = ClientManager.Client.Cherrygram;
         final String general = "uz.unnarsx.cherrygram.preferences.GeneralPreferencesEntry";
         final String chats = "uz.unnarsx.cherrygram.preferences.ChatsPreferencesEntry";
-        final String msgProf = "uz.unnarsx.cherrygram.preferences.MessagesAndProfilesPreferencesEntry";
+        final String profiles = "uz.unnarsx.cherrygram.preferences.ProfilesPreferencesEntry";
+        final String msgBubbles = "uz.unnarsx.cherrygram.preferences.MessageBubblesPreferencesEntry";
+        final String legacyMsgProf = "uz.unnarsx.cherrygram.preferences.MessagesAndProfilesPreferencesEntry";
         final String mainTabs = "uz.unnarsx.cherrygram.preferences.tabs.MainTabsPreferencesEntry";
 
-        put(c, Keys.HidePhone, NativeFeatureTarget.fragment(msgProf)
+        put(c, Keys.HidePhone, NativeFeatureTarget.fragment(profiles)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "hidePhoneNumber")
                 .texts("Hide phone numbers")
-                .hint("Cherrygram > Messages & Profiles")
+                .hint("Cherrygram > Profiles")
                 .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_HIDE_PHONE))
+                .fallback(NativeFeatureTarget.fragment(legacyMsgProf)
+                        .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "hidePhoneNumber")
+                        .texts("Hide phone numbers")
+                        .hint("Cherrygram > Messages & Profiles")
+                        .build())
                 .build());
 
         NativeFeatureTarget cgStories = NativeFeatureTarget.fragment(general)
@@ -141,19 +148,30 @@ public final class NativeFeatureRegistry {
                 .build();
         put(c, Keys.BottomBarTabs, cgTabs);
 
-        put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(msgProf)
+        put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(profiles)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showIdDc")
                 .texts("Show ID and DC in profile")
-                .hint("Cherrygram > Messages & Profiles")
+                .hint("Cherrygram > Profiles")
                 .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_SHOW_ID_DC))
+                .fallback(NativeFeatureTarget.fragment(legacyMsgProf)
+                        .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showIdDc")
+                        .texts("Show ID and DC in profile")
+                        .hint("Cherrygram > Messages & Profiles")
+                        .build())
                 .build());
 
-        put(c, Keys.ShowForwardedDate, NativeFeatureTarget.fragment(msgProf)
+        put(c, Keys.ShowForwardedDate, NativeFeatureTarget.fragment(msgBubbles)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showForwardDate")
                 .resKeys("CP_ForwardMsgDate")
                 .texts("Show forwarded message date")
-                .hint("Cherrygram > Messages & Profiles")
+                .hint("Cherrygram > Message bubbles")
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "CP_ForwardMsgDate", true))
+                .fallback(NativeFeatureTarget.fragment(legacyMsgProf)
+                        .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showForwardDate")
+                        .resKeys("CP_ForwardMsgDate")
+                        .texts("Show forwarded message date")
+                        .hint("Cherrygram > Messages & Profiles")
+                        .build())
                 .build());
 
         NativeFeatureTarget cgSwipeNext = NativeFeatureTarget.fragment(chats)
