@@ -10,6 +10,7 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -33,8 +34,12 @@ final class UiSheetTabPager extends FrameLayout {
     int currentTab;
     float dragPos;
     UiBottomSheet.OnTabChangedListener onTabChanged;
+    java.util.function.IntConsumer onTabPrepare;
 
     private ValueAnimator tabAnim;
+    private ViewTreeObserver.OnPreDrawListener pendingStartPreDraw;
+    private int jumpFromTab = -1;
+    private int jumpToTab = -1;
     private boolean swiping;
     private boolean verticalLocked;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
@@ -67,10 +72,11 @@ final class UiSheetTabPager extends FrameLayout {
             ScrollView sv = owner.createStyledScrollView(ctx, contentBottomPadPx, hairline, fadeDistPx);
             scrollViews[i] = sv;
             tabContents[i] = (LinearLayout) sv.getChildAt(0);
-            sv.setVisibility(i == initialIndex ? View.VISIBLE : View.INVISIBLE);
+            sv.setVisibility(i == initialIndex ? View.VISIBLE : View.GONE);
             addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
 
+        tabBar.setExternalDragDriven(true);
         tabBar.setOnTabSelectedListener(idx -> {
             if (idx == currentTab && !swiping) {
                 scrollTabToTop(idx);
@@ -92,54 +98,174 @@ final class UiSheetTabPager extends FrameLayout {
         }
     }
 
+    static boolean isTabVisibleDuringDrag(int index, float dragPos) {
+        return Math.abs(index - dragPos) < 0.999f;
+    }
+
+    static boolean shouldUseDirectPairSlide(float startPos, int targetIndex) {
+        return Math.abs(targetIndex - startPos) > 1.05f;
+    }
+
     void selectTab(int index, boolean animate, boolean notify) {
         if (index < 0 || index >= scrollViews.length) return;
+        int prevTab = currentTab;
+        float startPos = (jumpFromTab >= 0) ? currentTab : dragPos;
         boolean changed = index != currentTab;
         currentTab = index;
+        if (onTabPrepare != null) {
+            onTabPrepare.accept(currentTab);
+        }
         owner.onRootTabScrollViewChanged(scrollViews[currentTab]);
         if (changed && notify && onTabChanged != null) {
             onTabChanged.onTabChanged(currentTab);
         }
-        animateToPosition(index, animate ? 240L : 0L);
+        animateToPosition(prevTab, startPos, index, animate ? 240L : 0L);
     }
 
-    private void animateToPosition(final float targetPos, long durationMs) {
+    private void animateToPosition(final int fromTab, final float startPos, final int targetTab, long durationMs) {
         cancelTabAnim();
-        if (durationMs <= 0L || !UiBottomSheet.areAnimationsEnabled() || getWidth() <= 0 || Math.abs(dragPos - targetPos) < 0.002f) {
-            dragPos = targetPos;
+        final int w = getWidth();
+        if (durationMs <= 0L || !UiBottomSheet.areAnimationsEnabled() || w <= 0 || Math.abs(startPos - targetTab) < 0.002f) {
+            dragPos = targetTab;
             applyPagerPosition(dragPos, true);
             tabBar.setDragPosition(dragPos);
             return;
         }
-        final float startPos = dragPos;
-        ValueAnimator anim = ValueAnimator.ofFloat(startPos, targetPos);
-        anim.setDuration(durationMs);
-        anim.setInterpolator(UiBottomSheet.drawerInterpolator());
-        anim.addUpdateListener(a -> {
-            dragPos = (float) a.getAnimatedValue();
-            applyPagerPosition(dragPos, false);
-            tabBar.setDragPosition(Math.max(0f, Math.min(scrollViews.length - 1, dragPos)));
-        });
-        anim.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (tabAnim == animation) {
-                    tabAnim = null;
-                    dragPos = targetPos;
-                    applyPagerPosition(dragPos, true);
-                    tabBar.setDragPosition(dragPos);
+        final float dir = owner.isRtl() ? -1f : 1f;
+        final boolean directPair = shouldUseDirectPairSlide(startPos, targetTab)
+                && fromTab >= 0 && fromTab < scrollViews.length && fromTab != targetTab;
+        final ValueAnimator anim;
+        if (directPair) {
+            jumpFromTab = fromTab;
+            jumpToTab = targetTab;
+            final float sign = targetTab > fromTab ? 1f : -1f;
+            for (int i = 0; i < scrollViews.length; i++) {
+                if (i != fromTab && i != targetTab) {
+                    scrollViews[i].setVisibility(View.GONE);
+                    scrollViews[i].setTranslationX(0f);
                 }
             }
-        });
+            scrollViews[fromTab].setVisibility(View.VISIBLE);
+            scrollViews[fromTab].setTranslationX(0f);
+            scrollViews[targetTab].setVisibility(View.VISIBLE);
+            scrollViews[targetTab].setTranslationX(sign * w * dir);
+
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(durationMs);
+            anim.setInterpolator(UiBottomSheet.drawerInterpolator());
+            anim.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                float curW = getWidth() > 0 ? getWidth() : w;
+                scrollViews[fromTab].setTranslationX(-sign * t * curW * dir);
+                scrollViews[targetTab].setTranslationX(sign * (1f - t) * curW * dir);
+                dragPos = fromTab + (targetTab - fromTab) * t;
+                tabBar.setDragPosition(Math.max(0f, Math.min(scrollViews.length - 1, dragPos)));
+                if (hairline != null) {
+                    float aFrom = UiBottomSheet.computeScrollEdgeAlpha(scrollViews[fromTab].getScrollY(), fadeDistPx);
+                    float aTo = UiBottomSheet.computeScrollEdgeAlpha(scrollViews[targetTab].getScrollY(), fadeDistPx);
+                    updateHairlineAlpha(aFrom + (aTo - aFrom) * t);
+                }
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (tabAnim == animation) {
+                        tabAnim = null;
+                        jumpFromTab = -1;
+                        jumpToTab = -1;
+                        dragPos = targetTab;
+                        applyPagerPosition(dragPos, true);
+                        tabBar.setDragPosition(dragPos);
+                    }
+                }
+            });
+        } else {
+            ScrollView targetSv = scrollViews[targetTab];
+            if (targetSv.getVisibility() != View.VISIBLE) {
+                if (onTabPrepare != null) {
+                    onTabPrepare.accept(targetTab);
+                }
+                targetSv.setVisibility(View.VISIBLE);
+            }
+            targetSv.setTranslationX((targetTab - startPos) * w * dir);
+
+            anim = ValueAnimator.ofFloat(startPos, targetTab);
+            anim.setDuration(durationMs);
+            anim.setInterpolator(UiBottomSheet.drawerInterpolator());
+            anim.addUpdateListener(a -> {
+                dragPos = (float) a.getAnimatedValue();
+                applyPagerPosition(dragPos, false);
+                tabBar.setDragPosition(Math.max(0f, Math.min(scrollViews.length - 1, dragPos)));
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (tabAnim == animation) {
+                        tabAnim = null;
+                        dragPos = targetTab;
+                        applyPagerPosition(dragPos, true);
+                        tabBar.setDragPosition(dragPos);
+                    }
+                }
+            });
+        }
         tabAnim = anim;
-        anim.start();
+        ScrollView targetSv = scrollViews[targetTab];
+        if (targetSv.isLayoutRequested() || targetSv.getWidth() <= 0) {
+            final ViewTreeObserver.OnPreDrawListener listener = new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (pendingStartPreDraw == this) {
+                        pendingStartPreDraw = null;
+                    }
+                    ViewTreeObserver vto = getViewTreeObserver();
+                    if (vto != null && vto.isAlive()) {
+                        vto.removeOnPreDrawListener(this);
+                    }
+                    if (tabAnim == anim && isAttachedToWindow()) {
+                        anim.start();
+                    }
+                    return true;
+                }
+            };
+            pendingStartPreDraw = listener;
+            ViewTreeObserver vto = getViewTreeObserver();
+            if (vto != null && vto.isAlive()) {
+                vto.addOnPreDrawListener(listener);
+            } else {
+                pendingStartPreDraw = null;
+                anim.start();
+            }
+        } else {
+            anim.start();
+        }
     }
 
     private void cancelTabAnim() {
+        if (pendingStartPreDraw != null) {
+            ViewTreeObserver.OnPreDrawListener l = pendingStartPreDraw;
+            pendingStartPreDraw = null;
+            ViewTreeObserver vto = getViewTreeObserver();
+            if (vto != null && vto.isAlive()) {
+                vto.removeOnPreDrawListener(l);
+            }
+        }
         if (tabAnim != null) {
             ValueAnimator a = tabAnim;
             tabAnim = null;
             a.cancel();
+        }
+        if (jumpFromTab >= 0) {
+            jumpFromTab = -1;
+            jumpToTab = -1;
+            dragPos = currentTab;
+            applyPagerPosition(dragPos, true);
+        }
+    }
+
+    private void updateHairlineAlpha(float nextAlpha) {
+        if (hairline != null && Math.abs(hairline.getAlpha() - nextAlpha) > 0.004f) {
+            hairline.setAlpha(nextAlpha);
         }
     }
 
@@ -149,15 +275,21 @@ final class UiSheetTabPager extends FrameLayout {
         for (int i = 0; i < scrollViews.length; i++) {
             ScrollView sv = scrollViews[i];
             if (settled) {
-                int wantVis = (i == currentTab) ? View.VISIBLE : View.INVISIBLE;
+                int wantVis = (i == currentTab) ? View.VISIBLE : View.GONE;
                 if (sv.getVisibility() != wantVis) {
+                    if (wantVis == View.VISIBLE && onTabPrepare != null) {
+                        onTabPrepare.accept(i);
+                    }
                     sv.setVisibility(wantVis);
                 }
                 sv.setTranslationX(0f);
             } else {
-                boolean near = Math.abs(i - pos) < 1.05f;
-                int wantVis = near ? View.VISIBLE : View.INVISIBLE;
+                boolean near = isTabVisibleDuringDrag(i, pos);
+                int wantVis = near ? View.VISIBLE : View.GONE;
                 if (sv.getVisibility() != wantVis) {
+                    if (wantVis == View.VISIBLE && onTabPrepare != null) {
+                        onTabPrepare.accept(i);
+                    }
                     sv.setVisibility(wantVis);
                 }
                 if (near && w > 0) {
@@ -171,14 +303,16 @@ final class UiSheetTabPager extends FrameLayout {
             float frac = Math.max(0f, Math.min(1f, pos - lo));
             float aLo = UiBottomSheet.computeScrollEdgeAlpha(scrollViews[lo].getScrollY(), fadeDistPx);
             float aHi = UiBottomSheet.computeScrollEdgeAlpha(scrollViews[hi].getScrollY(), fadeDistPx);
-            hairline.setAlpha(aLo + (aHi - aLo) * frac);
+            updateHairlineAlpha(aLo + (aHi - aLo) * frac);
         }
     }
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        applyPagerPosition(dragPos, !swiping && tabAnim == null);
+        if (!swiping && tabAnim == null && jumpFromTab < 0) {
+            applyPagerPosition(dragPos, true);
+        }
     }
 
     @Override

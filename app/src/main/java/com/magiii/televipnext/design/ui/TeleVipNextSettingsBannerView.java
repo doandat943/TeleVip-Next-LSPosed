@@ -26,8 +26,8 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.components.GhostDrawable;
-import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -166,7 +166,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         }
         lastRenderSignature = sig;
 
-        boolean tintBanner = cfg.resolveAccentColor() == AccentColor.ATMOSPHERE && activePack.isActive();
+        boolean tintBanner = DesignLayerPolicy.shouldTintUiWithAtmosphere(cfg, activePack);
         int accent = p.accentBlue;
         int secondary = p.tokens.accentSecondary;
 
@@ -218,7 +218,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             headerDecor.configure(activePack, light);
             headerDecor.setPivotY(0f);
             headerDecor.setScaleY(0.72f);
-            headerDecor.setAlpha(light ? 0.34f : 0.42f);
+            headerDecor.setSceneAlpha(light ? 0.34f : 0.42f);
             addView(headerDecor, new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP));
         }
@@ -230,7 +230,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             if (subtleDens > 0.02f) {
                 ParticleOverlayView particles = new ParticleOverlayView(ctx);
                 particles.configure(activePack, light, subtleDens);
-                particles.setAlpha(light ? 0.32f : 0.40f);
+                particles.setSceneAlpha(light ? 0.32f : 0.40f);
                 addView(particles, new LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
@@ -243,7 +243,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(dp(16), hasGarland ? dp(2) : 0, dp(16), 0);
 
-        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack, tintBanner);
+        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack, tintBanner, light);
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");
@@ -309,13 +309,13 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private FrameLayout buildEmblemBadge(Context ctx, AtmospherePack pack, boolean tintWithPack) {
+    private FrameLayout buildEmblemBadge(Context ctx, AtmospherePack pack, boolean tintWithPack, boolean light) {
         FrameLayout badge = new FrameLayout(ctx);
         final float badgeRadius = dp(9.5f);
 
         boolean tintBadge = tintWithPack && pack != null && pack.isActive();
-        int color1 = tintBadge ? pack.accentLight : 0xFFF46F6F;
-        int color2 = tintBadge ? pack.secondaryLight : 0xFFDF5555;
+        int color1 = tintBadge ? (light ? pack.accentLight : pack.accentDark) : 0xFFF46F6F;
+        int color2 = tintBadge ? (light ? pack.secondaryLight : pack.secondaryDark) : 0xFFDF5555;
         GradientDrawable badgeBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM, new int[]{color1, color2});
         badgeBg.setCornerRadius(badgeRadius);

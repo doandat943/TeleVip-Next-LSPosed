@@ -18,6 +18,8 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
+import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -36,6 +38,29 @@ public final class WallpaperRenderer {
     private static final int RENDER_HEIGHT = 960;
     private static final int PATTERN_WIDTH = 720;
     private static final int PATTERN_HEIGHT = 1280;
+
+    private static final class PreviewScratch {
+        final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        final Paint orbPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path tmpPath = new Path();
+
+        PreviewScratch() {
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(2.4f);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            fillPaint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private static final ThreadLocal<PreviewScratch> PREVIEW_SCRATCH = new ThreadLocal<PreviewScratch>() {
+        @Override
+        protected PreviewScratch initialValue() {
+            return new PreviewScratch();
+        }
+    };
 
     private static final ExecutorService RENDER_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-WallpaperRender");
@@ -186,20 +211,76 @@ public final class WallpaperRenderer {
     }
 
     /**
+     * Pure-Java helper returning {@code {widthPx, heightPx, scaledDensity}} for rendering an
+     * Atmosphere static backdrop bitmap that aligns proportionally with the dynamic overlay.
+     */
+    public static float[] computeAtmosphereBackdropMetrics(
+            int displayW, int displayH, float displayDensity) {
+        int w = RENDER_WIDTH;
+        float aspect = (displayW > 0 && displayH > 0) ? (displayH / (float) displayW) : (16f / 9f);
+        int h = Math.max(720, Math.min(1440, Math.round(w * aspect)));
+        float scaledDensity = (displayW > 0 && displayDensity > 0f)
+                ? (displayDensity * (w / (float) displayW))
+                : 1.5f;
+        return new float[]{w, h, scaledDensity};
+    }
+
+    /**
+     * Renders {@code pack}'s opaque static scenic backdrop into a bitmap so Telegram's native
+     * {@code backgroundView} and Liquid Glass blur sample the exact Atmosphere sky and horizon.
+     */
+    public static Bitmap buildAtmosphereBackdropBitmap(
+            AtmospherePack pack,
+            boolean light,
+            int displayW,
+            int displayH,
+            float displayDensity) {
+        if (pack == null || !pack.hasBackdrop()) return null;
+        float[] metrics = computeAtmosphereBackdropMetrics(displayW, displayH, displayDensity);
+        int w = Math.round(metrics[0]);
+        int h = Math.round(metrics[1]);
+        float d = metrics[2];
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        AmbientScene scene = pack.renderer.createBackdropScene(pack);
+        try {
+            scene.init(w, h, d, 1.0f, light, 0x42445250L ^ pack.id.hashCode());
+            AtmosphereDrawContext drawCtx = new AtmosphereDrawContext();
+            drawCtx.resetDefaults(1.0f);
+            scene.drawStatic(canvas, w, h, d, light, drawCtx);
+        } finally {
+            scene.release();
+        }
+        bmp.setHasAlpha(false);
+        return bmp;
+    }
+
+    /**
      * Downscales and applies a separable multi-pass box blur without RenderScript so main-screen
-     * wallpaper blur renders fast at 60fps.
+     * wallpaper blur renders fast at native refresh rate.
      */
     public static Bitmap blurBitmap(Bitmap src, int radiusDp) {
+        return blurPreScaledBitmap(src, radiusDp, 1);
+    }
+
+    static int resolveBlurScaleDiv(int radiusDp) {
+        int radius = Math.max(1, Math.min(25, radiusDp));
+        return radius >= 14 ? 4 : (radius >= 6 ? 3 : 2);
+    }
+
+    static Bitmap blurPreScaledBitmap(Bitmap src, int radiusDp, int preScaleDiv) {
         if (src == null || src.isRecycled() || radiusDp <= 0) return src;
         int w = src.getWidth();
         int h = src.getHeight();
         if (w <= 2 || h <= 2) return src;
         try {
             int radius = Math.max(1, Math.min(25, radiusDp));
-            int scaleDiv = radius >= 14 ? 4 : (radius >= 6 ? 3 : 2);
-            int bw = Math.max(8, w / scaleDiv);
-            int bh = Math.max(8, h / scaleDiv);
-            Bitmap work = Bitmap.createScaledBitmap(src, bw, bh, true);
+            int fullDiv = resolveBlurScaleDiv(radius);
+            int appliedPre = Math.max(1, preScaleDiv);
+            int scaleDiv = Math.max(1, Math.round(fullDiv / (float) appliedPre));
+            int bw = scaleDiv > 1 ? Math.max(8, w / scaleDiv) : w;
+            int bh = scaleDiv > 1 ? Math.max(8, h / scaleDiv) : h;
+            Bitmap work = scaleDiv > 1 ? Bitmap.createScaledBitmap(src, bw, bh, true) : src;
             if (work.getConfig() != Bitmap.Config.ARGB_8888 || !work.isMutable()) {
                 Bitmap copy = work.copy(Bitmap.Config.ARGB_8888, true);
                 if (work != src) work.recycle();
@@ -207,7 +288,8 @@ public final class WallpaperRenderer {
             }
             if (work == null) return src;
 
-            int r = Math.max(1, Math.round(radius / (float) scaleDiv) + 1);
+            int effectiveDiv = Math.max(1, appliedPre * scaleDiv);
+            int r = Math.max(1, Math.round(radius / (float) effectiveDiv) + 1);
             int[] pixels = new int[bw * bh];
             int[] tmp = new int[bw * bh];
             work.getPixels(pixels, 0, bw, 0, 0, bw, bh);
@@ -247,36 +329,54 @@ public final class WallpaperRenderer {
         return new int[]{w, h};
     }
 
+    static int[] computeNativeBlurCaptureSize(int viewW, int viewH, int displayW, int displayH, int blurRadius) {
+        int[] base = computeNativeCaptureSize(viewW, viewH, displayW, displayH);
+        int preDiv = resolveBlurScaleDiv(blurRadius);
+        return new int[]{
+                Math.max(180, Math.round(base[0] / (float) preDiv)),
+                Math.max(180, Math.round(base[1] / (float) preDiv))
+        };
+    }
+
+    static Bitmap rasterizeBitmapForBlur(Bitmap src, int targetW, int targetH) {
+        if (src == null || src.isRecycled() || targetW <= 0 || targetH <= 0) return null;
+        Bitmap softwareCopy = null;
+        try {
+            Bitmap drawSrc = src;
+            if (src.getConfig() == Bitmap.Config.HARDWARE) {
+                softwareCopy = src.copy(Bitmap.Config.ARGB_8888, false);
+                if (softwareCopy == null || softwareCopy.isRecycled()) {
+                    return null;
+                }
+                drawSrc = softwareCopy;
+            }
+            int bw = drawSrc.getWidth();
+            int bh = drawSrc.getHeight();
+            if (bw <= 0 || bh <= 0) return null;
+            Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            Matrix matrix = new Matrix();
+            drawCenterCroppedBitmap(canvas, drawSrc, targetW, targetH, bmpPaint, matrix);
+            return out;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        } finally {
+            if (softwareCopy != null && !softwareCopy.isRecycled()) {
+                softwareCopy.recycle();
+            }
+        }
+    }
+
     static Bitmap rasterizeNativeWallpaperDrawable(Drawable nativeWp, int targetW, int targetH) {
         if (nativeWp == null || targetW <= 0 || targetH <= 0) return null;
         try {
             if (nativeWp instanceof BitmapDrawable) {
                 Bitmap src = ((BitmapDrawable) nativeWp).getBitmap();
-                if (src != null && !src.isRecycled() && src.getWidth() > 0 && src.getHeight() > 0) {
-                    Bitmap softwareCopy = null;
-                    try {
-                        Bitmap drawSrc = src;
-                        if (src.getConfig() == Bitmap.Config.HARDWARE) {
-                            softwareCopy = src.copy(Bitmap.Config.ARGB_8888, false);
-                            if (softwareCopy == null || softwareCopy.isRecycled()) {
-                                return null;
-                            }
-                            drawSrc = softwareCopy;
-                        }
-                        int bw = drawSrc.getWidth();
-                        int bh = drawSrc.getHeight();
-                        if (bw <= 0 || bh <= 0) return null;
-                        Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
-                        Canvas canvas = new Canvas(out);
-                        Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                        Matrix matrix = new Matrix();
-                        drawCenterCroppedBitmap(canvas, drawSrc, targetW, targetH, bmpPaint, matrix);
-                        return out;
-                    } finally {
-                        if (softwareCopy != null && !softwareCopy.isRecycled()) {
-                            softwareCopy.recycle();
-                        }
-                    }
+                Bitmap out = rasterizeBitmapForBlur(src, targetW, targetH);
+                if (out != null) {
+                    return out;
                 }
             }
 
@@ -343,17 +443,19 @@ public final class WallpaperRenderer {
     }
 
     private static void drawMeshGradient(Canvas canvas, int w, int h, int[] c, boolean amoled) {
-        Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        PreviewScratch sc = PREVIEW_SCRATCH.get();
+        Paint basePaint = sc.basePaint;
         basePaint.setShader(new LinearGradient(
                 0f, 0f, w, h,
                 new int[]{c[0], c[1], c[2]},
                 new float[]{0f, 0.52f, 1f},
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, basePaint);
+        basePaint.setShader(null);
 
         if (amoled) return;
 
-        Paint orbPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        Paint orbPaint = sc.orbPaint;
         orbPaint.setShader(new RadialGradient(
                 w * 0.86f, h * 0.16f, Math.max(w, h) * 0.62f,
                 ContrastGuard.withAlpha(c[3], 140),
@@ -367,6 +469,7 @@ public final class WallpaperRenderer {
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, orbPaint);
+        orbPaint.setShader(null);
     }
 
     private static void drawProceduralPattern(
@@ -392,17 +495,11 @@ public final class WallpaperRenderer {
         int strokeAlpha = Math.min(110, Math.round(baseStroke * alphaBoost));
         int fillAlpha = Math.min(72, Math.round(baseFill * alphaBoost));
 
-        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(2.4f);
-        stroke.setStrokeCap(Paint.Cap.ROUND);
-        stroke.setStrokeJoin(Paint.Join.ROUND);
-
-        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setStyle(Paint.Style.FILL);
-
+        PreviewScratch sc = PREVIEW_SCRATCH.get();
+        Paint stroke = sc.strokePaint;
+        Paint fill = sc.fillPaint;
+        Path tmpPath = sc.tmpPath;
         boolean activePack = (pack != null && pack.isActive());
-        Path tmpPath = new Path();
 
         int cell = 128;
         int cols = (w / cell) + 2;

@@ -398,11 +398,15 @@ public class TelegramThemeEngineTest {
         assertEquals(offSig1, TelegramThemeEngine.buildColorThemeSignature(off));
 
         DesignConfig.State on = activeThemeState();
+        on.accentColor = AccentColor.BLUE.slug;
         String sigBlue = TelegramThemeEngine.buildColorThemeSignature(on);
         on.accentColor = AccentColor.EMERALD.slug;
         assertNotEquals(sigBlue, TelegramThemeEngine.buildColorThemeSignature(on));
         on.accentColor = AccentColor.ATMOSPHERE.slug;
-        assertNotEquals(sigBlue, TelegramThemeEngine.buildColorThemeSignature(on));
+        String sigAtmBlueFallback = TelegramThemeEngine.buildColorThemeSignature(on);
+        assertNotEquals(sigBlue, sigAtmBlueFallback);
+        on.fallbackAccentColor = AccentColor.ROSE.slug;
+        assertNotEquals(sigAtmBlueFallback, TelegramThemeEngine.buildColorThemeSignature(on));
 
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
         off.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;
@@ -425,6 +429,26 @@ public class TelegramThemeEngineTest {
         String patOff = TelegramThemeEngine.buildChatWallpaperSignature(pat);
         pat.applyAtmosphereToTelegram = true;
         assertNotEquals(patOff, TelegramThemeEngine.buildChatWallpaperSignature(pat));
+
+        // Telegram default mode with Atmosphere scenic backdrop active tracks pack, backdrop toggle, and AMOLED
+        DesignConfig.State atmBg = new DesignConfig.State();
+        atmBg.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_TELEGRAM;
+        atmBg.telegramChatWallpaperBlur = 0;
+        atmBg.applyAtmosphereToTelegram = true;
+        atmBg.applyAtmosphereChatBg = true;
+        atmBg.atmosphereBackdrop = true;
+        atmBg.atmosphereMode = "pack";
+        atmBg.atmospherePackId = "new_year_fireworks";
+        String atmSig1 = TelegramThemeEngine.buildChatWallpaperSignature(atmBg);
+        assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, atmSig1);
+        atmBg.atmospherePackId = "christmas";
+        assertNotEquals(atmSig1, TelegramThemeEngine.buildChatWallpaperSignature(atmBg));
+        atmBg.atmospherePackId = "new_year_fireworks";
+        atmBg.amoledBlackTelegram = true;
+        assertNotEquals(atmSig1, TelegramThemeEngine.buildChatWallpaperSignature(atmBg));
+        atmBg.amoledBlackTelegram = false;
+        atmBg.atmosphereBackdrop = false;
+        assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(atmBg));
 
         // Per-chat wallpaper overrides prevent short-circuiting to bare "telegram" signature
         ChatWallpaperConfig.resetForTests();
@@ -574,5 +598,36 @@ public class TelegramThemeEngineTest {
         // Standalone BaseFragment#onThemeColorsChanged outside ActionBarLayout pass (visited == null)
         assertTrue(TelegramThemeEngine.shouldWalkDetachedNode(false, detachedChatsTab, parents::get, null));
         assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(true, detachedChatsTab, parents::get, null));
+    }
+
+    @Test
+    public void dynamicOverrideCacheMatchesDirectResolverAndCachesNullSentinel() {
+        DesignConfig.State st = activeThemeState();
+        ColorTokens tokens = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFF2563EB, 0xFF0EA5E9);
+        TelegramThemeEngine.ActiveThemeSnapshot snap = TelegramThemeEngine.createSnapshotForTest(tokens, st, false);
+
+        Integer directModernBar = TelegramThemeEngine.resolveColorOverride(
+                "actionBarDefault", 0xFFFFFFFF, tokens, st, false);
+        Integer cachedFirst = TelegramThemeEngine.resolveCachedDynamicOverride(
+                snap, 10, "actionBarDefault", 0xFFFFFFFF);
+        Integer cachedSecond = TelegramThemeEngine.resolveCachedDynamicOverride(
+                snap, 10, "actionBarDefault", 0xFFFFFFFF);
+        assertNotNull(directModernBar);
+        assertEquals(directModernBar, cachedFirst);
+        assertEquals(directModernBar, cachedSecond);
+
+        // Classic white active tab text on colored ActionBar returns null (cached via sentinel)
+        assertNull(TelegramThemeEngine.resolveCachedDynamicOverride(
+                snap, 11, "actionBarTabActiveText", 0xFFFFFFFF));
+        assertNull(TelegramThemeEngine.resolveCachedDynamicOverride(
+                snap, 11, "actionBarTabActiveText", 0xFFFFFFFF));
+        assertEquals(2, snap.dynamicOverrideCache.size());
+
+        // Distinct original color produces distinct cache entry
+        Integer dayTabText = TelegramThemeEngine.resolveColorOverride(
+                "actionBarTabActiveText", 0xFF3390EC, tokens, st, false);
+        assertEquals(dayTabText, TelegramThemeEngine.resolveCachedDynamicOverride(
+                snap, 11, "actionBarTabActiveText", 0xFF3390EC));
+        assertEquals(3, snap.dynamicOverrideCache.size());
     }
 }

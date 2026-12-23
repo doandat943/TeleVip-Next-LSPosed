@@ -6,6 +6,7 @@ import android.graphics.Shader;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.util.Random;
@@ -41,6 +42,10 @@ public final class GothicVignetteScene implements AmbientScene {
     private LinearGradient topVeilShader = null;
     private int cachedH = -1;
     private boolean cachedLight = false;
+    private AtmosphereSprite rosePetalSprite;
+    private AtmosphereSprite silverDiamondSprite;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     @Override
     public void init(int w, int h, float density, float effectiveDensity, boolean light, long seed) {
@@ -123,30 +128,88 @@ public final class GothicVignetteScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (rosePetalSprite != null) {
+            rosePetalSprite.recycle();
+            rosePetalSprite = null;
+        }
+        if (silverDiamondSprite != null) {
+            silverDiamondSprite.recycle();
+            silverDiamondSprite = null;
+        }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (rosePetalSprite != null && silverDiamondSprite != null
+                && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        final float petalRefR = Math.max(8f, 7.6f * density);
+        final int petalBase = light ? 0xFF881337 : 0xFFBE123C;
+        final int petalAlpha = light ? 175 : 205;
+        rosePetalSprite = AtmosphereSprite.render(petalRefR, 1.45f, (c, r, localCtx) -> {
+            localCtx.fill.setColor(ContrastGuard.withAlpha(petalBase, petalAlpha));
+            localCtx.path1.rewind();
+            localCtx.path1.moveTo(0f, -r * 1.24f);
+            localCtx.path1.cubicTo(r * 1.0f, -r * 0.45f, r * 0.85f, r * 0.72f, 0f, r * 1.12f);
+            localCtx.path1.cubicTo(-r * 0.85f, r * 0.72f, -r * 1.0f, -r * 0.45f, 0f, -r * 1.24f);
+            localCtx.path1.close();
+            c.drawPath(localCtx.path1, localCtx.fill);
+            localCtx.accent.setColor(ContrastGuard.withAlpha(0xFFFDA4AF, light ? 60 : 88));
+            c.drawCircle(-r * 0.20f, -r * 0.18f, r * 0.26f, localCtx.accent);
+        });
+        final float diaRefR = Math.max(8f, 4.0f * density);
+        final int silverCol = light ? 0xFF475569 : 0xFFCBD5E1;
+        silverDiamondSprite = AtmosphereSprite.render(diaRefR, 1.35f, (c, r, localCtx) -> {
+            localCtx.stroke.setColor(silverCol);
+            localCtx.stroke.setStrokeWidth(Math.max(0.8f, r * 0.24f));
+            localCtx.path1.rewind();
+            localCtx.path1.moveTo(0f, -r);
+            localCtx.path1.lineTo(r * 0.68f, 0f);
+            localCtx.path1.lineTo(0f, r);
+            localCtx.path1.lineTo(-r * 0.68f, 0f);
+            localCtx.path1.close();
+            c.drawPath(localCtx.path1, localCtx.stroke);
+        });
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (petalCount <= 0 && emberCount <= 0) return;
         ensureVeil(h, light);
+        ensureSprites(density, light);
 
-        // Soft upper burgundy-noir atmospheric mist
+        // Soft upper burgundy-noir atmospheric mist (ctx.fill retains base alpha = sceneAlpha)
         ctx.fill.setShader(topVeilShader);
         canvas.drawRect(0f, 0f, w, h * 0.28f, ctx.fill);
         ctx.fill.setShader(null);
 
         // Ascending silver diamonds & faint rose/candle embers
+        boolean useDiaSprite = silverDiamondSprite != null && silverDiamondSprite.isValid();
         for (int i = 0; i < emberCount; i++) {
             float sway = (float) Math.sin(tSec * 1.1f + ePhase[i]) * 7f * density;
             float tw = 0.45f + 0.55f * (float) Math.sin(tSec * 2.6f + ePhase[i]);
             float r = er[i];
             if (isSilver[i]) {
-                ctx.stroke.setColor(ContrastGuard.withAlpha(light ? 0xFF475569 : 0xFFCBD5E1, Math.round((light ? 125 : 175) * tw)));
-                ctx.stroke.setStrokeWidth(Math.max(0.8f, 0.9f * density));
-                ctx.path1.reset();
-                ctx.path1.moveTo(ex[i] + sway, ey[i] - r);
-                ctx.path1.lineTo(ex[i] + sway + r * 0.68f, ey[i]);
-                ctx.path1.lineTo(ex[i] + sway, ey[i] + r);
-                ctx.path1.lineTo(ex[i] + sway - r * 0.68f, ey[i]);
-                ctx.path1.close();
-                canvas.drawPath(ctx.path1, ctx.stroke);
+                int sAlpha = Math.round((light ? 125 : 175) * tw);
+                if (useDiaSprite) {
+                    silverDiamondSprite.draw(canvas, ctx.sprite, ctx.matrix, ex[i] + sway, ey[i], r, 1f, 0f, sAlpha);
+                } else {
+                    ctx.stroke.setColor(ContrastGuard.withAlpha(light ? 0xFF475569 : 0xFFCBD5E1, sAlpha));
+                    ctx.stroke.setStrokeWidth(Math.max(0.8f, 0.9f * density));
+                    ctx.path1.rewind();
+                    ctx.path1.moveTo(ex[i] + sway, ey[i] - r);
+                    ctx.path1.lineTo(ex[i] + sway + r * 0.68f, ey[i]);
+                    ctx.path1.lineTo(ex[i] + sway, ey[i] + r);
+                    ctx.path1.lineTo(ex[i] + sway - r * 0.68f, ey[i]);
+                    ctx.path1.close();
+                    canvas.drawPath(ctx.path1, ctx.stroke);
+                }
             } else {
                 int emberCol = light ? 0xFFBE123C : 0xFFFB7185;
                 ctx.glow.setColor(ContrastGuard.withAlpha(emberCol, Math.round(45 * tw)));
@@ -157,25 +220,30 @@ public final class GothicVignetteScene implements AmbientScene {
         }
 
         // Descending 3D tumbling crimson velvet rose petals
+        boolean usePetalSprite = rosePetalSprite != null && rosePetalSprite.isValid();
         int petalBase = light ? 0xFF881337 : 0xFFBE123C;
         for (int i = 0; i < petalCount; i++) {
             float sway = (float) Math.sin(tSec * 0.85f + pPhase[i]) * 12f * density;
             float scaleX3d = 0.30f + 0.70f * Math.abs((float) Math.cos(pPitch[i]));
             float r = pr[i];
-            canvas.save();
-            canvas.translate(px[i] + sway, py[i]);
-            canvas.rotate(pAngle[i]);
-            canvas.scale(scaleX3d, 1f);
-            ctx.fill.setColor(ContrastGuard.withAlpha(petalBase, light ? 175 : 205));
-            ctx.path1.reset();
-            ctx.path1.moveTo(0f, -r * 1.24f);
-            ctx.path1.cubicTo(r * 1.0f, -r * 0.45f, r * 0.85f, r * 0.72f, 0f, r * 1.12f);
-            ctx.path1.cubicTo(-r * 0.85f, r * 0.72f, -r * 1.0f, -r * 0.45f, 0f, -r * 1.24f);
-            ctx.path1.close();
-            canvas.drawPath(ctx.path1, ctx.fill);
-            ctx.accent.setColor(ContrastGuard.withAlpha(0xFFFDA4AF, light ? 60 : 88));
-            canvas.drawCircle(-r * 0.20f, -r * 0.18f, r * 0.26f, ctx.accent);
-            canvas.restore();
+            if (usePetalSprite) {
+                rosePetalSprite.draw(canvas, ctx.sprite, ctx.matrix, px[i] + sway, py[i], r, scaleX3d, pAngle[i], 255);
+            } else {
+                canvas.save();
+                canvas.translate(px[i] + sway, py[i]);
+                canvas.rotate(pAngle[i]);
+                canvas.scale(scaleX3d, 1f);
+                ctx.fill.setColor(ContrastGuard.withAlpha(petalBase, light ? 175 : 205));
+                ctx.path1.rewind();
+                ctx.path1.moveTo(0f, -r * 1.24f);
+                ctx.path1.cubicTo(r * 1.0f, -r * 0.45f, r * 0.85f, r * 0.72f, 0f, r * 1.12f);
+                ctx.path1.cubicTo(-r * 0.85f, r * 0.72f, -r * 1.0f, -r * 0.45f, 0f, -r * 1.24f);
+                ctx.path1.close();
+                canvas.drawPath(ctx.path1, ctx.fill);
+                ctx.accent.setColor(ContrastGuard.withAlpha(0xFFFDA4AF, light ? 60 : 88));
+                canvas.drawCircle(-r * 0.20f, -r * 0.18f, r * 0.26f, ctx.accent);
+                canvas.restore();
+            }
         }
     }
 

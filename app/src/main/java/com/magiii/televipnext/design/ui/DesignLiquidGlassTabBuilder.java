@@ -11,7 +11,6 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -248,21 +247,21 @@ final class DesignLiquidGlassTabBuilder {
                 ui, translucencyCard, DesignStudioSheet.OPT_GLASS_OPACITY,
                 LiquidGlass.OPACITY_MIN, LiquidGlass.OPACITY_MAX, 5,
                 sliderGetters[0], LiquidGlass::setOpacity, v -> v + "%",
-                liveVals, 1, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 1, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[1] = LiquidGlass::getBlur;
         sliderRows[1] = addGlassSlider(
                 ui, translucencyCard, DesignStudioSheet.OPT_GLASS_BLUR,
                 LiquidGlass.BLUR_MIN, LiquidGlass.BLUR_MAX, 5,
                 sliderGetters[1], LiquidGlass::setBlur, v -> v + "%",
-                liveVals, 7, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 7, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[2] = LiquidGlass::getBubbleOpacity;
         sliderRows[2] = addGlassSlider(
                 ui, translucencyCard, DesignStudioSheet.OPT_GLASS_BUBBLE_OPACITY,
                 LiquidGlass.BUBBLE_OPACITY_MIN, LiquidGlass.BUBBLE_OPACITY_MAX, 5,
                 sliderGetters[2], LiquidGlass::setBubbleOpacity, v -> v + "%",
-                liveVals, 2, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 2, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
         page.addView(translucencyCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 5. Lens & Optics Card
@@ -275,14 +274,14 @@ final class DesignLiquidGlassTabBuilder {
                 ui, opticsCard, DesignStudioSheet.OPT_GLASS_INTENSITY,
                 LiquidGlass.INTENSITY_MIN, LiquidGlass.INTENSITY_MAX, 5,
                 sliderGetters[3], LiquidGlass::setIntensity, v -> v + "%",
-                liveVals, 3, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 3, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[4] = LiquidGlass::getThickness;
         sliderRows[4] = addGlassSlider(
                 ui, opticsCard, DesignStudioSheet.OPT_GLASS_THICKNESS,
                 LiquidGlass.THICKNESS_MIN, LiquidGlass.THICKNESS_MAX, 5,
                 sliderGetters[4], LiquidGlass::setThickness, v -> v + "%",
-                liveVals, 4, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 4, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[5] = LiquidGlass::getRefractIndex;
         sliderRows[5] = addGlassSlider(
@@ -290,21 +289,21 @@ final class DesignLiquidGlassTabBuilder {
                 LiquidGlass.REFRACT_INDEX_MIN, LiquidGlass.REFRACT_INDEX_MAX, 5,
                 sliderGetters[5], LiquidGlass::setRefractIndex,
                 v -> String.format(Locale.US, "%.2fx", v / 100f),
-                liveVals, 5, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 5, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[6] = LiquidGlass::getChromatic;
         sliderRows[6] = addGlassSlider(
                 ui, opticsCard, DesignStudioSheet.OPT_GLASS_CHROMATIC,
                 LiquidGlass.CHROMATIC_MIN, LiquidGlass.CHROMATIC_MAX, 5,
                 sliderGetters[6], LiquidGlass::setChromatic, v -> v + "%",
-                liveVals, 6, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 6, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
 
         sliderGetters[7] = LiquidGlass::getRim;
         sliderRows[7] = addGlassSlider(
                 ui, opticsCard, DesignStudioSheet.OPT_GLASS_RIM,
                 LiquidGlass.RIM_MIN, LiquidGlass.RIM_MAX, 5,
                 sliderGetters[7], LiquidGlass::setRim, v -> v + "%",
-                liveVals, 8, opticsPreview, refreshUiState, onGlassChanged);
+                liveVals, 8, opticsPreview, previewBadge, refreshUiState, onGlassChanged);
         page.addView(opticsCard, UiSheetComponents.topMarginLp(activity, 12));
 
         refreshUiState[0] = () -> {
@@ -385,21 +384,18 @@ final class DesignLiquidGlassTabBuilder {
             int[] liveVals,
             int liveValIdx,
             GlassOpticsPreviewView preview,
+            TextView previewBadge,
             Runnable[] refreshUiState,
             Runnable onChanged) {
-        final long[] lastCommitMs = {0L};
         return ui.slider(card, opt, min, max, step, getter.getAsInt(), formatter,
                 (value, fromUser, finished) -> {
                     liveVals[liveValIdx] = value;
                     preview.updateOptics(liveVals);
-                    long now = SystemClock.uptimeMillis();
-                    if (finished || !fromUser || (now - lastCommitMs[0]) >= 36L) {
-                        lastCommitMs[0] = now;
-                        setter.set(value);
-                        if (finished || !fromUser) {
-                            refreshUiState[0].run();
-                            if (finished && onChanged != null) onChanged.run();
-                        }
+                    setter.set(value);
+                    previewBadge.setText(resolveSummaryLabel());
+                    if (onChanged != null) onChanged.run();
+                    if (finished || !fromUser) {
+                        refreshUiState[0].run();
                     }
                 },
                 true);

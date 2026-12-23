@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -27,6 +28,9 @@ public final class GildedBaroqueScene implements AmbientScene {
     private final int[] kind = new int[MAX_ITEMS]; // 0=filigree star, 1=gold bokeh, 2=pearl
 
     private int activeCount = 0;
+    private AtmosphereSprite filigreeStarSprite;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     @Override
     public void init(int w, int h, float density, float effectiveDensity, boolean light, long seed) {
@@ -76,11 +80,44 @@ public final class GildedBaroqueScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (filigreeStarSprite != null) {
+            filigreeStarSprite.recycle();
+            filigreeStarSprite = null;
+        }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (filigreeStarSprite != null && filigreeStarSprite.isValid()
+                && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        final float refR = Math.max(8f, 6.8f * density);
+        final int gold = light ? 0xFFB45309 : 0xFFFBBF24;
+        final int glowA = light ? 46 : 49;
+        filigreeStarSprite = AtmosphereSprite.render(refR, 1.65f, (c, r, localCtx) -> {
+            localCtx.glow.setColor(ContrastGuard.withAlpha(gold, glowA));
+            c.drawCircle(0f, 0f, r * 1.5f, localCtx.glow);
+            localCtx.fill.setColor(gold);
+            AtmosphereVectorPrimitives.drawSparkle4(c, localCtx.fill, localCtx.path1, 0f, 0f, r);
+            localCtx.accent.setColor(0xFFFEF3C7);
+            c.drawCircle(0f, 0f, r * 0.22f, localCtx.accent);
+        });
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (activeCount <= 0) return;
         int gold = light ? 0xFFB45309 : 0xFFFBBF24;
         int cream = light ? 0xFFD97706 : 0xFFFEF3C7;
         int ruby = light ? 0xFF991B1B : 0xFFFCA5A5;
+        ensureSprites(density, light);
+        boolean useSprite = filigreeStarSprite != null && filigreeStarSprite.isValid();
 
         for (int i = 0; i < activeCount; i++) {
             float pulse = 0.48f + 0.52f * (float) Math.sin(tSec * 1.9f + pPhase[i]);
@@ -90,16 +127,21 @@ public final class GildedBaroqueScene implements AmbientScene {
             float r = pr[i];
 
             if (kind[i] == 0) {
-                canvas.save();
-                canvas.translate(x, y);
-                canvas.rotate(pAngle[i]);
-                ctx.glow.setColor(ContrastGuard.withAlpha(gold, Math.round((light ? 26 : 38) * pulse)));
-                canvas.drawCircle(0f, 0f, r * 1.5f, ctx.glow);
-                ctx.fill.setColor(ContrastGuard.withAlpha(gold, Math.round((light ? 145 : 195) * pulse)));
-                AtmosphereVectorPrimitives.drawSparkle4(canvas, ctx.fill, ctx.path1, 0f, 0f, r);
-                ctx.accent.setColor(ContrastGuard.withAlpha(0xFFFEF3C7, Math.round(190 * pulse)));
-                canvas.drawCircle(0f, 0f, r * 0.22f, ctx.accent);
-                canvas.restore();
+                int sAlpha = Math.round((light ? 145 : 195) * pulse);
+                if (useSprite) {
+                    filigreeStarSprite.draw(canvas, ctx.sprite, ctx.matrix, x, y, r, 1f, pAngle[i], sAlpha);
+                } else {
+                    canvas.save();
+                    canvas.translate(x, y);
+                    canvas.rotate(pAngle[i]);
+                    ctx.glow.setColor(ContrastGuard.withAlpha(gold, Math.round((light ? 26 : 38) * pulse)));
+                    canvas.drawCircle(0f, 0f, r * 1.5f, ctx.glow);
+                    ctx.fill.setColor(ContrastGuard.withAlpha(gold, sAlpha));
+                    AtmosphereVectorPrimitives.drawSparkle4(canvas, ctx.fill, ctx.path1, 0f, 0f, r);
+                    ctx.accent.setColor(ContrastGuard.withAlpha(0xFFFEF3C7, Math.round(190 * pulse)));
+                    canvas.drawCircle(0f, 0f, r * 0.22f, ctx.accent);
+                    canvas.restore();
+                }
             } else if (kind[i] == 1) {
                 ctx.glow.setColor(ContrastGuard.withAlpha(i % 2 == 0 ? cream : ruby, Math.round((light ? 16 : 24) * pulse)));
                 canvas.drawCircle(x, y, r, ctx.glow);

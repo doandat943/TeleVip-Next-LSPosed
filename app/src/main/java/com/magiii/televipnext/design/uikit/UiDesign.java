@@ -117,10 +117,6 @@ public final class UiDesign {
         public final int switchDisabledThumb;
 
         private Palette(ColorTokens t) {
-            this(t, false);
-        }
-
-        private Palette(ColorTokens t, boolean translucentForBackdrop) {
             this.tokens = t;
             this.style = t.material;
             this.light = t.light;
@@ -134,17 +130,15 @@ public final class UiDesign {
 
             this.baseBg = t.baseBg;
 
-            int cardAlpha = translucentForBackdrop ? (t.light ? 202 : 182) : -1;
-            int pillAlpha = translucentForBackdrop ? (t.light ? 194 : 176) : -1;
-            this.cardFillTop = cardAlpha >= 0 ? ContrastGuard.withAlpha(t.cardFillTop, cardAlpha) : t.cardFillTop;
-            this.cardFillBottom = cardAlpha >= 0 ? ContrastGuard.withAlpha(t.cardFillBottom, cardAlpha) : t.cardFillBottom;
+            this.cardFillTop = t.cardFillTop;
+            this.cardFillBottom = t.cardFillBottom;
             this.cardBorderTop = t.cardBorderTop;
             this.cardBorderBottom = t.cardBorderBottom;
             this.dialogFillTop = t.dialogFillTop;
             this.dialogFillBottom = t.dialogFillBottom;
 
-            this.pillFillTop = pillAlpha >= 0 ? ContrastGuard.withAlpha(t.pillFillTop, pillAlpha) : t.pillFillTop;
-            this.pillFillBottom = pillAlpha >= 0 ? ContrastGuard.withAlpha(t.pillFillBottom, pillAlpha) : t.pillFillBottom;
+            this.pillFillTop = t.pillFillTop;
+            this.pillFillBottom = t.pillFillBottom;
             this.pillBorderTop = t.pillBorderTop;
             this.pillBorderBottom = t.pillBorderBottom;
             this.tabThumbFill = t.tabThumbTop;
@@ -195,16 +189,12 @@ public final class UiDesign {
             return new Palette(PaletteEngine.resolve(light, material));
         }
 
-        public static Palette of(ColorTokens tokens) {
-            return new Palette(tokens);
+        public static Palette of(boolean light, com.magiii.televipnext.design.atmosphere.AtmospherePack backdropPack) {
+            return new Palette(PaletteEngine.resolveForBackdrop(light, backdropPack));
         }
 
-        /**
-         * Returns a copy with lightly translucent card and pill fills so a full-bleed
-         * {@code AtmosphereBackdropView} glows cleanly behind cards while modal dialogs stay opaque.
-         */
-        public Palette withTranslucentCardsForBackdrop() {
-            return new Palette(this.tokens, true);
+        public static Palette of(ColorTokens tokens) {
+            return new Palette(tokens);
         }
     }
 
@@ -1047,7 +1037,9 @@ public final class UiDesign {
             for (int i = 0; i < labels.length; i++) {
                 float weight = Math.max(0f, 1f - Math.abs(i - currentPos));
                 int color = (int) labelColorEval.evaluate(weight, palette.textSecondary, activeTextColor);
-                labels[i].setTextColor(color);
+                if (labels[i].getCurrentTextColor() != color) {
+                    labels[i].setTextColor(color);
+                }
             }
             invalidate();
         }
@@ -1119,6 +1111,7 @@ public final class UiDesign {
         private int selectedIndex = 0;
         private float currentPos = 0f;
         private ValueAnimator thumbAnim;
+        private boolean externalDragDriven;
         private OnTabSelectedListener listener;
 
         public SegmentedTabBar(Context ctx, String[] titles, Palette palette, int initialIndex) {
@@ -1169,7 +1162,9 @@ public final class UiDesign {
                     if (idx != selectedIndex) {
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                     }
-                    setSelectedTab(idx, true);
+                    if (!externalDragDriven || listener == null) {
+                        setSelectedTab(idx, true);
+                    }
                     if (listener != null) listener.onTabSelected(idx);
                 });
                 labels[i] = tv;
@@ -1200,6 +1195,10 @@ public final class UiDesign {
             invalidate();
         }
 
+        public void setExternalDragDriven(boolean external) {
+            this.externalDragDriven = external;
+        }
+
         public void setOnTabSelectedListener(OnTabSelectedListener listener) {
             this.listener = listener;
         }
@@ -1215,7 +1214,9 @@ public final class UiDesign {
             for (int i = 0; i < labels.length; i++) {
                 float weight = Math.max(0f, 1f - Math.abs(i - currentPos));
                 int color = (int) labelColorEval.evaluate(weight, palette.textSecondary, palette.tabThumbActiveText);
-                labels[i].setTextColor(color);
+                if (labels[i].getCurrentTextColor() != color) {
+                    labels[i].setTextColor(color);
+                }
             }
             invalidate();
         }
@@ -1287,6 +1288,7 @@ public final class UiDesign {
         private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF trackRect = new RectF();
+        private final RectF tempRect = new RectF();
         private final ArgbEvaluator colorEval = new ArgbEvaluator();
         private int gradientWidth = -1;
         private ValueAnimator anim;
@@ -1384,11 +1386,13 @@ public final class UiDesign {
                 float disR = (style == MaterialSpec.SwitchStyle.BRUTAL_BOX) ? h * 0.24f
                         : (style == MaterialSpec.SwitchStyle.HUD_TECH ? h * 0.20f : r);
                 trackPaint.setStyle(Paint.Style.FILL);
-                trackPaint.setColor(palette.switchDisabledTrack);
+                trackPaint.setColor(checked
+                        ? ContrastGuard.blend(palette.switchDisabledTrack, palette.accentBlue, 0.45f)
+                        : palette.switchDisabledTrack);
                 canvas.drawRoundRect(trackRect, disR, disR, trackPaint);
                 thumbPaint.setStyle(Paint.Style.FILL);
                 thumbPaint.setColor(palette.switchDisabledThumb);
-                canvas.drawCircle(startX, cy, thumbR, thumbPaint);
+                canvas.drawCircle(checked ? endX : startX, cy, thumbR, thumbPaint);
                 return;
             }
 
@@ -1409,14 +1413,14 @@ public final class UiDesign {
 
                 float tr = thumbR * 0.90f;
                 float tc = h * 0.16f;
-                RectF tRect = new RectF(cx - tr, cy - tr, cx + tr, cy + tr);
+                tempRect.set(cx - tr, cy - tr, cx + tr, cy + tr);
                 thumbPaint.setStyle(Paint.Style.FILL);
                 thumbPaint.setColor(palette.tokens.switchThumb);
-                canvas.drawRoundRect(tRect, tc, tc, thumbPaint);
+                canvas.drawRoundRect(tempRect, tc, tc, thumbPaint);
                 thumbPaint.setStyle(Paint.Style.STROKE);
                 thumbPaint.setStrokeWidth(Math.max(1.4f, 1.4f * d));
                 thumbPaint.setColor(palette.cardBorderTop);
-                canvas.drawRoundRect(tRect, tc, tc, thumbPaint);
+                canvas.drawRoundRect(tempRect, tc, tc, thumbPaint);
                 thumbPaint.setStyle(Paint.Style.FILL);
                 return;
             }
@@ -1425,15 +1429,15 @@ public final class UiDesign {
                 float railH = h * 0.44f;
                 float railTop = cy - railH * 0.5f;
                 float railR = railH * 0.5f;
-                RectF railRect = new RectF(pad * 0.5f, railTop, w - pad * 0.5f, railTop + railH);
+                tempRect.set(pad * 0.5f, railTop, w - pad * 0.5f, railTop + railH);
                 int railColor = (int) colorEval.evaluate(progress, palette.pillFillTop, palette.accentBlue);
                 trackPaint.setStyle(Paint.Style.FILL);
                 trackPaint.setColor(railColor);
-                canvas.drawRoundRect(railRect, railR, railR, trackPaint);
+                canvas.drawRoundRect(tempRect, railR, railR, trackPaint);
                 trackPaint.setStyle(Paint.Style.STROKE);
                 trackPaint.setStrokeWidth(Math.max(1f, d));
                 trackPaint.setColor(progress > 0.5f ? palette.accentBlue : palette.cardBorderTop);
-                canvas.drawRoundRect(railRect, railR, railR, trackPaint);
+                canvas.drawRoundRect(tempRect, railR, railR, trackPaint);
                 trackPaint.setStyle(Paint.Style.FILL);
 
                 float er = h * 0.36f;
@@ -1482,10 +1486,10 @@ public final class UiDesign {
                 float hPad = h * 0.16f;
                 float hx = hPad + barW * 0.5f + ((w - hPad * 2f - barW) * progress);
                 float corner = barW * 0.32f;
-                RectF barRect = new RectF(hx - barW * 0.5f, cy - barH * 0.5f, hx + barW * 0.5f, cy + barH * 0.5f);
+                tempRect.set(hx - barW * 0.5f, cy - barH * 0.5f, hx + barW * 0.5f, cy + barH * 0.5f);
                 thumbPaint.setStyle(Paint.Style.FILL);
                 thumbPaint.setColor(palette.tokens.switchThumb);
-                canvas.drawRoundRect(barRect, corner, corner, thumbPaint);
+                canvas.drawRoundRect(tempRect, corner, corner, thumbPaint);
                 return;
             }
 
@@ -1534,6 +1538,7 @@ public final class UiDesign {
         private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumbBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF tempRect = new RectF();
         private int value;
         private int startValue;
         private float downX;
@@ -1752,21 +1757,21 @@ public final class UiDesign {
 
             if (switchStyle == MaterialSpec.SwitchStyle.BRUTAL_BOX) {
                 float boxR = 4f * d;
-                RectF box = new RectF(cx - thumbR, cy - thumbR, cx + thumbR, cy + thumbR);
+                tempRect.set(cx - thumbR, cy - thumbR, cx + thumbR, cy + thumbR);
                 thumbPaint.setColor(palette.tokens.switchThumb);
-                canvas.drawRoundRect(box, boxR, boxR, thumbPaint);
+                canvas.drawRoundRect(tempRect, boxR, boxR, thumbPaint);
                 thumbBorderPaint.setStrokeWidth(Math.max(1.6f, 1.6f * d));
                 thumbBorderPaint.setColor(palette.cardBorderTop);
-                canvas.drawRoundRect(box, boxR, boxR, thumbBorderPaint);
+                canvas.drawRoundRect(tempRect, boxR, boxR, thumbBorderPaint);
             } else if (switchStyle == MaterialSpec.SwitchStyle.HUD_TECH) {
                 float bw = 9f * d;
                 float bh = (dragging ? 22f : 19f) * d;
-                RectF bar = new RectF(cx - bw * 0.5f, cy - bh * 0.5f, cx + bw * 0.5f, cy + bh * 0.5f);
+                tempRect.set(cx - bw * 0.5f, cy - bh * 0.5f, cx + bw * 0.5f, cy + bh * 0.5f);
                 thumbPaint.setColor(palette.tokens.switchThumb);
-                canvas.drawRoundRect(bar, 2.5f * d, 2.5f * d, thumbPaint);
+                canvas.drawRoundRect(tempRect, 2.5f * d, 2.5f * d, thumbPaint);
                 thumbBorderPaint.setStrokeWidth(Math.max(1.2f, 1.2f * d));
                 thumbBorderPaint.setColor(palette.accentBlue);
-                canvas.drawRoundRect(bar, 2.5f * d, 2.5f * d, thumbBorderPaint);
+                canvas.drawRoundRect(tempRect, 2.5f * d, 2.5f * d, thumbBorderPaint);
             } else {
                 canvas.drawCircle(cx, cy + 1.2f * d, thumbR, shadowPaint);
                 thumbPaint.setColor(palette.tokens.switchThumb);

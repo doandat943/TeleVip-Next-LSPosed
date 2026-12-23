@@ -75,22 +75,26 @@ public final class VietnamNonLaPack {
         AtmosphereVectorPrimitives.drawStar(canvas, ctx.fill, ctx.path1, 0f, -2.5f, 1.15f, 0.50f, 5);
     }
 
+    private static final float[] BAMBOO_LEN_DP = {17f, 14f, 14.5f, 11.5f};
+    private static final float[] BAMBOO_OX_DP = {0f, 10f, 4f, 18f};
+    private static final float[] BAMBOO_OY_DP = {0f, 2f, 1f, 4f};
+    private static final float[] BAMBOO_DEGS = {22f, 44f, 10f, 30f};
+    private static final float[] BAMBOO_DEGS_MIRROR = {158f, 136f, 170f, 150f};
+
     private static void drawBambooCluster(Canvas canvas, float ax, float ay, float d, boolean mirror, boolean light, AtmosphereDrawContext ctx) {
         float dir = mirror ? -1f : 1f;
         int darkLeaf = light ? 0xD415803D : 0xD810B981;
         int brightLeaf = light ? 0xE616A34A : 0xEB34D399;
-        float[] lens = {17f * d, 14f * d, 14.5f * d, 11.5f * d};
-        float[] ox = {0f, dir * 10f * d, dir * 4f * d, dir * 18f * d};
-        float[] oy = {0f, 2f * d, 1f * d, 4f * d};
-        float[] degs = mirror ? new float[]{158f, 136f, 170f, 150f} : new float[]{22f, 44f, 10f, 30f};
+        float[] degs = mirror ? BAMBOO_DEGS_MIRROR : BAMBOO_DEGS;
         for (int i = 0; i < 4; i++) {
+            float len = BAMBOO_LEN_DP[i] * d;
             canvas.save();
-            canvas.translate(ax + ox[i], ay + oy[i]);
+            canvas.translate(ax + dir * BAMBOO_OX_DP[i] * d, ay + BAMBOO_OY_DP[i] * d);
             canvas.rotate(degs[i]);
             ctx.path1.reset();
             ctx.path1.moveTo(0f, 0f);
-            ctx.path1.quadTo(lens[i] * 0.5f, -lens[i] * 0.23f, lens[i], 0f);
-            ctx.path1.quadTo(lens[i] * 0.5f, lens[i] * 0.23f, 0f, 0f);
+            ctx.path1.quadTo(len * 0.5f, -len * 0.23f, len, 0f);
+            ctx.path1.quadTo(len * 0.5f, len * 0.23f, 0f, 0f);
             ctx.path1.close();
             ctx.fill.setColor(i < 2 ? darkLeaf : brightLeaf);
             canvas.drawPath(ctx.path1, ctx.fill);

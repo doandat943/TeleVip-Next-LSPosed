@@ -6,6 +6,7 @@ import android.graphics.RadialGradient;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.atmosphere.core.backdrop.BackdropPrimitives.BaseBackdropScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -46,6 +47,11 @@ public final class CultureBackdrops {
         private LinearGradient skyShader;
         private RadialGradient haloShader;
         private float angleDeg = 0f;
+        private AtmosphereSprite mandalaSprite;
+        private int mandalaCacheW = -1;
+        private int mandalaCacheH = -1;
+        private boolean mandalaCacheLight;
+        private float mandalaCacheD = -1f;
 
         @Override
         public void step(float dt, float tSec, int w, int h, float density) {
@@ -53,7 +59,7 @@ public final class CultureBackdrops {
         }
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFDF8EE, 0xFFECFDF5, 0xFFF7F1E1}
@@ -72,7 +78,6 @@ public final class CultureBackdrops {
             int gold = light ? 0x6EB45309 : 0x80FBBF24;
             int emerald = light ? 0x55047857 : 0x6634D399;
 
-            // Ornate illuminated Mushaf double border + pointed ogee arch framing viewport
             float pad = 10f * d;
             ctx.stroke.setColor(gold);
             ctx.stroke.setStrokeWidth(Math.max(1.2f, 1.5f * d));
@@ -83,34 +88,83 @@ public final class CultureBackdrops {
             ctx.rect1.set(pad + 5f * d, pad + 5f * d, w - pad - 5f * d, h - pad - 5f * d);
             canvas.drawRoundRect(ctx.rect1, 10f * d, 10f * d, ctx.stroke);
 
-            // Grand central interlaced 8/12-point Rub el Hizb geometric mandala (non-figurative)
             float mr = Math.min(w, h) * 0.36f;
-            canvas.save();
-            canvas.translate(w * 0.5f, h * 0.52f);
-            canvas.rotate(angleDeg);
-            AtmosphereVectorPrimitives.drawRubElHizb(canvas, ctx.fill, ctx.stroke, ctx.rect1,
-                    0f, 0f, mr, 0x00000000, ContrastGuard.withAlpha(gold, light ? 60 : 72), 1.4f * d);
-            canvas.rotate(22.5f);
-            AtmosphereVectorPrimitives.drawRubElHizb(canvas, ctx.fill, ctx.stroke, ctx.rect1,
-                    0f, 0f, mr * 0.78f, 0x00000000, ContrastGuard.withAlpha(emerald, light ? 52 : 68), 1.1f * d);
-            canvas.restore();
             ctx.stroke.setColor(ContrastGuard.withAlpha(gold, light ? 44 : 58));
             ctx.stroke.setStrokeWidth(1.0f * d);
             canvas.drawCircle(w * 0.5f, h * 0.52f, mr * 1.02f, ctx.stroke);
+        }
 
-            // Warm pierced Fanous glow pools hanging in upper corners
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            int gold = light ? 0x6EB45309 : 0x80FBBF24;
+            int emerald = light ? 0x55047857 : 0x6634D399;
+            float mr = Math.min(w, h) * 0.36f;
+            ensureMandalaSprite(w, h, d, light, mr, gold, emerald);
+            if (mandalaSprite != null && mandalaSprite.isValid()) {
+                mandalaSprite.draw(canvas, ctx.sprite, ctx.matrix, w * 0.5f, h * 0.52f, mr, 1f, angleDeg, 255);
+            } else {
+                canvas.save();
+                canvas.translate(w * 0.5f, h * 0.52f);
+                canvas.rotate(angleDeg);
+                drawMandalaGeometry(canvas, mr, d, light, gold, emerald, ctx);
+                canvas.restore();
+            }
+
             float pulse = 0.78f + 0.22f * (float) Math.sin(tSec * 1.6f);
             ctx.glow.setColor(ContrastGuard.withAlpha(0xFFF59E0B, Math.round((light ? 34 : 52) * pulse)));
             canvas.drawCircle(w * 0.14f, h * 0.17f, 44f * d, ctx.glow);
             canvas.drawCircle(w * 0.86f, h * 0.17f, 44f * d, ctx.glow);
         }
+
+        private void ensureMandalaSprite(int w, int h, float d, boolean light, float mr, int gold, int emerald) {
+            if (mandalaCacheW == w && mandalaCacheH == h && mandalaCacheLight == light
+                    && Math.abs(mandalaCacheD - d) < 0.001f
+                    && mandalaSprite != null && mandalaSprite.isValid()) {
+                return;
+            }
+            release();
+            mandalaCacheW = w;
+            mandalaCacheH = h;
+            mandalaCacheLight = light;
+            mandalaCacheD = d;
+            mandalaSprite = AtmosphereSprite.render(mr, 1.08f, 896,
+                    (c, r, localCtx) -> drawMandalaGeometry(
+                            c, r, d * (r / Math.max(1f, mr)), light, gold, emerald, localCtx));
+        }
+
+        private static void drawMandalaGeometry(
+                Canvas canvas, float mr, float d, boolean light, int gold, int emerald, AtmosphereDrawContext ctx) {
+            AtmosphereVectorPrimitives.drawRubElHizb(canvas, ctx.fill, ctx.stroke, ctx.rect1,
+                    0f, 0f, mr, 0x00000000, ContrastGuard.withAlpha(gold, light ? 60 : 72), 1.4f * d);
+            canvas.rotate(22.5f);
+            AtmosphereVectorPrimitives.drawRubElHizb(canvas, ctx.fill, ctx.stroke, ctx.rect1,
+                    0f, 0f, mr * 0.78f, 0x00000000, ContrastGuard.withAlpha(emerald, light ? 52 : 68), 1.1f * d);
+        }
+
+        @Override
+        public void release() {
+            if (mandalaSprite != null) {
+                mandalaSprite.recycle();
+                mandalaSprite = null;
+            }
+            mandalaCacheW = -1;
+            mandalaCacheH = -1;
+            mandalaCacheD = -1f;
+        }
     }
 
     private static final class JapanSakuraBackdrop extends BaseBackdropScene {
+        private static final float[] BX = {0.07f, 0.16f, 0.26f, 0.36f, 0.90f, 0.80f, 0.70f};
+        private static final float[] BY = {0.11f, 0.14f, 0.13f, 0.20f, 0.12f, 0.16f, 0.22f};
         private LinearGradient skyShader;
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public boolean isAnimated() {
+            return false;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFCE7F3, 0xFFFFF1F2, 0xFFE0F2FE}
@@ -176,11 +230,9 @@ public final class CultureBackdrops {
             canvas.drawPath(ctx.path3, ctx.stroke);
 
             float br = Math.min(w, h) * 0.044f;
-            float[] bx = {0.07f, 0.16f, 0.26f, 0.36f, 0.90f, 0.80f, 0.70f};
-            float[] by = {0.11f, 0.14f, 0.13f, 0.20f, 0.12f, 0.16f, 0.22f};
-            for (int i = 0; i < bx.length; i++) {
+            for (int i = 0; i < BX.length; i++) {
                 AtmosphereVectorPrimitives.drawSculptedBlossom(canvas, ctx.fill, ctx.accent, ctx.path1,
-                        w * bx[i], h * by[i], br * (0.85f + (i % 3) * 0.14f),
+                        w * BX[i], h * BY[i], br * (0.85f + (i % 3) * 0.14f),
                         i % 2 == 0 ? 0xCCF472B6 : 0xCCF9A8D4, 0xFFFCE7F3, 0xFFDB2777, true);
             }
         }
@@ -189,9 +241,16 @@ public final class CultureBackdrops {
     private static final class KoreaAutumnBackdrop extends BaseBackdropScene {
         private LinearGradient skyShader;
         private static final float[] HILLS = {0f, 0.86f, 0.24f, 0.79f, 0.52f, 0.85f, 0.78f, 0.78f, 1f, 0.84f};
+        private static final float[] LX = {0.06f, 0.16f, 0.28f, 0.94f, 0.84f, 0.72f};
+        private static final float[] LY = {0.12f, 0.17f, 0.13f, 0.13f, 0.18f, 0.14f};
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public boolean isAnimated() {
+            return false;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFFF7ED, 0xFFFEE2E2, 0xFFFEF3C7}
@@ -220,11 +279,9 @@ public final class CultureBackdrops {
 
             // Sweeping crimson maple & golden ginkgo boughs in upper corners
             float lr = Math.min(w, h) * 0.048f;
-            float[] lx = {0.06f, 0.16f, 0.28f, 0.94f, 0.84f, 0.72f};
-            float[] ly = {0.12f, 0.17f, 0.13f, 0.13f, 0.18f, 0.14f};
-            for (int i = 0; i < lx.length; i++) {
+            for (int i = 0; i < LX.length; i++) {
                 canvas.save();
-                canvas.translate(w * lx[i], h * ly[i]);
+                canvas.translate(w * LX[i], h * LY[i]);
                 canvas.rotate(i * 22f - 28f);
                 if (i % 2 == 0) {
                     AtmosphereVectorPrimitives.drawMapleLeaf(canvas, ctx.fill, ctx.stroke, ctx.path1,
@@ -244,7 +301,12 @@ public final class CultureBackdrops {
         private static final float[] DUNES = {0f, 0.85f, 0.30f, 0.80f, 0.65f, 0.86f, 1f, 0.81f};
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public boolean isAnimated() {
+            return false;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             float sunX = w * 0.50f;
             float sunY = h * 0.58f;
             float sunR = Math.min(w, h) * 0.20f;
@@ -317,7 +379,7 @@ public final class CultureBackdrops {
         private static final float[] FJORD_NEAR = {0f, 0.83f, 0.20f, 0.71f, 0.38f, 0.84f, 0.64f, 0.74f, 0.82f, 0.82f, 1f, 0.73f};
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFCCFBF1, 0xFFE0F2FE, 0xFFE0E7FF}
@@ -332,22 +394,25 @@ public final class CultureBackdrops {
             canvas.drawRect(0f, 0f, w, h, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
 
-            // Jagged snow-dusted Nordic fjord peaks
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, FJORD_FAR,
                     light ? 0x500F766E : 0xCC0A1D2D);
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, FJORD_NEAR,
                     light ? 0x70115E59 : 0xEE06121E);
 
-            // Shimmering arctic fjord mirror lake reflecting aurora hues
             float lakeY = h * 0.83f;
             ctx.fill.setShader(lakeShader);
             canvas.drawRect(0f, lakeY, w, h, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float lakeY = h * 0.83f;
             ctx.stroke.setStrokeWidth(Math.max(0.8f, 1.1f * d));
+            ctx.stroke.setColor(ContrastGuard.withAlpha(light ? 0xFF0D9488 : 0xFF5EEAD4, light ? 52 : 76));
             for (int i = 0; i < 6; i++) {
                 float ry = lakeY + (i + 1) * ((h - lakeY) / 7f);
                 float dx = (float) Math.sin(tSec * 1.1f + i * 1.3f) * 14f * d;
-                ctx.stroke.setColor(ContrastGuard.withAlpha(light ? 0xFF0D9488 : 0xFF5EEAD4, light ? 52 : 76));
                 canvas.drawLine(w * 0.14f + dx, ry, w * 0.86f - dx, ry, ctx.stroke);
             }
         }

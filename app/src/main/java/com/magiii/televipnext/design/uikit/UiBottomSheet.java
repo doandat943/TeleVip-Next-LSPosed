@@ -93,6 +93,7 @@ public final class UiBottomSheet {
         void clearBindings();
         void prepareBeforePresent();
         void onPresented();
+        default String getTargetOptionId() { return null; }
     }
 
     private static volatile SheetNavigationHost navigationHost;
@@ -122,6 +123,14 @@ public final class UiBottomSheet {
 
         public void setOnTabChangedListener(OnTabChangedListener listener) {
             pager.onTabChanged = listener;
+        }
+
+        public void setOnTabPrepareListener(java.util.function.IntConsumer listener) {
+            pager.onTabPrepare = listener;
+        }
+
+        public int getCurrentTab() {
+            return pager.currentTab;
         }
 
         public int getScrollY(int index) {
@@ -415,6 +424,7 @@ public final class UiBottomSheet {
             int statusTop = UiDesign.resolveSystemBarTopInset(insets, getStatusBarHeight(activity));
             if (statusTop != appliedStatusInsetTop) {
                 appliedStatusInsetTop = statusTop;
+                lastLayoutExpandPx = -1;
                 applyExpansionVisuals();
                 dragSheet.requestLayout();
             }
@@ -509,6 +519,7 @@ public final class UiBottomSheet {
     public UiBottomSheet setFixedHeight(boolean fixed) {
         if (this.fixedHeight != fixed) {
             this.fixedHeight = fixed;
+            this.lastLayoutExpandPx = -1;
             dragSheet.requestLayout();
         }
         return this;
@@ -1297,8 +1308,6 @@ public final class UiBottomSheet {
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.setClipToPadding(false);
-        sv.setVerticalFadingEdgeEnabled(true);
-        sv.setFadingEdgeLength(AndroidHelpers.dp(ctx, 10));
         // Prevent lower-card EditTexts / selectable TextViews from stealing initial focus & scrolling past top cards
         sv.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         sv.setFocusable(true);
@@ -1611,12 +1620,15 @@ public final class UiBottomSheet {
         return expansionProgress * dragSheet.getExpansionSpanPx();
     }
 
+    private int lastLayoutExpandPx = -1;
+
     void setExpansionProgress(float progress) {
         float clamped = Math.max(0f, Math.min(1f, progress));
-        boolean changed = Math.abs(clamped - this.expansionProgress) >= 0.0005f;
         this.expansionProgress = clamped;
         applyExpansionVisuals();
-        if (changed) {
+        int nextExpandPx = Math.round(clamped * dragSheet.getExpansionSpanPx());
+        if (lastLayoutExpandPx < 0 || Math.abs(nextExpandPx - lastLayoutExpandPx) >= 1) {
+            lastLayoutExpandPx = nextExpandPx;
             dragSheet.requestLayout();
         }
     }
@@ -1658,6 +1670,10 @@ public final class UiBottomSheet {
 
     ScrollView getActiveScrollView() {
         return activeScrollView;
+    }
+
+    public String getPendingNavigationTarget() {
+        return navSession != null ? navSession.getTargetOptionId() : null;
     }
 
     void onRootTabScrollViewChanged(ScrollView sv) {

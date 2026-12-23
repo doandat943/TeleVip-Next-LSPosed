@@ -175,6 +175,8 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, BbdState> BBD_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final WeakHashMap<Object, BbdState> MAIN_BBD_STATES = new WeakHashMap<>();
+    private static volatile boolean bbdOffMainWritten;
     private static final Map<Object, Integer> FRAGMENT_APPLIED_GEN =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, BlurNodeRecord> LIVE_BLUR_NODES =
@@ -189,6 +191,7 @@ public class LiquidGlass {
     private static final ThreadLocal<Integer> IN_BBD_RECORD_DEPTH = new ThreadLocal<>();
     private static volatile int shaderPatchSupport = 0; // 0 = unknown, 1 = supported, -1 = disabled
     private static volatile boolean bbdOpacityHooked;
+    private static volatile boolean hasMutatedAnyBbd;
     private static volatile Method cachedCanBlurChatMethod;
     private static volatile Method cachedCaptureSetDownsamples;
     private static volatile Field cachedCaptureGlassDownsampleField;
@@ -209,14 +212,31 @@ public class LiquidGlass {
     }
 
     private static BbdState getOrCreateBbdState(Object target) {
+        boolean onMain = MainThread.isMainThread();
+        if (onMain && !bbdOffMainWritten) {
+            BbdState fast = MAIN_BBD_STATES.get(target);
+            if (fast != null) {
+                return fast;
+            }
+        }
         synchronized (BBD_STATES) {
             BbdState state = BBD_STATES.get(target);
             if (state == null) {
                 state = new BbdState();
                 BBD_STATES.put(target, state);
+                hasMutatedAnyBbd = true;
+            }
+            if (onMain) {
+                MAIN_BBD_STATES.put(target, state);
+            } else {
+                bbdOffMainWritten = true;
             }
             return state;
         }
+    }
+
+    static int getConfigGeneration() {
+        return configGeneration;
     }
 
     private static final class BlurNodeRecord {
@@ -1416,7 +1436,7 @@ public class LiquidGlass {
                 Object target = param.thisObject;
                 if (target == null) return;
                 TuningSnapshot snap = getSnapshot();
-                if (!snap.expandAll && snap.opacity == DEFAULT_OPACITY && BBD_STATES.isEmpty()) {
+                if (!snap.expandAll && snap.opacity == DEFAULT_OPACITY && !hasMutatedAnyBbd) {
                     return;
                 }
                 try {

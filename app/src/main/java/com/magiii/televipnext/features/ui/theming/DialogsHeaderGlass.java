@@ -53,14 +53,24 @@ final class DialogsHeaderGlass {
     private static volatile boolean hooksInstalled;
     private static volatile boolean searchProgressChecked;
     private static volatile Field cachedSearchProgressField;
+    private static volatile boolean hasAnyLiveHeader;
+    private static volatile WeakReference<View> lastFastActionBar;
+    private static volatile HeaderState lastFastState;
+    private static volatile WeakReference<Object> lastFastDialogs;
+    private static volatile HeaderState lastFastDialogsState;
 
     private DialogsHeaderGlass() {}
 
     private static final class HeaderState {
+        final WeakReference<Object> dialogsRef;
         final WeakReference<ViewGroup> actionBarRef;
         boolean origStateSaved;
         boolean pillsConfigured;
         int activeStyle = LiquidGlass.HEADER_STYLE_OFF;
+        int syncedGen = Integer.MIN_VALUE;
+        int lastBarW = -1;
+        int lastBarH = -1;
+        int lastBarAlpha = -1;
         Object glassTitleDrawable;
         Object glassBackDrawable;
         Object glassMenuDrawable;
@@ -82,8 +92,50 @@ final class DialogsHeaderGlass {
         float lastHeaderGlassAlpha = 1f;
         boolean headerGlassAlphaMutated;
 
-        HeaderState(ViewGroup actionBar) {
+        HeaderState(Object dialogsActivity, ViewGroup actionBar) {
+            this.dialogsRef = new WeakReference<>(dialogsActivity);
             this.actionBarRef = new WeakReference<>(actionBar);
+        }
+    }
+
+    private static HeaderState lookupFastHeaderState(View ab) {
+        if (!hasAnyLiveHeader || ab == null) return null;
+        WeakReference<View> fastAbRef = lastFastActionBar;
+        if (fastAbRef != null && fastAbRef.get() == ab) {
+            HeaderState fast = lastFastState;
+            if (fast != null) return fast;
+        }
+        WeakReference<Object> daRef = ACTION_BAR_TO_DIALOGS.get(ab);
+        Object da = daRef != null ? daRef.get() : null;
+        if (da == null) return null;
+        HeaderState state = LIVE_HEADERS.get(da);
+        if (state != null) {
+            lastFastActionBar = new WeakReference<>(ab);
+            lastFastState = state;
+        }
+        return state;
+    }
+
+    private static HeaderState lookupFastDialogsState(Object da) {
+        if (da == null) return null;
+        WeakReference<Object> fastDaRef = lastFastDialogs;
+        if (fastDaRef != null && fastDaRef.get() == da) {
+            HeaderState fast = lastFastDialogsState;
+            if (fast != null) return fast;
+        }
+        HeaderState state = LIVE_HEADERS.get(da);
+        if (state != null) {
+            lastFastDialogs = new WeakReference<>(da);
+            lastFastDialogsState = state;
+        }
+        return state;
+    }
+
+    private static void clearFastHeaderCacheFor(View ab) {
+        WeakReference<View> fastAbRef = lastFastActionBar;
+        if (fastAbRef != null && fastAbRef.get() == ab) {
+            lastFastActionBar = null;
+            lastFastState = null;
         }
     }
 
@@ -306,6 +358,15 @@ final class DialogsHeaderGlass {
                         if (ab != null) {
                             ACTION_BAR_TO_DIALOGS.remove(ab);
                         }
+                        if (lastFastState == removed || (ab != null && lastFastActionBar != null && lastFastActionBar.get() == ab)) {
+                            lastFastActionBar = null;
+                            lastFastState = null;
+                        }
+                        if (lastFastDialogsState == removed || (lastFastDialogs != null && lastFastDialogs.get() == da)) {
+                            lastFastDialogs = null;
+                            lastFastDialogsState = null;
+                        }
+                        hasAnyLiveHeader = !ACTION_BAR_TO_DIALOGS.isEmpty();
                     }
                 }
             });
@@ -315,11 +376,8 @@ final class DialogsHeaderGlass {
             HMethod.hookMethod(syms.abUpdateColors, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) return;
-                    WeakReference<Object> daRef = ACTION_BAR_TO_DIALOGS.get(param.thisObject);
-                    Object da = daRef != null ? daRef.get() : null;
-                    if (da == null) return;
-                    HeaderState state = LIVE_HEADERS.get(da);
+                    if (!hasAnyLiveHeader || !(param.thisObject instanceof View)) return;
+                    HeaderState state = lookupFastHeaderState((View) param.thisObject);
                     if (state != null && state.activeStyle == LiquidGlass.HEADER_STYLE_BAR
                             && state.glassBarDrawable != null) {
                         try {
@@ -337,13 +395,12 @@ final class DialogsHeaderGlass {
             HMethod.hookMethod(abDispatchDraw, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) return;
+                    if (!hasAnyLiveHeader || !(param.thisObject instanceof View)) return;
                     View ab = (View) param.thisObject;
-                    WeakReference<Object> daRef = ACTION_BAR_TO_DIALOGS.get(ab);
-                    Object da = daRef != null ? daRef.get() : null;
-                    if (da == null) return;
-                    HeaderState state = LIVE_HEADERS.get(da);
+                    HeaderState state = lookupFastHeaderState(ab);
                     if (state == null || state.activeStyle == LiquidGlass.HEADER_STYLE_OFF) return;
+                    Object da = state.dialogsRef.get();
+                    if (da == null) return;
                     try {
                         float sp = getDialogsSearchProgress(da);
                         boolean sfv = isSearchFieldVisible(syms, ab);
@@ -357,8 +414,16 @@ final class DialogsHeaderGlass {
                                 int w = ab.getWidth();
                                 int h = ab.getHeight();
                                 if (w > 0 && h > 0) {
-                                    barDr.setBounds(0, 0, w, h);
-                                    barDr.setAlpha(LiquidGlass.clamp(Math.round(255f * factor), 0, 255));
+                                    if (w != state.lastBarW || h != state.lastBarH) {
+                                        barDr.setBounds(0, 0, w, h);
+                                        state.lastBarW = w;
+                                        state.lastBarH = h;
+                                    }
+                                    int barAlpha = LiquidGlass.clamp(Math.round(255f * factor), 0, 255);
+                                    if (barAlpha != state.lastBarAlpha) {
+                                        barDr.setAlpha(barAlpha);
+                                        state.lastBarAlpha = barAlpha;
+                                    }
                                     barDr.draw((Canvas) param.args[0]);
                                 }
                             }
@@ -438,13 +503,21 @@ final class DialogsHeaderGlass {
                 try {
                     Object da = syms.contentViewDialogsField.get(param.thisObject);
                     if (da == null) return;
-                    if (syncDialogsHeader(da, LiquidGlass.getSnapshot()) != LiquidGlass.HEADER_STYLE_OFF) {
-                        ViewGroup ab = getDialogsActionBar(syms, da);
+                    HeaderState cached = lookupFastDialogsState(da);
+                    int activeStyle;
+                    if (cached != null && cached.syncedGen == LiquidGlass.getConfigGeneration()
+                            && cached.activeStyle != LiquidGlass.HEADER_STYLE_OFF) {
+                        activeStyle = cached.activeStyle;
+                    } else {
+                        activeStyle = syncDialogsHeader(da, LiquidGlass.getSnapshot());
+                        cached = lookupFastDialogsState(da);
+                    }
+                    if (activeStyle != LiquidGlass.HEADER_STYLE_OFF) {
+                        ViewGroup ab = cached != null ? cached.actionBarRef.get() : getDialogsActionBar(syms, da);
                         float sp = getDialogsSearchProgress(da);
                         boolean sfv = isSearchFieldVisible(syms, ab);
-                        HeaderState state = LIVE_HEADERS.get(da);
-                        if (ab != null && state != null
-                                && Math.abs(state.lastHeaderGlassAlpha
+                        if (ab != null && cached != null
+                                && Math.abs(cached.lastHeaderGlassAlpha
                                         - LiquidGlass.computeDialogsHeaderGlassAlpha(sp, sfv)) > 0.001f) {
                             ab.invalidate();
                         }
@@ -521,13 +594,17 @@ final class DialogsHeaderGlass {
         synchronized (LIVE_HEADERS) {
             state = LIVE_HEADERS.get(da);
             if (state == null || state.actionBarRef.get() != ab) {
-                state = new HeaderState(ab);
+                state = new HeaderState(da, ab);
                 LIVE_HEADERS.put(da, state);
             }
         }
+        lastFastDialogs = new WeakReference<>(da);
+        lastFastDialogsState = state;
 
+        int curGen = LiquidGlass.getConfigGeneration();
         try {
             if (state.activeStyle == desired) {
+                state.syncedGen = curGen;
                 if (desired == LiquidGlass.HEADER_STYLE_OFF) return LiquidGlass.HEADER_STYLE_OFF;
                 if (desired == LiquidGlass.HEADER_STYLE_PILLS
                         && syms.abGlassEnabled.getBoolean(ab) && syms.abGlassTitle.get(ab) != null) {
@@ -594,7 +671,11 @@ final class DialogsHeaderGlass {
                     syms.abUpdateColors.invoke(ab);
                 }
                 ACTION_BAR_TO_DIALOGS.put(ab, new WeakReference<>(da));
+                hasAnyLiveHeader = true;
+                lastFastActionBar = new WeakReference<>(ab);
+                lastFastState = state;
                 state.activeStyle = LiquidGlass.HEADER_STYLE_PILLS;
+                state.syncedGen = curGen;
             } else if (desired == LiquidGlass.HEADER_STYLE_BAR) {
                 captureOriginalActionBarState(ab, syms, state);
                 if (!ensureGlassFactoryAndProvider(da, syms, state)) return state.activeStyle;
@@ -609,6 +690,9 @@ final class DialogsHeaderGlass {
                         syms.bbdSetPadding.invoke(dr, 0);
                         syms.bbdSetRadius.invoke(dr, 0f);
                         state.glassBarDrawable = (Drawable) dr;
+                        state.lastBarW = -1;
+                        state.lastBarH = -1;
+                        state.lastBarAlpha = -1;
                     }
                 }
                 if (state.glassBarDrawable == null) return state.activeStyle;
@@ -616,12 +700,19 @@ final class DialogsHeaderGlass {
                     syms.bbdUpdateColors.invoke(state.glassBarDrawable);
                 }
                 ACTION_BAR_TO_DIALOGS.put(ab, new WeakReference<>(da));
+                hasAnyLiveHeader = true;
+                lastFastActionBar = new WeakReference<>(ab);
+                lastFastState = state;
                 state.activeStyle = LiquidGlass.HEADER_STYLE_BAR;
+                state.syncedGen = curGen;
             } else {
                 ACTION_BAR_TO_DIALOGS.remove(ab);
+                clearFastHeaderCacheFor(ab);
+                hasAnyLiveHeader = !ACTION_BAR_TO_DIALOGS.isEmpty();
                 restoreFloatingPillsLayout(ab, syms, state, LiquidGlass.HEADER_STYLE_OFF);
                 state.lastHeaderGlassAlpha = 1f;
                 state.activeStyle = LiquidGlass.HEADER_STYLE_OFF;
+                state.syncedGen = curGen;
             }
 
             ab.requestLayout();

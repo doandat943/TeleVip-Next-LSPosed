@@ -21,7 +21,9 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
+import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -38,9 +40,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 /**
- * Unified opt-in projection of TeleVip Next's active {@link AtmospherePack} (all 8 cultural &amp;
- * holiday packs: Việt Nam Nón Lá, Tết, Christmas, Mid-Autumn, Sakura, Korea Autumn, Halloween,
- * New Year Fireworks) across Telegram's native surfaces:
+ * Unified opt-in projection of TeleVip Next's active {@link AtmospherePack} (all 16 cultural,
+ * holiday, and aesthetic packs) across Telegram's native surfaces:
  * <ul>
  *     <li>{@code DialogsActivity}: top-edge cultural garland positioned cleanly beneath the status
  *         bar, subtle full-screen falling particles across the chat list, and a live-tracked title
@@ -130,6 +131,7 @@ public final class TelegramAtmosphereHook {
     private static String buildDesignSignature(DesignConfig.State cfg) {
         if (cfg == null) return "";
         return cfg.applyAtmosphereToTelegram + "|"
+                + cfg.atmosphereBackdrop + "|"
                 + cfg.applyAtmosphereTitleHat + "|"
                 + cfg.applyAtmosphereChatBg + "|"
                 + cfg.applyAtmosphereProfile + "|"
@@ -149,11 +151,37 @@ public final class TelegramAtmosphereHook {
         return Math.max(0, safeTopInsetPx) + Math.round(2f * Math.max(1f, density));
     }
 
+    static boolean isFireworkPack(AtmospherePack pack) {
+        return pack != null && pack.motionKind == AtmospherePack.MotionKind.FIREWORK_BURST;
+    }
+
+    public static int computeDialogsFireworkBandHeightPx(int actionBarHeightPx, int safeTopInsetPx, float density) {
+        float d = Math.max(1f, density);
+        if (actionBarHeightPx > safeTopInsetPx) {
+            return Math.max(Math.round(52f * d), Math.min(Math.round(80f * d), actionBarHeightPx - safeTopInsetPx));
+        }
+        return Math.round(62f * d);
+    }
+
+    public static int computeProfileFireworkBandHeightPx(float density) {
+        return Math.round(140f * Math.max(1f, density));
+    }
+
     public static void applyChatWallpaperLiveAll() {
         MainThread.post(() -> {
             for (Object chat : ActiveDialogsTracker.getLiveChats()) {
                 if (chat != null) {
                     ChatWallpaperEngine.applyLiveToChatActivity(chat);
+                }
+            }
+        });
+    }
+
+    public static void applyGlobalWallpaperLiveAll() {
+        MainThread.post(() -> {
+            for (Object chat : ActiveDialogsTracker.getLiveChats()) {
+                if (chat != null) {
+                    ChatWallpaperEngine.applyGlobalLiveToChatActivity(chat);
                 }
             }
         });
@@ -261,6 +289,11 @@ public final class TelegramAtmosphereHook {
                 return;
             }
 
+            boolean light = Theme.isLight();
+            boolean isFirework = isFireworkPack(pack);
+            float density = contentView.getResources().getDisplayMetrics().density;
+            int safeTopInset = resolveSafeTopInset(contentView);
+
             float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.75f;
             ParticleOverlayView particles;
             if (existing instanceof ParticleOverlayView) {
@@ -269,11 +302,17 @@ public final class TelegramAtmosphereHook {
             } else {
                 particles = new ParticleOverlayView(contentView.getContext());
                 particles.setTag(TAG_PROFILE_OVERLAY);
-                particles.setAlpha(0.85f);
                 contentView.addView(particles, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
-            particles.configure(pack, Theme.isLight(), densityVal);
+            particles.setHeaderBand(
+                    isFirework ? safeTopInset : 0,
+                    isFirework ? computeProfileFireworkBandHeightPx(density) : 0);
+            particles.setPresentation(isFirework
+                    ? AmbientScene.Presentation.HEADER_STRIP
+                    : AmbientScene.Presentation.DEFAULT);
+            particles.setSceneAlpha(isFirework ? (light ? 0.74f : 0.82f) : 0.85f);
+            particles.configure(pack, light, densityVal);
             particles.bringToFront();
         } catch (Throwable ignored) {}
     }
@@ -314,7 +353,9 @@ public final class TelegramAtmosphereHook {
             float density = ctx.getResources().getDisplayMetrics().density;
             int safeTopInset = resolveSafeTopInset(host);
 
-            // 1. Subtle full-screen falling particles across the entire DialogsActivity chat list
+            // 1. Full-screen falling particles across DialogsActivity; fireworks stay inside header band
+            boolean isFirework = isFireworkPack(pack);
+            int abH = actionBar != null ? actionBar.getHeight() : 0;
             float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.85f;
             ParticleOverlayView particles;
             if (existingParticles instanceof ParticleOverlayView) {
@@ -323,12 +364,32 @@ public final class TelegramAtmosphereHook {
             } else {
                 particles = new ParticleOverlayView(ctx);
                 particles.setTag(TAG_DIALOGS_PARTICLES);
-                particles.setAlpha(0.86f);
                 host.addView(particles, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
+            particles.setHeaderBand(
+                    isFirework ? safeTopInset : 0,
+                    isFirework ? computeDialogsFireworkBandHeightPx(abH, safeTopInset, density) : 0);
+            particles.setPresentation(isFirework
+                    ? AmbientScene.Presentation.HEADER_STRIP
+                    : AmbientScene.Presentation.DEFAULT);
+            particles.setSceneAlpha(isFirework ? (light ? 0.78f : 0.84f) : 0.86f);
             particles.configure(pack, light, densityVal);
             particles.bringToFront();
+            if (isFirework && (host.getRootWindowInsets() == null || abH <= safeTopInset)) {
+                final ParticleOverlayView particlesRef = particles;
+                final WeakReference<ViewGroup> abLayoutRef = new WeakReference<>(actionBar);
+                host.post(() -> {
+                    if (particlesRef.getParent() == host
+                            && isFireworkPack(AtmosphereEngine.resolveActivePack())) {
+                        int refreshedInset = resolveSafeTopInset(host);
+                        ViewGroup abNow = abLayoutRef.get();
+                        int refreshedH = computeDialogsFireworkBandHeightPx(
+                                abNow != null ? abNow.getHeight() : 0, refreshedInset, density);
+                        particlesRef.setHeaderBand(refreshedInset, refreshedH);
+                    }
+                });
+            }
 
             // 2. Top-edge cultural/holiday garland cleanly beneath the Android status bar & cutout
             if (pack.hasHeaderDecor()) {
@@ -366,14 +427,37 @@ public final class TelegramAtmosphereHook {
             // 3. Live-tracked title hat perched onto the real "Telegram" title (Stories OR ActionBar)
             boolean showHat = cfg.applyAtmosphereTitleHat && pack.hasTitleAccessory();
             if (showHat) {
+                int hatOverlayH = safeTopInset + Math.round(124f * density);
                 AtmosphereArtwork.TitleHatOverlayView hatView;
                 if (existingHat instanceof AtmosphereArtwork.TitleHatOverlayView) {
                     hatView = (AtmosphereArtwork.TitleHatOverlayView) existingHat;
+                    if (hatView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams hlp = (FrameLayout.LayoutParams) hatView.getLayoutParams();
+                        if (hlp.height != hatOverlayH || hlp.gravity != Gravity.TOP) {
+                            hlp.height = hatOverlayH;
+                            hlp.gravity = Gravity.TOP;
+                            hatView.setLayoutParams(hlp);
+                        }
+                    }
                 } else {
                     hatView = new AtmosphereArtwork.TitleHatOverlayView(ctx);
                     hatView.setTag(TAG_TITLE_HAT_OVERLAY);
                     host.addView(hatView, new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                            ViewGroup.LayoutParams.MATCH_PARENT, hatOverlayH, Gravity.TOP));
+                }
+                if (host.getRootWindowInsets() == null) {
+                    final AtmosphereArtwork.TitleHatOverlayView hatRef = hatView;
+                    host.post(() -> {
+                        if (hatRef.getParent() == host && host.getRootWindowInsets() != null
+                                && hatRef.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                            int refreshedH = resolveSafeTopInset(host) + Math.round(124f * density);
+                            FrameLayout.LayoutParams hlp = (FrameLayout.LayoutParams) hatRef.getLayoutParams();
+                            if (hlp.height != refreshedH) {
+                                hlp.height = refreshedH;
+                                hatRef.setLayoutParams(hlp);
+                            }
+                        }
+                    });
                 }
                 final WeakReference<Object> dialogsRef = new WeakReference<>(dialogsActivity);
                 final WeakReference<ViewGroup> abRef = new WeakReference<>(actionBar);
@@ -424,24 +508,31 @@ public final class TelegramAtmosphereHook {
             }
 
             final ViewGroup finalHost = host;
-            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.90f;
+            boolean isFirework = isFireworkPack(pack);
+            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack)
+                    * (isFirework ? 0.85f : 0.90f);
             ParticleOverlayView particles = TelegramUiViewHelper.ensureOverlayBefore(
                     host, contentView, chatListView, targetIdx, TAG_CHAT_BG_OVERLAY,
                     ParticleOverlayView.class, true,
-                    () -> {
-                        ParticleOverlayView p = new ParticleOverlayView(finalHost.getContext());
-                        p.setAlpha(0.92f);
-                        return p;
-                    });
+                    () -> new ParticleOverlayView(finalHost.getContext()));
+            particles.setFillParentBounds(true);
+            particles.setHeaderBand(0, 0);
+            particles.setPresentation(isFirework
+                    ? AmbientScene.Presentation.BACKGROUND_CALM
+                    : AmbientScene.Presentation.DEFAULT);
+            particles.setSceneAlpha(isFirework ? (light ? 0.72f : 0.80f) : 0.92f);
             particles.configure(pack, light, densityVal);
 
-            if (pack.hasBackdrop()) {
-                boolean hasCustomWallpaper = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(cfg.telegramChatWallpaperMode);
+            boolean hasPerChatOverride = ChatWallpaperEngine.hasPerChatOverride(chatActivity);
+            if (DesignLayerPolicy.shouldShowTelegramChatBackdrop(cfg, pack, !light, hasPerChatOverride)) {
+                ChatWallpaperEngine.prewarmGlobalIfNeeded(cfg, !light);
                 AtmosphereArtwork.AtmosphereBackdropView backdrop = TelegramUiViewHelper.ensureOverlayBefore(
                         host, contentView, particles, targetIdx, TAG_CHAT_BG_BACKDROP,
                         AtmosphereArtwork.AtmosphereBackdropView.class, true,
                         () -> new AtmosphereArtwork.AtmosphereBackdropView(finalHost.getContext()));
-                backdrop.setAlpha(hasCustomWallpaper ? 0.28f : 0.56f);
+                backdrop.setFillParentBounds(true);
+                backdrop.setDynamicOnly(true);
+                backdrop.setSceneAlpha(DesignLayerPolicy.resolveTelegramChatBackdropAlpha(!light));
                 backdrop.configure(pack, light);
             } else {
                 TelegramUiViewHelper.hideOverlay(host, contentView, TAG_CHAT_BG_BACKDROP);

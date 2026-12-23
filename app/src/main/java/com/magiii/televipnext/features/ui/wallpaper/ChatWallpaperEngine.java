@@ -3,10 +3,15 @@ package com.magiii.televipnext.features.ui.wallpaper;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -20,7 +25,9 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.theming.TelegramUiViewHelper;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -52,6 +59,7 @@ public final class ChatWallpaperEngine {
 
     private static final Object CACHE_LOCK = new Object();
     private static final int MAX_PER_CHAT_CACHE = 6;
+    private static final String MODE_ATMOSPHERE_BACKDROP = "atmosphere_backdrop";
     private static final String EXTRA_BEFORE_HIT = "tv_cwe_before_hit";
     private static final ThreadLocal<Boolean> IN_INTERNAL_SET_BG = new ThreadLocal<>();
     private static volatile boolean initialized = false;
@@ -111,6 +119,21 @@ public final class ChatWallpaperEngine {
 
     public static boolean isAnyWallpaperOverrideConfigured(DesignConfig.State st) {
         return isWallpaperOverrideActive(st) || ChatWallpaperConfig.countOverrides() > 0;
+    }
+
+    /** Returns {@code true} when {@code chatActivityObj} has an active per-chat wallpaper override. */
+    public static boolean hasPerChatOverride(Object chatActivityObj) {
+        if (chatActivityObj == null || ChatWallpaperConfig.countOverrides() == 0) {
+            return false;
+        }
+        try {
+            ChatActivity ca = new ChatActivity(chatActivityObj);
+            long dialogId = ca.getDialogId();
+            if (dialogId == 0L) return false;
+            return ChatWallpaperConfig.getOverride(ca.getCurrentAccount(), dialogId) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static void ensureHooksIfNeeded() {
@@ -252,12 +275,13 @@ public final class ChatWallpaperEngine {
         boolean hasPerChat = ChatWallpaperConfig.countOverrides() > 0;
         if (!hasPerChat) {
             DesignConfig.State st = DesignConfig.getState();
-            if (!ChatWallpaperConfig.isOverrideGroupThemeWallpapers() || !isCustomWallpaperModeActive(st)) {
+            boolean isDark = !Theme.isLight();
+            if (!ChatWallpaperConfig.isOverrideGroupThemeWallpapers() || !shouldReplaceGlobalWallpaper(st, isDark)) {
                 return null;
             }
             Object caObj = resolveChatActivityFromDelegate(themeDelegate);
             if (caObj == null || new ChatActivity(caObj).getDialogId() == 0L) return null;
-            return resolveWallpaperDrawable(st, !Theme.isLight(), false);
+            return resolveWallpaperDrawable(st, isDark, false);
         }
         Object caObj = resolveChatActivityFromDelegate(themeDelegate);
         if (caObj == null) return null;
@@ -271,8 +295,8 @@ public final class ChatWallpaperEngine {
             return resolvePerChatDrawable(themeDelegate, account, dialogId, ov);
         }
         DesignConfig.State st = DesignConfig.getState();
-        if (ChatWallpaperConfig.isOverrideGroupThemeWallpapers() && isCustomWallpaperModeActive(st)) {
-            boolean isDark = !Theme.isLight();
+        boolean isDark = !Theme.isLight();
+        if (ChatWallpaperConfig.isOverrideGroupThemeWallpapers() && shouldReplaceGlobalWallpaper(st, isDark)) {
             return resolveWallpaperDrawable(st, isDark, false);
         }
         return null;
@@ -385,17 +409,33 @@ public final class ChatWallpaperEngine {
      * {@code ThemeDelegate} so changes from {@link PerChatWallpaperSheet} appear immediately.
      */
     public static void applyLiveToChatActivity(Object chatActivityObj) {
+        applyLiveToChatActivity(chatActivityObj, true);
+    }
+
+    /**
+     * Re-applies the active global or per-chat wallpaper onto an open {@code ChatActivity}'s
+     * {@code ThemeDelegate} without discarding per-chat bitmap cache entries.
+     */
+    public static void applyGlobalLiveToChatActivity(Object chatActivityObj) {
+        applyLiveToChatActivity(chatActivityObj, false);
+    }
+
+    private static void applyLiveToChatActivity(Object chatActivityObj, boolean invalidatePerChat) {
         if (chatActivityObj == null) return;
         ensureHooksIfNeeded();
         ChatActivity ca = new ChatActivity(chatActivityObj);
         long dialogId = ca.getDialogId();
         int account = ca.getCurrentAccount();
-        invalidatePerChatCache(account, dialogId);
+        if (invalidatePerChat) {
+            invalidatePerChatCache(account, dialogId);
+        }
         try {
             Object td = MappedReflect.getObject(chatActivityObj, "ChatActivity", "themeDelegate");
             if (td == null) {
                 invalidateChatBackground(chatActivityObj);
-                Theme.reloadWallpaper();
+                if (invalidatePerChat) {
+                    Theme.reloadWallpaper();
+                }
                 return;
             }
 
@@ -421,19 +461,30 @@ public final class ChatWallpaperEngine {
             if (loadM != null && (curTheme != null || nativeWp != null)) {
                 loadM.invoke(td, curTheme, nativeWp, false);
             } else {
-                Method reloadM = cachedReloadWpMethod;
-                if (reloadM != null) {
-                    reloadM.invoke(td);
+                DesignConfig.State st = DesignConfig.getState();
+                boolean isDark = !Theme.isLight();
+                BitmapDrawable globalWarm = shouldReplaceGlobalWallpaper(st, isDark)
+                        ? peekWarmDrawable(st, isDark)
+                        : null;
+                if (globalWarm != null) {
+                    invokeSetBackgroundDrawable(td, globalWarm);
+                } else {
+                    Method reloadM = cachedReloadWpMethod;
+                    if (reloadM != null) {
+                        reloadM.invoke(td);
+                    }
                 }
             }
             invalidateChatBackground(chatActivityObj);
-            if (!isWallpaperOverrideActive(DesignConfig.getState())) {
+            if (invalidatePerChat && !isWallpaperOverrideActive(DesignConfig.getState())) {
                 Theme.reloadWallpaper();
             }
         } catch (Throwable t) {
             Logger.e(t);
             invalidateChatBackground(chatActivityObj);
-            Theme.reloadWallpaper();
+            if (invalidatePerChat) {
+                Theme.reloadWallpaper();
+            }
         }
     }
 
@@ -466,9 +517,10 @@ public final class ChatWallpaperEngine {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 DesignConfig.State st = DesignConfig.getState();
-                if (!isCustomWallpaperModeActive(st)) return;
+                boolean isDark = !Theme.isLight();
+                if (!shouldReplaceGlobalWallpaper(st, isDark)) return;
                 try {
-                    BitmapDrawable hit = peekWarmDrawable(st, !Theme.isLight());
+                    BitmapDrawable hit = peekWarmDrawable(st, isDark);
                     if (hit != null) {
                         param.setObjectExtra(EXTRA_BEFORE_HIT, Boolean.TRUE);
                         param.setResult(hit);
@@ -481,9 +533,9 @@ public final class ChatWallpaperEngine {
                 if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_BEFORE_HIT))) return;
                 DesignConfig.State st = DesignConfig.getState();
                 Object rawRes = param.getResult();
-                if (isCustomWallpaperModeActive(st)) {
+                boolean isDark = !Theme.isLight();
+                if (shouldReplaceGlobalWallpaper(st, isDark)) {
                     try {
-                        boolean isDark = !Theme.isLight();
                         boolean allowBlocking = !isNonBlocking && !MainThread.isMainThread();
                         BitmapDrawable replacement = resolveWallpaperDrawable(st, isDark, allowBlocking);
                         if (replacement != null && rawRes != replacement) {
@@ -495,7 +547,7 @@ public final class ChatWallpaperEngine {
                 int blur = st != null ? Math.max(0, Math.min(25, st.telegramChatWallpaperBlur)) : 0;
                 if (blur > 0 && rawRes instanceof Drawable && !(rawRes instanceof TeleVipWallpaperDrawable)) {
                     try {
-                        BitmapDrawable blurred = resolveBlurredNativeWallpaper((Drawable) rawRes, st, !Theme.isLight(), blur);
+                        BitmapDrawable blurred = resolveBlurredNativeWallpaper((Drawable) rawRes, st, isDark, blur);
                         if (blurred != null) {
                             param.setResult(blurred);
                         }
@@ -511,9 +563,34 @@ public final class ChatWallpaperEngine {
         return !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode);
     }
 
+    public static boolean isAtmosphereBackdropWallpaperActive(DesignConfig.State st, boolean isDark) {
+        if (st == null || !st.applyAtmosphereToTelegram || !st.applyAtmosphereChatBg || !st.atmosphereBackdrop) {
+            return false;
+        }
+        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        return DesignLayerPolicy.shouldShowTelegramChatBackdrop(st, pack, isDark, false);
+    }
+
+    private static boolean shouldReplaceGlobalWallpaper(DesignConfig.State st, boolean isDark) {
+        return isCustomWallpaperModeActive(st) || isAtmosphereBackdropWallpaperActive(st, isDark);
+    }
+
+    /** Non-blocking warm-up so Telegram's Liquid Glass backgroundView receives the Atmosphere backdrop promptly. */
+    public static void prewarmGlobalIfNeeded(DesignConfig.State st, boolean isDark) {
+        ensureHooksIfNeeded();
+        if (shouldReplaceGlobalWallpaper(st, isDark)) {
+            resolveWallpaperDrawable(st, isDark, false);
+        }
+    }
+
     public static boolean isWallpaperOverrideActive(DesignConfig.State st) {
         if (st == null) return false;
-        return isCustomWallpaperModeActive(st) || st.telegramChatWallpaperBlur > 0;
+        return isCustomWallpaperModeActive(st)
+                || st.telegramChatWallpaperBlur > 0
+                || (st.applyAtmosphereToTelegram
+                        && st.applyAtmosphereChatBg
+                        && st.atmosphereBackdrop
+                        && !AtmosphereEngine.MODE_OFF.equals(AtmosphereEngine.normalizeMode(st.atmosphereMode)));
     }
 
     public static void invalidateCache() {
@@ -545,6 +622,12 @@ public final class ChatWallpaperEngine {
     private static GlobalWallpaperSpec buildGlobalSpec(DesignConfig.State st, boolean isDark) {
         String mode = DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode);
         if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
+            AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+            if (DesignLayerPolicy.shouldShowTelegramChatBackdrop(st, pack, isDark, false)) {
+                int blur = Math.max(0, Math.min(25, st.telegramChatWallpaperBlur));
+                String key = "atm_backdrop|" + pack.id + "|" + isDark + "|b" + blur;
+                return new GlobalWallpaperSpec(MODE_ATMOSPHERE_BACKDROP, null, pack, false, blur, key);
+            }
             return null;
         }
         ColorTokens tokens = PaletteEngine.resolve(!isDark);
@@ -558,15 +641,68 @@ public final class ChatWallpaperEngine {
         return new GlobalWallpaperSpec(mode, tokens, pack, amoled, blur, key);
     }
 
+    private static int[] resolveFullDisplayDimensions(Context ctx, Resources res) {
+        if (ctx != null) {
+            try {
+                WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Rect bounds = wm.getCurrentWindowMetrics().getBounds();
+                        if (bounds.width() > 0 && bounds.height() > 0) {
+                            return new int[]{bounds.width(), bounds.height()};
+                        }
+                    } else {
+                        Display display = wm.getDefaultDisplay();
+                        if (display != null) {
+                            DisplayMetrics real = new DisplayMetrics();
+                            display.getRealMetrics(real);
+                            if (real.widthPixels > 0 && real.heightPixels > 0) {
+                                return new int[]{real.widthPixels, real.heightPixels};
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        DisplayMetrics dm = res != null ? res.getDisplayMetrics() : null;
+        return new int[]{
+                dm != null ? dm.widthPixels : 0,
+                dm != null ? dm.heightPixels : 0
+        };
+    }
+
+    private static Bitmap renderSpecBitmap(Context ctx, Resources res, GlobalWallpaperSpec spec, boolean isDark) {
+        if (MODE_ATMOSPHERE_BACKDROP.equals(spec.mode)) {
+            DisplayMetrics dm = res != null ? res.getDisplayMetrics() : null;
+            int[] fullDims = resolveFullDisplayDimensions(ctx, res);
+            return WallpaperRenderer.buildAtmosphereBackdropBitmap(
+                    spec.pack,
+                    !isDark,
+                    fullDims[0],
+                    fullDims[1],
+                    dm != null ? dm.density : 0f);
+        }
+        return WallpaperRenderer.buildWallpaperBitmap(
+                spec.mode, WallpaperStorage.getChatWallpaperFile(ctx), spec.tokens, spec.pack, isDark, spec.amoled);
+    }
+
     private static BitmapDrawable resolveBlurredNativeWallpaper(
             Drawable nativeWp, DesignConfig.State st, boolean isDark, int blur) {
         Context ctx = AndroidHelpers.resolveContext(null);
         Resources res = ctx != null ? ctx.getResources() : Resources.getSystem();
         boolean amoled = st != null && st.amoledBlackTelegram && isDark;
         android.util.DisplayMetrics dm = res != null ? res.getDisplayMetrics() : null;
-        int[] size = WallpaperRenderer.computeNativeCaptureSize(
-                0, 0, dm != null ? dm.widthPixels : 0, dm != null ? dm.heightPixels : 0);
-        String key = "tg_chat_blur|" + System.identityHashCode(nativeWp)
+        int preDiv = WallpaperRenderer.resolveBlurScaleDiv(blur);
+        int[] size = WallpaperRenderer.computeNativeBlurCaptureSize(
+                0, 0, dm != null ? dm.widthPixels : 0, dm != null ? dm.heightPixels : 0, blur);
+        Object stableIdentity = nativeWp;
+        if (nativeWp instanceof BitmapDrawable) {
+            Bitmap inner = ((BitmapDrawable) nativeWp).getBitmap();
+            if (inner != null && !inner.isRecycled()) {
+                stableIdentity = inner;
+            }
+        }
+        String key = "tg_chat_blur|" + System.identityHashCode(stableIdentity)
                 + "|" + nativeWp.getClass().getName()
                 + "|" + size[0] + "x" + size[1]
                 + "|b" + blur + "|" + isDark + "|" + amoled;
@@ -576,22 +712,39 @@ public final class ChatWallpaperEngine {
             return lookup.value;
         }
         if (lookup.shouldDispatch) {
-            Bitmap raw = WallpaperRenderer.rasterizeNativeWallpaperDrawable(nativeWp, size[0], size[1]);
-            if (raw != null) {
+            final Bitmap asyncBitmapSrc = (nativeWp instanceof BitmapDrawable)
+                    ? ((BitmapDrawable) nativeWp).getBitmap()
+                    : null;
+            final boolean useAsyncBitmap = asyncBitmapSrc != null && !asyncBitmapSrc.isRecycled();
+            final Bitmap preRasterized = useAsyncBitmap
+                    ? null
+                    : WallpaperRenderer.rasterizeNativeWallpaperDrawable(nativeWp, size[0], size[1]);
+            if (useAsyncBitmap || preRasterized != null) {
                 WallpaperRenderer.executor().execute(() -> {
+                    Bitmap raw = preRasterized;
                     try {
-                        Bitmap blurred = WallpaperRenderer.blurBitmap(raw, blur);
+                        if (useAsyncBitmap) {
+                            raw = WallpaperRenderer.rasterizeBitmapForBlur(asyncBitmapSrc, size[0], size[1]);
+                            if (raw == null) {
+                                GLOBAL_SLOT.failInFlight(key);
+                                return;
+                            }
+                        }
+                        Bitmap blurred = WallpaperRenderer.blurPreScaledBitmap(raw, blur, preDiv);
                         if (blurred != null && blurred != raw && !raw.isRecycled()) {
                             raw.recycle();
                         }
                         Bitmap finalBmp = blurred != null ? blurred : raw;
                         BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
                         if (GLOBAL_SLOT.completeInFlight(key, isDark, drawable)) {
-                            MainThread.post(Theme::reloadWallpaper);
+                            MainThread.post(() -> {
+                                Theme.reloadWallpaper();
+                                TelegramAtmosphereHook.applyGlobalWallpaperLiveAll();
+                            });
                         }
                     } catch (Throwable t) {
                         GLOBAL_SLOT.failInFlight(key);
-                        if (!raw.isRecycled()) {
+                        if (raw != null && !raw.isRecycled()) {
                             raw.recycle();
                         }
                         Logger.e(t);
@@ -631,8 +784,7 @@ public final class ChatWallpaperEngine {
         }
 
         // Background-thread blocking render (outside cache lock so UI thread never stalls)
-        Bitmap bmp = WallpaperRenderer.buildWallpaperBitmap(
-                spec.mode, WallpaperStorage.getChatWallpaperFile(ctx), spec.tokens, spec.pack, isDark, spec.amoled);
+        Bitmap bmp = renderSpecBitmap(ctx, res, spec, isDark);
         if (bmp == null) return null;
         Bitmap finalBmp = spec.blur > 0 ? WallpaperRenderer.blurBitmap(bmp, spec.blur) : bmp;
         if (finalBmp != bmp && !bmp.isRecycled()) {
@@ -646,8 +798,7 @@ public final class ChatWallpaperEngine {
     private static void buildAndCacheAsync(
             Context ctx, Resources res, GlobalWallpaperSpec spec, boolean isDark) {
         try {
-            Bitmap bmp = WallpaperRenderer.buildWallpaperBitmap(
-                    spec.mode, WallpaperStorage.getChatWallpaperFile(ctx), spec.tokens, spec.pack, isDark, spec.amoled);
+            Bitmap bmp = renderSpecBitmap(ctx, res, spec, isDark);
             if (bmp == null) {
                 GLOBAL_SLOT.failInFlight(spec.key);
                 return;
@@ -658,7 +809,10 @@ public final class ChatWallpaperEngine {
             }
             BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
             if (GLOBAL_SLOT.completeInFlight(spec.key, isDark, drawable)) {
-                MainThread.post(Theme::reloadWallpaper);
+                MainThread.post(() -> {
+                    Theme.reloadWallpaper();
+                    TelegramAtmosphereHook.applyGlobalWallpaperLiveAll();
+                });
             }
         } catch (Throwable t) {
             GLOBAL_SLOT.failInFlight(spec.key);

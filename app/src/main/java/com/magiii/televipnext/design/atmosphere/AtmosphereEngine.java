@@ -15,8 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Axis 3 — Cultural &amp; Holiday Atmosphere Engine.
  * <p>
- * Resolves the active {@link AtmospherePack} from user preferences, active {@link CustomThemeSpec},
- * or automatic Gregorian + Vietnamese Lunar seasonal windows, and respects system/app reduced motion.
+ * Resolves the active {@link AtmospherePack} from user preferences or automatic Gregorian +
+ * Vietnamese Lunar seasonal windows, and respects system/app reduced motion.
  */
 public final class AtmosphereEngine {
 

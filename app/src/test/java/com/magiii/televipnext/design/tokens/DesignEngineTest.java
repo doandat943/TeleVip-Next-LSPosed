@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
+import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereRenderer;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
@@ -19,6 +20,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class DesignEngineTest {
@@ -455,5 +458,52 @@ public class DesignEngineTest {
         assertFalse(restored.applyAtmosphereProfile);
         assertTrue(restored.copy().applyAtmosphereToTelegram);
         assertFalse(restored.copy().applyAtmosphereProfile);
+    }
+
+    @Test
+    public void backdropAnimationFlagsStaticCacheSizingAndPaletteMemoization() {
+        java.util.Set<String> staticIds = new java.util.HashSet<>(java.util.Arrays.asList(
+                AtmospherePacks.ID_JAPAN_SAKURA,
+                AtmospherePacks.ID_KOREA_AUTUMN,
+                AtmospherePacks.ID_EGYPT_PHARAOH,
+                AtmospherePacks.ID_ROYAL_BAROQUE,
+                AtmospherePacks.ID_COTTAGE_BOTANICAL));
+        int staticCount = 0;
+        int animatedCount = 0;
+        for (AtmospherePack pack : AtmospherePacks.allBuiltIn()) {
+            AmbientScene scene = pack.renderer.createBackdropScene(pack);
+            assertNotNull("Expected backdrop scene for " + pack.id, scene);
+            assertTrue("Expected static cache support for " + pack.id, scene.supportsStaticCache());
+            if (staticIds.contains(pack.id)) {
+                assertFalse("Expected static backdrop for " + pack.id, scene.isAnimated());
+                staticCount++;
+            } else {
+                assertTrue("Expected animated backdrop for " + pack.id, scene.isAnimated());
+                animatedCount++;
+            }
+        }
+        assertEquals(5, staticCount);
+        assertEquals(11, animatedCount);
+        assertFalse(AmbientScene.NONE.isAnimated());
+
+        ColorTokens first = PaletteEngine.synthesizeTokens(
+                SurfaceMaterial.CLEAN_2, AccentColor.BLUE, MaterialSpec.of(SurfaceMaterial.CLEAN_2),
+                true, 0xFF2563EB, 0xFF0EA5E9, 0xFFF2F6FC, DesignConfig.BG_TINT_AUTO);
+        ColorTokens second = PaletteEngine.synthesizeTokens(
+                SurfaceMaterial.CLEAN_2, AccentColor.BLUE, MaterialSpec.of(SurfaceMaterial.CLEAN_2),
+                true, 0xFF2563EB, 0xFF0EA5E9, 0xFFF2F6FC, DesignConfig.BG_TINT_AUTO);
+        assertSame(first, second);
+
+        ColorTokens differentTint = PaletteEngine.synthesizeTokens(
+                SurfaceMaterial.CLEAN_2, AccentColor.BLUE, MaterialSpec.of(SurfaceMaterial.CLEAN_2),
+                true, 0xFF2563EB, 0xFF0EA5E9, 0xFFF2F6FC, DesignConfig.BG_TINT_NEUTRAL);
+        assertNotSame(first, differentTint);
+        assertNotEquals(first.baseBg, differentTint.baseBg);
+
+        ColorTokens differentAccent = PaletteEngine.synthesizeTokens(
+                SurfaceMaterial.CLEAN_2, AccentColor.ROSE, MaterialSpec.of(SurfaceMaterial.CLEAN_2),
+                true, 0xFFE11D48, 0xFFDB2777, 0xFFFDF2F4, DesignConfig.BG_TINT_AUTO);
+        assertNotSame(first, differentAccent);
+        assertNotEquals(first.accentBlue, differentAccent.accentBlue);
     }
 }

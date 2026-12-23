@@ -10,6 +10,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -17,6 +18,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.AccentColor;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
@@ -38,8 +40,8 @@ import java.util.List;
  *     <li><b>Tab 2 — Wallpapers:</b> Unified Chat &amp; Main Screen switcher with live interactive
  *         preview, miniature wallpaper tiles, and synchronized blur delegated to
  *         {@link DesignWallpapersTabBuilder}.</li>
- *     <li><b>Tab 3 — Atmosphere:</b> Live preview banner, Off / Auto Seasonal / 8 Cultural &amp;
- *         Holiday packs, motion &amp; explicit accent tint controls, and collapsible Telegram
+ *     <li><b>Tab 3 — Atmosphere:</b> Live preview banner, Off / Auto Seasonal / 16 Cultural,
+ *         Holiday &amp; Style packs, scenic backdrop toggle, motion controls, and collapsible Telegram
  *         overlay switches delegated to {@link DesignAtmosphereTabBuilder}.</li>
  *     <li><b>Tab 4 — Glass (Android 13+):</b> Telegram native Liquid Glass optical preview, mode,
  *         presets, translucency, optics, and coverage delegated to {@link DesignLiquidGlassTabBuilder}.</li>
@@ -78,6 +80,8 @@ public final class DesignStudioSheet {
 
     static final UiOptionSpec OPT_ATMOSPHERE =
             UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
+    static final UiOptionSpec OPT_ATMOSPHERE_BACKDROP =
+            UiOptionSpec.of("AtmosphereBackdrop", Keys.DesignAtmosphereBackdrop, Keys.DesignAtmosphereBackdropDesc);
     static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
             UiOptionSpec.of("AtmosphereIntensity", Keys.DesignAtmosphereIntensity);
     static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
@@ -116,7 +120,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks banh chung la dong la te li xi hoa mai hoa dao happy new year diwali diya quran islamic arabesque fanous egypt pharaoh pyramid nordic aurora gothic rose cathedral vaporwave synthwave baroque crown botanical eucalyptus theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background tint neutral tinted gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks banh chung la dong la te li xi hoa mai hoa dao happy new year diwali diya quran islamic arabesque fanous egypt pharaoh pyramid nordic aurora gothic rose cathedral vaporwave synthwave baroque crown botanical eucalyptus theme clean 2 neo brutal editorial paper cyber hud grid dot brutalist stationery frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background tint neutral tinted gradient pattern photo scenic backdrop liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
@@ -130,6 +134,7 @@ public final class DesignStudioSheet {
                     OPT_CHAT_WALLPAPER_BLUR,
                     OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
                     OPT_ATMOSPHERE,
+                    OPT_ATMOSPHERE_BACKDROP,
                     OPT_ATMOSPHERE_INTENSITY,
                     OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
                     OPT_ATMOSPHERE_TITLE_HAT,
@@ -150,6 +155,54 @@ public final class DesignStudioSheet {
             .build();
 
     private DesignStudioSheet() {}
+
+    static int resolveTabForOption(String optionId) {
+        if (optionId == null || optionId.isEmpty()) return TAB_STYLE;
+        if (optionId.equalsIgnoreCase(Keys.DesignTabStyle)
+                || optionId.equalsIgnoreCase(OPT_SURFACE_MATERIAL.id)
+                || optionId.equalsIgnoreCase(OPT_ACCENT_COLOR.id)
+                || optionId.equalsIgnoreCase(OPT_BACKGROUND_TINT.id)
+                || optionId.equalsIgnoreCase(OPT_APPLY_THEME_TO_TELEGRAM.id)
+                || optionId.equalsIgnoreCase(OPT_TELEGRAM_ACCENTS.id)
+                || optionId.equalsIgnoreCase(OPT_TELEGRAM_SURFACES.id)
+                || optionId.equalsIgnoreCase(OPT_TELEGRAM_BUBBLES.id)
+                || optionId.equalsIgnoreCase(OPT_AMOLED_BLACK.id)) {
+            return TAB_STYLE;
+        }
+        if (optionId.equalsIgnoreCase(Keys.DesignTabWallpapers)
+                || optionId.equalsIgnoreCase(OPT_CHAT_WALLPAPER_MODE.id)
+                || optionId.equalsIgnoreCase(OPT_CHAT_WALLPAPER_BLUR.id)
+                || optionId.equalsIgnoreCase(OPT_WALLPAPER_OVERRIDE_GROUP_THEMES.id)) {
+            return TAB_WALLPAPERS;
+        }
+        if (optionId.equalsIgnoreCase(Keys.DesignTabAtmosphere)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_BACKDROP.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_INTENSITY.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_TELEGRAM_OVERLAY.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_TITLE_HAT.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_CHAT_BG.id)
+                || optionId.equalsIgnoreCase(OPT_ATMOSPHERE_PROFILE.id)) {
+            return TAB_ATMOSPHERE;
+        }
+        if (optionId.equalsIgnoreCase(Keys.DesignTabGlass)
+                || optionId.equalsIgnoreCase(Keys.LiquidGlass)
+                || optionId.equalsIgnoreCase(OPT_GLASS_MODE.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_PRESET.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_OPACITY.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_BLUR.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_BUBBLE_OPACITY.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_INTENSITY.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_THICKNESS.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_REFRACT_INDEX.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_CHROMATIC.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_RIM.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_EXPAND_ALL.id)
+                || optionId.equalsIgnoreCase(OPT_GLASS_HEADER.id)) {
+            return TAB_LIQUID_GLASS;
+        }
+        return -1;
+    }
 
     public static void show(
             Context ctx,
@@ -178,29 +231,104 @@ public final class DesignStudioSheet {
             final java.util.function.BooleanSupplier isSheetShowing = () ->
                     !activity.isFinishing() && !activity.isDestroyed() && sheet.dialog.isShowing();
 
-            final UiBottomSheet.TabController tabs = initialUi.tabs(TAB_STYLE, tabKeys);
+            final String pendingTarget = sheet.getPendingNavigationTarget();
+            final int resolvedInitialTab = resolveTabForOption(pendingTarget);
+            final int initialTab = resolvedInitialTab >= 0 ? resolvedInitialTab : TAB_STYLE;
+            final UiBottomSheet.TabController tabs = initialUi.tabs(initialTab, tabKeys);
             initialUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
 
             final int[] savedMaterialScrollX = {-1};
             final int[] savedAtmosphereCategory = {0};
             final boolean[] tgThemeExpanded = {false};
             final boolean[] tgAtmosphereExpanded = {false};
+            final boolean[] tabDirty = new boolean[]{true, true, true, true};
+            final boolean[] dismissed = {false};
+            final Runnable[] pendingPrewarm = new Runnable[1];
+            final UiDesign.Palette[] activePalette = {initialPalette};
+            final UiSheetScope[] activeScope = {initialUi};
             final Runnable[] rebindAll = new Runnable[1];
+            final Runnable cancelPrewarm = () -> {
+                if (pendingPrewarm[0] != null) {
+                    MainThread.removeCallbacks(pendingPrewarm[0]);
+                    pendingPrewarm[0] = null;
+                }
+            };
+            final Runnable onAmoledToggled = () -> {
+                tabDirty[TAB_WALLPAPERS] = true;
+                if (onDesignChanged != null) onDesignChanged.run();
+            };
+            final Runnable onAtmosphereTelegramChanged = () -> {
+                tabDirty[TAB_WALLPAPERS] = true;
+                if (onDesignChanged != null) onDesignChanged.run();
+            };
             final Runnable notifyAndRebind = () -> {
                 if (onDesignChanged != null) onDesignChanged.run();
                 if (rebindAll[0] != null) rebindAll[0].run();
             };
             final Runnable notifyGlass = () -> {
                 if (onGlassChanged != null) onGlassChanged.run();
-                if (onDesignChanged != null) onDesignChanged.run();
+            };
+
+            final java.util.function.IntConsumer populateTab = idx -> {
+                UiDesign.Palette pal = activePalette[0];
+                UiSheetScope scope = activeScope[0];
+                if (idx == TAB_STYLE) {
+                    populateStyleTab(activity, tabs.pages[TAB_STYLE], pal, mediumTf, rtl,
+                            savedMaterialScrollX, tgThemeExpanded, onDesignChanged,
+                            onAmoledToggled, notifyAndRebind, scope);
+                } else if (idx == TAB_WALLPAPERS) {
+                    DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
+                            pal, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, scope);
+                } else if (idx == TAB_ATMOSPHERE) {
+                    DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
+                            pal, mediumTf, rtl, savedAtmosphereCategory, tgAtmosphereExpanded,
+                            onAtmosphereTelegramChanged, notifyAndRebind, scope);
+                } else if (idx == TAB_LIQUID_GLASS) {
+                    DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
+                            pal, mediumTf, rtl, glassSupported, notifyGlass, scope);
+                }
+            };
+            final java.util.function.IntConsumer ensureTabFresh = idx -> {
+                if (idx < 0 || idx >= tabDirty.length || !tabDirty[idx]) return;
+                tabDirty[idx] = false;
+                int sy = tabs.getScrollY(idx);
+                populateTab.accept(idx);
+                tabs.restoreScrollY(idx, sy);
+            };
+            tabs.setOnTabPrepareListener(ensureTabFresh);
+            tabs.setOnTabChangedListener(ensureTabFresh::accept);
+
+            final java.util.function.LongConsumer[] schedulePrewarm = new java.util.function.LongConsumer[1];
+            schedulePrewarm[0] = delayMs -> {
+                cancelPrewarm.run();
+                if (dismissed[0] || !isSheetShowing.getAsBoolean()) return;
+                Runnable tick = () -> {
+                    pendingPrewarm[0] = null;
+                    if (dismissed[0] || !isSheetShowing.getAsBoolean()) return;
+                    int cur = tabs.getCurrentTab();
+                    int next = -1;
+                    boolean moreAfter = false;
+                    for (int i = 0; i < tabDirty.length; i++) {
+                        if (i == cur || !tabDirty[i]) continue;
+                        if (next < 0) next = i;
+                        else moreAfter = true;
+                    }
+                    if (next >= 0) {
+                        ensureTabFresh.accept(next);
+                        if (moreAfter) {
+                            schedulePrewarm[0].accept(48L);
+                        }
+                    }
+                };
+                pendingPrewarm[0] = tick;
+                MainThread.postDelayed(tick, delayMs);
             };
 
             rebindAll[0] = () -> {
+                cancelPrewarm.run();
                 UiDesign.Palette fresh = UiDesign.Palette.of(Theme.isLight());
-                int[] savedScrolls = new int[tabKeys.length];
-                for (int i = 0; i < tabKeys.length; i++) {
-                    savedScrolls[i] = tabs.getScrollY(i);
-                }
+                int curTab = Math.max(0, Math.min(tabKeys.length - 1, tabs.getCurrentTab()));
+                int curScrollY = tabs.getScrollY(curTab);
 
                 sheet.retheme(fresh);
                 UiSheetScope freshUi = UiSheetScope.of(sheet, mediumTf);
@@ -209,31 +337,33 @@ public final class DesignStudioSheet {
                     freshUi.bindTab(i, tabKeys[i]);
                 }
                 freshUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
+                activePalette[0] = fresh;
+                activeScope[0] = freshUi;
 
-                populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
-                        savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, freshUi);
-                DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                        fresh, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
-                DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                        fresh, mediumTf, rtl, savedAtmosphereCategory, tgAtmosphereExpanded, notifyAndRebind, freshUi);
-                DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
-                        fresh, mediumTf, rtl, glassSupported, notifyGlass, freshUi);
-
-                for (int i = 0; i < tabKeys.length; i++) {
-                    tabs.restoreScrollY(i, savedScrolls[i]);
+                for (int i = 0; i < tabDirty.length; i++) {
+                    tabDirty[i] = (i != curTab);
                 }
+                populateTab.accept(curTab);
+                tabs.restoreScrollY(curTab, curScrollY);
+                schedulePrewarm[0].accept(120L);
             };
 
-            populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
-                    savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, initialUi);
-            DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                    initialPalette, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
-            DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                    initialPalette, mediumTf, rtl, savedAtmosphereCategory, tgAtmosphereExpanded, notifyAndRebind, initialUi);
-            DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
-                    initialPalette, mediumTf, rtl, glassSupported, notifyGlass, initialUi);
+            if (resolvedInitialTab >= 0) {
+                tabDirty[initialTab] = false;
+                populateTab.accept(initialTab);
+                sheet.addOnEnterSettledListener(() -> schedulePrewarm[0].accept(32L));
+            } else {
+                for (int i = 0; i < tabKeys.length; i++) {
+                    tabDirty[i] = false;
+                    populateTab.accept(i);
+                }
+            }
 
-            sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
+            sheet.dialog.setOnDismissListener(d -> {
+                dismissed[0] = true;
+                cancelPrewarm.run();
+                UiFilePicker.clearPendingCallback();
+            });
             sheet.present(initialPalette.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -299,7 +429,8 @@ public final class DesignStudioSheet {
             final boolean rtl,
             final int[] savedMaterialScrollX,
             final boolean[] telegramExpanded,
-            final Runnable onDesignChanged,
+            final Runnable onThemeToggled,
+            final Runnable onAmoledToggled,
             final Runnable notifyAndRebind,
             final UiSheetScope ui) {
         page.removeAllViews();
@@ -336,7 +467,9 @@ public final class DesignStudioSheet {
                 Translator.get(activeColor.labelKey)));
         colorCard.addView(UiSheetComponents.createDivider(activity, p));
         colorCard.addView(DesignStudioWidgets.buildAccentColorPicker(
-                activity, p, mediumTf, rtl, activeColor, AtmosphereEngine.resolveActivePack(),
+                activity, p, mediumTf, rtl, activeColor,
+                DesignLayerPolicy.resolveEffectiveFallbackAccent(cfg),
+                AtmosphereEngine.resolveActivePack(),
                 c -> {
                     if (c != DesignConfig.getCurrentAccentColor()) {
                         DesignConfig.setAccentColor(c);
@@ -406,7 +539,7 @@ public final class DesignStudioSheet {
                 DesignConfig::setApplyThemeToTelegram,
                 themeChildren,
                 telegramExpanded,
-                onDesignChanged,
+                onThemeToggled,
                 true,
                 true);
 
@@ -415,7 +548,7 @@ public final class DesignStudioSheet {
                 OPT_AMOLED_BLACK,
                 () -> DesignConfig.getState().amoledBlackTelegram,
                 DesignConfig::setAmoledBlackTelegram,
-                onDesignChanged,
+                onAmoledToggled,
                 true);
         page.addView(tgThemeCard, UiSheetComponents.topMarginLp(activity, 12));
     }

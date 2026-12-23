@@ -12,6 +12,14 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
  */
 public final class AtmosphereVectorPrimitives {
 
+    private static final float[] LOTUS_ANGLES = {-56f, 56f, -28f, 28f, 0f};
+    private static final float[] LOTUS_SCALES = {0.82f, 0.82f, 0.94f, 0.94f, 1.0f};
+    private static final float[] LA_DONG_LEN_DP = {25f, 19f};
+    private static final float[] LA_DONG_DEGS = {20f, 42f};
+    private static final float[] LA_DONG_DEGS_MIRROR = {160f, 138f};
+    private static final int[] LA_DONG_COLS_LIGHT = {0xE615803D, 0xEB16A34A};
+    private static final int[] LA_DONG_COLS_DARK = {0xE616A34A, 0xEB22C55E};
+
     private AtmosphereVectorPrimitives() {}
 
     public static void drawStar(
@@ -109,12 +117,10 @@ public final class AtmosphereVectorPrimitives {
             int outerCol, int innerCol, int centerCol) {
         canvas.save();
         canvas.translate(cx, cy);
-        float[] angles = {-56f, 56f, -28f, 28f, 0f};
-        float[] scales = {0.82f, 0.82f, 0.94f, 0.94f, 1.0f};
-        for (int i = 0; i < angles.length; i++) {
+        for (int i = 0; i < LOTUS_ANGLES.length; i++) {
             canvas.save();
-            canvas.rotate(angles[i]);
-            float s = r * scales[i];
+            canvas.rotate(LOTUS_ANGLES[i]);
+            float s = r * LOTUS_SCALES[i];
             p.reset();
             p.moveTo(0f, s * 0.36f);
             p.cubicTo(s * 0.46f, s * 0.08f, s * 0.38f, -s * 0.56f, 0f, -s * 0.96f);
@@ -242,14 +248,13 @@ public final class AtmosphereVectorPrimitives {
             Canvas canvas, Paint fill, Paint stroke, Path p,
             float anchorX, float anchorY, float d, boolean mirror, boolean light) {
         float dir = mirror ? -1f : 1f;
-        float[] lens = {25f * d, 19f * d};
-        float[] degs = {mirror ? 160f : 20f, mirror ? 138f : 42f};
-        int[] cols = {light ? 0xE615803D : 0xE616A34A, light ? 0xEB16A34A : 0xEB22C55E};
+        float[] degs = mirror ? LA_DONG_DEGS_MIRROR : LA_DONG_DEGS;
+        int[] cols = light ? LA_DONG_COLS_LIGHT : LA_DONG_COLS_DARK;
         for (int i = 0; i < 2; i++) {
             canvas.save();
             canvas.translate(anchorX + dir * i * 6.5f * d, anchorY + i * 2.2f * d);
             canvas.rotate(degs[i]);
-            float len = lens[i];
+            float len = LA_DONG_LEN_DP[i] * d;
             p.reset();
             p.moveTo(0f, 0f);
             p.quadTo(len * 0.48f, -len * 0.36f, len, 0f);

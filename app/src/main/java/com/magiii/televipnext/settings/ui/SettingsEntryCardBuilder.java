@@ -150,6 +150,10 @@ final class SettingsEntryCardBuilder {
             if (next != null && !next.isEmpty()) {
                 statusPill.setText(next);
             }
+            if (isDesignStudio && subTv != null) {
+                subTv.setText(DesignStudioSheet.formatEntrySubtitle(
+                        DesignConfig.getState(), AtmosphereEngine.resolveActivePack()));
+            }
         };
         host.rowUiSyncRunners.put(sheetId, refreshPill);
 
@@ -159,6 +163,10 @@ final class SettingsEntryCardBuilder {
                     public void onLabelChanged(String newLabel) {
                         if (newLabel != null) {
                             statusPill.setText(newLabel);
+                        }
+                        if (isDesignStudio && subTv != null) {
+                            subTv.setText(DesignStudioSheet.formatEntrySubtitle(
+                                    DesignConfig.getState(), AtmosphereEngine.resolveActivePack()));
                         }
                     }
 
@@ -197,8 +205,7 @@ final class SettingsEntryCardBuilder {
 
         String searchSubtitle = Translator.getOrDefault(block.subtitleKey, subtitle);
         host.searchController.registerSearchEntry(
-                sheetId, card, title, searchSubtitle, null,
-                SettingsSheetRouter.resolveExtraSearchTerms(sheetId));
+                sheetId, card, title, searchSubtitle, null, null);
         return card;
     }
 

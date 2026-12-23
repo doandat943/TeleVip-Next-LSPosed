@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.util.Random;
@@ -55,6 +56,9 @@ public final class FlutterDriftScene implements AmbientScene {
 
     private int activeCount = 0;
     private boolean light = false;
+    private AtmosphereSprite[] sprites;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     public FlutterDriftScene(
             int[] lightPalette,
@@ -150,6 +154,40 @@ public final class FlutterDriftScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (sprites != null) {
+            for (AtmosphereSprite sp : sprites) {
+                if (sp != null) sp.recycle();
+            }
+            sprites = null;
+        }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        int[] palette = light ? lightPalette : darkPalette;
+        if (sprites != null && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        int total = variantCount * palette.length;
+        AtmosphereSprite[] built = new AtmosphereSprite[total];
+        final float refR = Math.max(8f, baseRadiusDp * 1.4f * density);
+        for (int v = 0; v < variantCount; v++) {
+            for (int cIdx = 0; cIdx < palette.length; cIdx++) {
+                final int fv = v;
+                final int color = palette[cIdx];
+                built[v * palette.length + cIdx] = AtmosphereSprite.render(refR, 1.65f,
+                        (c, r, localCtx) -> drawer.draw(c, fv, r, 1f, color, 255, light, localCtx));
+            }
+        }
+        sprites = built;
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (activeCount <= 0 || drawer == null) return;
         int[] palette = light ? lightPalette : darkPalette;
@@ -169,20 +207,27 @@ public final class FlutterDriftScene implements AmbientScene {
             canvas.drawCircle(drawX, py[i], r * 0.85f, ctx.fill);
         }
 
-        // Pass 2: crisp 3D tumbling petals / leaves
+        // Pass 2: crisp 3D tumbling petals / leaves via cached sprites
+        ensureSprites(density, light);
         for (int i = 0; i < activeCount; i++) {
             if (!detailed[i]) continue;
             float drawX = px[i] + (float) Math.sin(tSec * swayFreq[i] + phase[i]) * swayAmp[i];
             if (drawX < -margin) drawX += w + margin * 2f;
             else if (drawX > w + margin) drawX -= w + margin * 2f;
-            int c = palette[colorIdx[i] % palette.length];
+            int pIdx = colorIdx[i] % palette.length;
             float scaleX3d = 0.28f + 0.72f * Math.abs((float) Math.cos(pitch[i]));
-            canvas.save();
-            canvas.translate(drawX, py[i]);
-            canvas.rotate(angle[i]);
-            canvas.scale(scaleX3d, 1f);
-            drawer.draw(canvas, variant[i], radius[i], scaleX3d, c, baseAlpha[i], light, ctx);
-            canvas.restore();
+            AtmosphereSprite sp = sprites != null ? sprites[variant[i] * palette.length + pIdx] : null;
+            if (sp != null && sp.isValid()) {
+                sp.draw(canvas, ctx.sprite, ctx.matrix, drawX, py[i], radius[i], scaleX3d, angle[i], baseAlpha[i]);
+            } else {
+                int c = palette[pIdx];
+                canvas.save();
+                canvas.translate(drawX, py[i]);
+                canvas.rotate(angle[i]);
+                canvas.scale(scaleX3d, 1f);
+                drawer.draw(canvas, variant[i], radius[i], scaleX3d, c, baseAlpha[i], light, ctx);
+                canvas.restore();
+            }
         }
     }
 

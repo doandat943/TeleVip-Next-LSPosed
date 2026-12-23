@@ -145,6 +145,11 @@ public final class SettingsSheetNavigationHost implements UiBottomSheet.SheetNav
         }
 
         @Override
+        public String getTargetOptionId() {
+            return presented ? null : targetOptionId;
+        }
+
+        @Override
         public void prepareBeforePresent() {
             if (presented || targetOptionId == null || targetOptionId.isEmpty()) return;
             String key = targetOptionId.toLowerCase(Locale.ROOT);

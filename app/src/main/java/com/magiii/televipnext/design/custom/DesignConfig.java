@@ -41,13 +41,17 @@ public final class DesignConfig {
         /** Surface Material slug ({@code clean}, {@code clean_2}, {@code frosted_glass}, {@code neo_brutal}, {@code editorial_paper}, {@code cyber_hud}). */
         public String material = SurfaceMaterial.CLEAN.slug;
         /** Accent Color source slug ({@code monet}, {@code atmosphere}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
-        public String accentColor = AccentColor.BLUE.slug;
+        public String accentColor = AccentColor.ATMOSPHERE.slug;
+        /** Preferred non-Atmosphere accent color restored when {@code accentColor == "atmosphere"} and Atmosphere is off/inactive. */
+        public String fallbackAccentColor = AccentColor.BLUE.slug;
         /** Background accent-tint mode ({@code auto}, {@code neutral}, {@code tinted}). */
         public String backgroundTint = BG_TINT_AUTO;
         /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
         public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
         /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
         public String atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
+        /** Show the active Atmosphere pack's full-bleed scenic backdrop behind Settings and default chat backgrounds. */
+        public boolean atmosphereBackdrop = true;
         /** Particle intensity percentage in {@code [0, 100]}. */
         public int particleIntensity = 80;
         /** Opt-in projection of active Atmosphere pack onto Telegram's top header &amp; drawer. */
@@ -79,9 +83,11 @@ public final class DesignConfig {
             State c = new State();
             c.material = material;
             c.accentColor = accentColor;
+            c.fallbackAccentColor = fallbackAccentColor;
             c.backgroundTint = backgroundTint;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
+            c.atmosphereBackdrop = atmosphereBackdrop;
             c.particleIntensity = particleIntensity;
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
             c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
@@ -101,6 +107,8 @@ public final class DesignConfig {
         public void normalize() {
             material = SurfaceMaterial.fromSlug(material).slug;
             accentColor = AccentColor.fromSlug(accentColor).slug;
+            AccentColor fb = AccentColor.fromSlug(fallbackAccentColor);
+            fallbackAccentColor = (fb == AccentColor.ATMOSPHERE ? AccentColor.BLUE : fb).slug;
             backgroundTint = normalizeBackgroundTint(backgroundTint);
             atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
             if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
@@ -118,6 +126,11 @@ public final class DesignConfig {
 
         public AccentColor resolveAccentColor() {
             return AccentColor.fromSlug(accentColor);
+        }
+
+        public AccentColor resolveFallbackAccentColor() {
+            AccentColor fb = AccentColor.fromSlug(fallbackAccentColor);
+            return fb == AccentColor.ATMOSPHERE ? AccentColor.BLUE : fb;
         }
     }
 
@@ -172,7 +185,20 @@ public final class DesignConfig {
 
     public static void setAccentColor(AccentColor color) {
         if (color == null) return;
-        update(s -> s.accentColor = color.slug);
+        update(s -> {
+            s.accentColor = color.slug;
+            if (color != AccentColor.ATMOSPHERE) {
+                s.fallbackAccentColor = color.slug;
+            }
+        });
+    }
+
+    public static boolean isAtmosphereBackdropEnabled() {
+        return getState().atmosphereBackdrop;
+    }
+
+    public static void setAtmosphereBackdrop(boolean enabled) {
+        update(s -> s.atmosphereBackdrop = enabled);
     }
 
     public static String getBackgroundTint() {

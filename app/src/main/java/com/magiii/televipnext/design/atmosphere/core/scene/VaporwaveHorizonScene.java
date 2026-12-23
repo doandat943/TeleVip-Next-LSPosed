@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.util.Random;
@@ -28,6 +29,12 @@ public final class VaporwaveHorizonScene implements AmbientScene {
     private final boolean[] isTriangle = new boolean[MAX_POLYS];
 
     private int polyCount = 0;
+    private AtmosphereSprite cyanTri;
+    private AtmosphereSprite cyanDia;
+    private AtmosphereSprite magentaTri;
+    private AtmosphereSprite magentaDia;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     @Override
     public void init(int w, int h, float density, float effectiveDensity, boolean light, long seed) {
@@ -76,10 +83,61 @@ public final class VaporwaveHorizonScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (cyanTri != null) { cyanTri.recycle(); cyanTri = null; }
+        if (cyanDia != null) { cyanDia.recycle(); cyanDia = null; }
+        if (magentaTri != null) { magentaTri.recycle(); magentaTri = null; }
+        if (magentaDia != null) { magentaDia.recycle(); magentaDia = null; }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (cyanTri != null && cyanDia != null && magentaTri != null && magentaDia != null
+                && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        final float refR = Math.max(8f, 7.2f * density);
+        final int magenta = light ? 0xFFA21CAF : 0xFFE879F9;
+        final int cyan = light ? 0xFF0E7490 : 0xFF22D3EE;
+        final float strokeW = Math.max(1.0f, 1.35f * density);
+        cyanTri = buildWireSprite(refR, cyan, true, strokeW);
+        cyanDia = buildWireSprite(refR, cyan, false, strokeW);
+        magentaTri = buildWireSprite(refR, magenta, true, strokeW);
+        magentaDia = buildWireSprite(refR, magenta, false, strokeW);
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    private static AtmosphereSprite buildWireSprite(float refR, int col, boolean tri, float strokeW) {
+        return AtmosphereSprite.render(refR, 1.60f, (c, r, localCtx) -> {
+            localCtx.glow.setColor(ContrastGuard.withAlpha(col, 41));
+            c.drawCircle(0f, 0f, r * 1.45f, localCtx.glow);
+            localCtx.stroke.setColor(col);
+            localCtx.stroke.setStrokeWidth(strokeW);
+            localCtx.path1.rewind();
+            if (tri) {
+                localCtx.path1.moveTo(0f, -r * 1.08f);
+                localCtx.path1.lineTo(r * 0.96f, r * 0.72f);
+                localCtx.path1.lineTo(-r * 0.96f, r * 0.72f);
+            } else {
+                localCtx.path1.moveTo(0f, -r * 1.12f);
+                localCtx.path1.lineTo(r * 0.88f, 0f);
+                localCtx.path1.lineTo(0f, r * 1.12f);
+                localCtx.path1.lineTo(-r * 0.88f, 0f);
+            }
+            localCtx.path1.close();
+            c.drawPath(localCtx.path1, localCtx.stroke);
+        });
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (polyCount <= 0) return;
         int magenta = light ? 0xFFA21CAF : 0xFFE879F9;
         int cyan = light ? 0xFF0E7490 : 0xFF22D3EE;
+        ensureSprites(density, light);
 
         // Subtle sweeping horizontal neon scanline wisps
         ctx.stroke.setStrokeWidth(Math.max(1.0f, 1.0f * density));
@@ -91,33 +149,41 @@ public final class VaporwaveHorizonScene implements AmbientScene {
             canvas.drawLine(0f, y, w, y, ctx.stroke);
         }
 
-        // Floating hollow neon wireframes
+        // Floating hollow neon wireframes via cached sprites
         for (int i = 0; i < polyCount; i++) {
             float tw = 0.58f + 0.42f * (float) Math.sin(tSec * 2.4f + pPhase[i]);
-            int col = (i % 2 == 0) ? cyan : magenta;
+            boolean isCyan = (i % 2 == 0);
             int alpha = Math.round((light ? 145 : 195) * tw);
             float r = pr[i];
-            canvas.save();
-            canvas.translate(px[i], py[i]);
-            canvas.rotate(pAngle[i]);
-            ctx.glow.setColor(ContrastGuard.withAlpha(col, Math.round(alpha * 0.16f)));
-            canvas.drawCircle(0f, 0f, r * 1.45f, ctx.glow);
-            ctx.stroke.setColor(ContrastGuard.withAlpha(col, alpha));
-            ctx.stroke.setStrokeWidth(Math.max(1.0f, 1.35f * density));
-            ctx.path1.reset();
-            if (isTriangle[i]) {
-                ctx.path1.moveTo(0f, -r * 1.08f);
-                ctx.path1.lineTo(r * 0.96f, r * 0.72f);
-                ctx.path1.lineTo(-r * 0.96f, r * 0.72f);
+            AtmosphereSprite sp = isCyan
+                    ? (isTriangle[i] ? cyanTri : cyanDia)
+                    : (isTriangle[i] ? magentaTri : magentaDia);
+            if (sp != null && sp.isValid()) {
+                sp.draw(canvas, ctx.sprite, ctx.matrix, px[i], py[i], r, 1f, pAngle[i], alpha);
             } else {
-                ctx.path1.moveTo(0f, -r * 1.12f);
-                ctx.path1.lineTo(r * 0.88f, 0f);
-                ctx.path1.lineTo(0f, r * 1.12f);
-                ctx.path1.lineTo(-r * 0.88f, 0f);
+                int col = isCyan ? cyan : magenta;
+                canvas.save();
+                canvas.translate(px[i], py[i]);
+                canvas.rotate(pAngle[i]);
+                ctx.glow.setColor(ContrastGuard.withAlpha(col, Math.round(alpha * 0.16f)));
+                canvas.drawCircle(0f, 0f, r * 1.45f, ctx.glow);
+                ctx.stroke.setColor(ContrastGuard.withAlpha(col, alpha));
+                ctx.stroke.setStrokeWidth(Math.max(1.0f, 1.35f * density));
+                ctx.path1.rewind();
+                if (isTriangle[i]) {
+                    ctx.path1.moveTo(0f, -r * 1.08f);
+                    ctx.path1.lineTo(r * 0.96f, r * 0.72f);
+                    ctx.path1.lineTo(-r * 0.96f, r * 0.72f);
+                } else {
+                    ctx.path1.moveTo(0f, -r * 1.12f);
+                    ctx.path1.lineTo(r * 0.88f, 0f);
+                    ctx.path1.lineTo(0f, r * 1.12f);
+                    ctx.path1.lineTo(-r * 0.88f, 0f);
+                }
+                ctx.path1.close();
+                canvas.drawPath(ctx.path1, ctx.stroke);
+                canvas.restore();
             }
-            ctx.path1.close();
-            canvas.drawPath(ctx.path1, ctx.stroke);
-            canvas.restore();
         }
     }
 

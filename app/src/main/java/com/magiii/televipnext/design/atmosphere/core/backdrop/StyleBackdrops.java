@@ -6,6 +6,7 @@ import android.graphics.RadialGradient;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.atmosphere.core.backdrop.BackdropPrimitives.BaseBackdropScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -49,6 +50,8 @@ public final class StyleBackdrops {
                 0f, 0.56f, 0.08f, 0.49f, 0.16f, 0.54f, 0.25f, 0.47f, 0.36f, 0.55f,
                 0.48f, 0.53f, 0.62f, 0.55f, 0.74f, 0.46f, 0.85f, 0.53f, 0.94f, 0.48f, 1f, 0.56f
         };
+        private static final float[] SLICE_Y = {0.06f, 0.24f, 0.40f, 0.54f, 0.66f};
+        private static final float[] SLICE_H = {0.022f, 0.032f, 0.044f, 0.056f, 0.072f};
 
         @Override
         public void step(float dt, float tSec, int w, int h, float density) {
@@ -60,7 +63,7 @@ public final class StyleBackdrops {
         }
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             float horizonY = h * 0.60f;
             float sunX = w * 0.50f;
             float sunR = Math.min(w, h) * 0.28f;
@@ -84,48 +87,37 @@ public final class StyleBackdrops {
                 markShadersBuilt(w, h, light);
             }
 
-            // 1. Electric Synthwave sky
             ctx.fill.setShader(skyShader);
             canvas.drawRect(0f, 0f, w, horizonY, ctx.fill);
-
-            // 2. Massive radial sunset glow + sliced retro sun disc
             ctx.fill.setShader(sunHaloShader);
             canvas.drawCircle(sunX, sunY, sunR * 1.95f, ctx.fill);
             ctx.fill.setShader(sunShader);
             canvas.drawCircle(sunX, sunY, sunR, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
 
-            // Iconic 80s horizontal sunset slices widening toward the horizon
-            int sliceColor = light ? 0xFFF5D0FE : 0xFF3E0A4F;
-            ctx.fill.setColor(sliceColor);
-            float[] sliceY = {0.06f, 0.24f, 0.40f, 0.54f, 0.66f};
-            float[] sliceH = {0.022f, 0.032f, 0.044f, 0.056f, 0.072f};
-            for (int i = 0; i < sliceY.length; i++) {
-                float sy = sunY + sunR * sliceY[i];
-                float sh = sunR * sliceH[i];
+            ctx.fill.setColor(light ? 0xFFF5D0FE : 0xFF3E0A4F);
+            for (int i = 0; i < SLICE_Y.length; i++) {
+                float sy = sunY + sunR * SLICE_Y[i];
+                float sh = sunR * SLICE_H[i];
                 canvas.drawRect(sunX - sunR * 1.05f, sy, sunX + sunR * 1.05f, sy + sh, ctx.fill);
             }
 
-            // 3. Distant jagged neon-rimmed synth mountains + cyber skyline towers
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, SYNTH_MOUNTAINS,
                     light ? 0x70581C87 : 0xE614052E);
-            BackdropPrimitives.drawSkyline(canvas, ctx.fill, ctx.path1, w, h, d,
-                    0.60f, 0.14f,
-                    light ? 0x804C1D95 : 0xF00B031E,
-                    light ? 0xFF06B6D4 : 0xFF22D3EE,
-                    light ? 0xFFD946EF : 0xFFF472B6,
-                    tSec);
+            BackdropPrimitives.drawSkylineSilhouettes(canvas, ctx.fill, w, h, d,
+                    0.60f, 0.14f, light ? 0x804C1D95 : 0xF00B031E);
 
-            // 4. Lower cyber floor + live scrolling 3D perspective cyan/magenta neon grid
             ctx.fill.setShader(floorShader);
             canvas.drawRect(0f, horizonY, w, h, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
-            BackdropPrimitives.drawPerspectiveGrid(canvas, ctx.stroke, w, h, d,
-                    horizonY, gridScroll,
+            BackdropPrimitives.drawPerspectiveGridStatic(canvas, ctx.stroke, w, h, d,
+                    horizonY,
                     light ? 0xAA0891B2 : 0xCC22D3EE,
                     light ? 0xFFE11D48 : 0xFFFF2EC4);
 
-            // 5. Twin retro palm silhouettes framing lower corners with cyan rim highlight
+            BackdropPrimitives.drawCornerBrackets(canvas, ctx.stroke, w, h, d,
+                    10f * d, 20f * d, light ? 0x880891B2 : 0xAA22D3EE);
+
             float palmH = Math.min(w, h) * 0.42f;
             int trunkCol = light ? 0xB83B0764 : 0xEE080218;
             int rimCol = light ? 0x9906B6D4 : 0xBB22D3EE;
@@ -133,10 +125,19 @@ public final class StyleBackdrops {
                     w * 0.04f, h * 0.99f, palmH, 46f * d, d, trunkCol, rimCol);
             BackdropPrimitives.drawPalmTree(canvas, ctx.fill, ctx.stroke, ctx.path1,
                     w * 0.96f, h * 0.99f, palmH * 0.92f, -44f * d, d, trunkCol, rimCol);
+        }
 
-            // 6. Subtle cyberpunk corner telemetry brackets + drifting neon scanline
-            BackdropPrimitives.drawCornerBrackets(canvas, ctx.stroke, w, h, d,
-                    10f * d, 20f * d, light ? 0x880891B2 : 0xAA22D3EE);
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float horizonY = h * 0.60f;
+            BackdropPrimitives.drawSkylineWindows(canvas, ctx.fill, w, h, d,
+                    0.60f, 0.14f,
+                    light ? 0xFF06B6D4 : 0xFF22D3EE,
+                    light ? 0xFFD946EF : 0xFFF472B6,
+                    tSec);
+            BackdropPrimitives.drawPerspectiveGridDynamic(canvas, ctx.stroke, w, h, d,
+                    horizonY, gridScroll, light ? 0xAA0891B2 : 0xCC22D3EE);
+
             float scanY = ((tSec * 0.08f) % 1f) * h;
             ctx.stroke.setColor(light ? 0x26C026D3 : 0x2E22D3EE);
             ctx.stroke.setStrokeWidth(Math.max(1.2f, 2.0f * d));
@@ -145,9 +146,16 @@ public final class StyleBackdrops {
     }
 
     private static final class GothicNoirBackdrop extends BaseBackdropScene {
+        private static final float[] SPIRE_X = {0.10f, 0.22f, 0.78f, 0.90f};
+        private static final float[] SPIRE_H = {0.20f, 0.14f, 0.16f, 0.22f};
         private LinearGradient skyShader;
         private RadialGradient roseGlow;
         private float angleDeg = 0f;
+        private AtmosphereSprite roseSprite;
+        private int roseCacheW = -1;
+        private int roseCacheH = -1;
+        private boolean roseCacheLight;
+        private float roseCacheD = -1f;
 
         @Override
         public void step(float dt, float tSec, int w, int h, float density) {
@@ -155,7 +163,7 @@ public final class StyleBackdrops {
         }
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             float rx = w * 0.50f;
             float ry = h * 0.36f;
             float rr = Math.min(w, h) * 0.34f;
@@ -174,12 +182,61 @@ public final class StyleBackdrops {
             canvas.drawCircle(rx, ry, rr * 1.45f, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
 
-            // Grand cathedral stained-glass rose window rotating slowly behind cards
-            int iron = light ? 0x55334155 : 0x8894A3B8;
-            int ruby = light ? 0x36881337 : 0x559F1239;
+            int spireCol = light ? 0x601E293B : 0xEE08050A;
+            ctx.fill.setColor(spireCol);
+            for (int i = 0; i < SPIRE_X.length; i++) {
+                float cx = w * SPIRE_X[i];
+                float topY = h - h * SPIRE_H[i];
+                ctx.path1.reset();
+                ctx.path1.moveTo(cx, topY);
+                ctx.path1.lineTo(cx + 22f * d, h);
+                ctx.path1.lineTo(cx - 22f * d, h);
+                ctx.path1.close();
+                canvas.drawPath(ctx.path1, ctx.fill);
+            }
+
+            AtmosphereVectorPrimitives.drawLayeredRose(canvas, ctx.fill, ctx.stroke, ctx.path1,
+                    w * 0.08f, h * 0.92f, 22f * d, 0xCC881337, 0xCCBE123C, 0xFFFDA4AF);
+            AtmosphereVectorPrimitives.drawLayeredRose(canvas, ctx.fill, ctx.stroke, ctx.path1,
+                    w * 0.92f, h * 0.92f, 22f * d, 0xCC881337, 0xCCBE123C, 0xFFFDA4AF);
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float rx = w * 0.50f;
+            float ry = h * 0.36f;
+            float rr = Math.min(w, h) * 0.34f;
+            ensureRoseSprite(w, h, d, light, rr);
+            if (roseSprite != null && roseSprite.isValid()) {
+                roseSprite.draw(canvas, ctx.sprite, ctx.matrix, rx, ry, rr, 1f, angleDeg, 255);
+                return;
+            }
             canvas.save();
             canvas.translate(rx, ry);
             canvas.rotate(angleDeg);
+            drawRoseGeometry(canvas, rr, d, light, ctx);
+            canvas.restore();
+        }
+
+        private void ensureRoseSprite(int w, int h, float d, boolean light, float rr) {
+            if (roseCacheW == w && roseCacheH == h && roseCacheLight == light
+                    && Math.abs(roseCacheD - d) < 0.001f
+                    && roseSprite != null && roseSprite.isValid()) {
+                return;
+            }
+            release();
+            roseCacheW = w;
+            roseCacheH = h;
+            roseCacheLight = light;
+            roseCacheD = d;
+            roseSprite = AtmosphereSprite.render(rr, 1.05f, 896,
+                    (c, r, localCtx) -> drawRoseGeometry(c, r, d * (r / Math.max(1f, rr)), light, localCtx));
+        }
+
+        private static void drawRoseGeometry(
+                Canvas canvas, float rr, float d, boolean light, AtmosphereDrawContext ctx) {
+            int iron = light ? 0x55334155 : 0x8894A3B8;
+            int ruby = light ? 0x36881337 : 0x559F1239;
             ctx.stroke.setColor(iron);
             ctx.stroke.setStrokeWidth(Math.max(1.2f, 1.8f * d));
             canvas.drawCircle(0f, 0f, rr, ctx.stroke);
@@ -193,29 +250,17 @@ public final class StyleBackdrops {
                 ctx.fill.setColor(i % 2 == 0 ? ruby : (light ? 0x26475569 : 0x36334155));
                 canvas.drawCircle(cos * rr * 0.85f, sin * rr * 0.85f, rr * 0.095f, ctx.fill);
             }
-            canvas.restore();
+        }
 
-            // Pointed Gothic cathedral spires anchoring bottom horizon
-            int spireCol = light ? 0x601E293B : 0xEE08050A;
-            ctx.fill.setColor(spireCol);
-            float[] sx = {0.10f, 0.22f, 0.78f, 0.90f};
-            float[] sh = {0.20f, 0.14f, 0.16f, 0.22f};
-            for (int i = 0; i < sx.length; i++) {
-                float cx = w * sx[i];
-                float topY = h - h * sh[i];
-                ctx.path1.reset();
-                ctx.path1.moveTo(cx, topY);
-                ctx.path1.lineTo(cx + 22f * d, h);
-                ctx.path1.lineTo(cx - 22f * d, h);
-                ctx.path1.close();
-                canvas.drawPath(ctx.path1, ctx.fill);
+        @Override
+        public void release() {
+            if (roseSprite != null) {
+                roseSprite.recycle();
+                roseSprite = null;
             }
-
-            // Velvet oxblood rose clusters tucked in lower corners
-            AtmosphereVectorPrimitives.drawLayeredRose(canvas, ctx.fill, ctx.stroke, ctx.path1,
-                    w * 0.08f, h * 0.92f, 22f * d, 0xCC881337, 0xCCBE123C, 0xFFFDA4AF);
-            AtmosphereVectorPrimitives.drawLayeredRose(canvas, ctx.fill, ctx.stroke, ctx.path1,
-                    w * 0.92f, h * 0.92f, 22f * d, 0xCC881337, 0xCCBE123C, 0xFFFDA4AF);
+            roseCacheW = -1;
+            roseCacheH = -1;
+            roseCacheD = -1f;
         }
     }
 
@@ -224,7 +269,12 @@ public final class StyleBackdrops {
         private RadialGradient chandelierGlow;
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public boolean isAnimated() {
+            return false;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFAF5EA, 0xFFFEF3C7, 0xFFF5EBE0}
@@ -266,11 +316,18 @@ public final class StyleBackdrops {
     }
 
     private static final class BotanicalCottageBackdrop extends BaseBackdropScene {
+        private static final float[] ANGLES_POS = {-28f, -52f, -72f};
+        private static final float[] ANGLES_NEG = {-152f, -128f, -108f};
         private LinearGradient skyShader;
         private RadialGradient sunBeam;
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public boolean isAnimated() {
+            return false;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFF7FEE7, 0xFFECFCCB, 0xFFFEFCE8}
@@ -304,7 +361,7 @@ public final class StyleBackdrops {
         private void drawFernCluster(
                 Canvas canvas, AtmosphereDrawContext ctx, float bx, float by, float len,
                 float dir, float d, int colA, int colB) {
-            float[] angles = dir > 0 ? new float[]{-28f, -52f, -72f} : new float[]{-152f, -128f, -108f};
+            float[] angles = dir > 0 ? ANGLES_POS : ANGLES_NEG;
             for (int f = 0; f < 3; f++) {
                 float fl = len * (f == 1 ? 1.0f : 0.78f);
                 canvas.save();

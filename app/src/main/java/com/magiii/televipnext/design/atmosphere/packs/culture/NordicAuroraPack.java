@@ -23,6 +23,9 @@ public final class NordicAuroraPack {
 
     private NordicAuroraPack() {}
 
+    private static final int[] HEADER_COLS_LIGHT = {0x550F766E, 0x480284C7, 0x3D4F46E5};
+    private static final int[] HEADER_COLS_DARK = {0x662DD4BF, 0x5838BDF8, 0x48818CF8};
+
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
         @Override
         public boolean hasBackdrop() {
@@ -109,9 +112,7 @@ public final class NordicAuroraPack {
 
         @Override
         public void drawHeaderDecor(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
-            int[] cols = light
-                    ? new int[]{0x550F766E, 0x480284C7, 0x3D4F46E5}
-                    : new int[]{0x662DD4BF, 0x5838BDF8, 0x48818CF8};
+            int[] cols = light ? HEADER_COLS_LIGHT : HEADER_COLS_DARK;
             for (int band = 0; band < 3; band++) {
                 float baseY = (7f + band * 4.5f) * d;
                 ctx.path3.reset();

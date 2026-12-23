@@ -22,6 +22,12 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
  */
 public final class TetVietNamPack {
 
+    private static final float[] HEADER_BX_RATIOS = {0.36f, 0.64f};
+    private static final float[] HEADER_MAI_X = {0.10f, 0.18f, 0.25f};
+    private static final float[] HEADER_MAI_Y = {9.5f, 12.5f, 8.2f};
+    private static final float[] HEADER_DAO_X = {0.75f, 0.82f, 0.90f};
+    private static final float[] HEADER_DAO_Y = {8.2f, 12.5f, 9.5f};
+
     private TetVietNamPack() {}
 
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
@@ -112,14 +118,13 @@ public final class TetVietNamPack {
             canvas.drawLine(lx, ly + 5.5f * d, lx + swayC * 0.4f, ly + 9.0f * d, ctx.stroke);
 
             // Hanging square Bánh Chưng left & right of center
-            float[] bxRatios = {0.36f, 0.64f};
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < HEADER_BX_RATIOS.length; i++) {
                 float sway = (float) Math.sin(tSec * 1.8f + i * 2.1f) * 1.0f * d;
-                float bx = w * bxRatios[i] + sway;
+                float bx = w * HEADER_BX_RATIOS[i] + sway;
                 float by = topY + 12.2f * d;
                 ctx.stroke.setColor(0xFFFEF08A);
                 ctx.stroke.setStrokeWidth(0.85f * d);
-                canvas.drawLine(w * bxRatios[i], topY + 4.8f * d, bx, by - 4.4f * d, ctx.stroke);
+                canvas.drawLine(w * HEADER_BX_RATIOS[i], topY + 4.8f * d, bx, by - 4.4f * d, ctx.stroke);
                 ctx.glow.setColor(ContrastGuard.withAlpha(0xFF22C55E, Math.round((light ? 26 : 42) * pulse)));
                 canvas.drawCircle(bx, by, 7.6f * d, ctx.glow);
                 AtmosphereVectorPrimitives.drawBanhChung(
@@ -127,11 +132,9 @@ public final class TetVietNamPack {
             }
 
             // Golden Hoa Mai blossoms clustered along left branch
-            float[] maiX = {0.10f, 0.18f, 0.25f};
-            float[] maiY = {9.5f, 12.5f, 8.2f};
-            for (int i = 0; i < 3; i++) {
-                float mx = w * maiX[i];
-                float my = maiY[i] * d + (float) Math.sin(tSec * 1.5f + i) * 0.7f * d;
+            for (int i = 0; i < HEADER_MAI_X.length; i++) {
+                float mx = w * HEADER_MAI_X[i];
+                float my = HEADER_MAI_Y[i] * d + (float) Math.sin(tSec * 1.5f + i) * 0.7f * d;
                 float mr = (3.8f + (i % 2) * 0.9f) * d;
                 ctx.glow.setColor(ContrastGuard.withAlpha(0xFFFACC15, light ? 36 : 54));
                 canvas.drawCircle(mx, my, mr * 1.55f, ctx.glow);
@@ -141,11 +144,9 @@ public final class TetVietNamPack {
             }
 
             // Pink Hoa Đào blossoms clustered along right branch
-            float[] daoX = {0.75f, 0.82f, 0.90f};
-            float[] daoY = {8.2f, 12.5f, 9.5f};
-            for (int i = 0; i < 3; i++) {
-                float dx = w * daoX[i];
-                float dy = daoY[i] * d + (float) Math.sin(tSec * 1.6f + i + 1f) * 0.7f * d;
+            for (int i = 0; i < HEADER_DAO_X.length; i++) {
+                float dx = w * HEADER_DAO_X[i];
+                float dy = HEADER_DAO_Y[i] * d + (float) Math.sin(tSec * 1.6f + i + 1f) * 0.7f * d;
                 float dr = (3.8f + (i % 2) * 0.9f) * d;
                 ctx.glow.setColor(ContrastGuard.withAlpha(0xFFF472B6, light ? 34 : 52));
                 canvas.drawCircle(dx, dy, dr * 1.55f, ctx.glow);
@@ -160,7 +161,7 @@ public final class TetVietNamPack {
             // Refined 3D fluttering Hoa Mai, Hoa Đào petals & golden Tết sparkle motes (no falling green squares)
             return new FlutterDriftScene(
                     pack.particleColorsLight, pack.particleColorsDark,
-                    14f, 0.90f, 5.2f, 4,
+                    14f, 0.90f, 5.2f, 5,
                     (c, variant, r, scaleX3d, baseColor, alpha, light, ctx) -> {
                         if (variant == 0) {
                             // Full sculpted golden Hoa Mai blossom
@@ -178,13 +179,13 @@ public final class TetVietNamPack {
                                     ContrastGuard.withAlpha(0xFFFBCFE8, alpha),
                                     ContrastGuard.withAlpha(0xFF9D174D, Math.min(245, alpha + 20)),
                                     false);
-                        } else if (variant == 2) {
-                            // Drifting golden/pink sculpted petal
-                            int pCol = (alpha & 1) == 0
+                        } else if (variant == 2 || variant == 3) {
+                            // Deterministic golden (2) or pink (3) sculpted petal
+                            int pCol = (variant == 2)
                                     ? (light ? 0xFFEAB308 : 0xFFFDE047)
                                     : (light ? 0xFFEC4899 : 0xFFF9A8D4);
                             ctx.fill.setColor(ContrastGuard.withAlpha(pCol, alpha));
-                            ctx.path1.reset();
+                            ctx.path1.rewind();
                             ctx.path1.moveTo(0f, -r * 1.15f);
                             ctx.path1.cubicTo(r * 0.85f, -r * 0.35f, r * 0.72f, r * 0.65f, 0f, r * 1.0f);
                             ctx.path1.cubicTo(-r * 0.72f, r * 0.65f, -r * 0.85f, -r * 0.35f, 0f, -r * 1.15f);

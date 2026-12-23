@@ -17,6 +17,11 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
  */
 public final class BackdropPrimitives {
 
+    private static final float[] SKYLINE_WIDTHS = {0.07f, 0.055f, 0.09f, 0.06f, 0.08f, 0.05f, 0.10f, 0.065f, 0.085f, 0.06f, 0.09f, 0.075f, 0.08f, 0.06f};
+    private static final float[] SKYLINE_HEIGHTS = {0.42f, 0.68f, 0.52f, 0.88f, 0.60f, 0.44f, 0.96f, 0.58f, 0.76f, 0.48f, 0.84f, 0.64f, 0.50f, 0.72f};
+    private static final float[] PALM_DEGS = {-155f, -125f, -88f, -45f, -10f, 22f, 152f};
+    private static final float[] PALM_LENS = {0.42f, 0.50f, 0.46f, 0.52f, 0.44f, 0.38f, 0.36f};
+
     private BackdropPrimitives() {}
 
     /** Base class caching viewport dimensions and handling reduced-motion/resize cleanly. */
@@ -40,6 +45,20 @@ public final class BackdropPrimitives {
 
         @Override
         public void step(float dt, float tSec, int w, int h, float density) {}
+
+        @Override
+        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            drawStatic(canvas, w, h, d, light, ctx);
+            drawDynamic(canvas, w, h, d, tSec, light, ctx);
+        }
+
+        @Override
+        public boolean supportsStaticCache() {
+            return true;
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {}
 
         @Override
         public int getActiveElementCount() {
@@ -88,40 +107,61 @@ public final class BackdropPrimitives {
             Canvas canvas, Paint fill, Path p, int w, int h, float d,
             float baseRatioY, float maxHeightRatio, int buildingCol, int windowCol, int windowAltCol,
             float twinklePhase) {
+        drawSkylineSilhouettes(canvas, fill, w, h, d, baseRatioY, maxHeightRatio, buildingCol);
+        drawSkylineWindows(canvas, fill, w, h, d, baseRatioY, maxHeightRatio, windowCol, windowAltCol, twinklePhase);
+    }
+
+    /** Draws only the static skyscraper silhouettes and spires for caching. */
+    public static void drawSkylineSilhouettes(
+            Canvas canvas, Paint fill, int w, int h, float d,
+            float baseRatioY, float maxHeightRatio, int buildingCol) {
         float baseY = h * baseRatioY;
         float maxH = h * maxHeightRatio;
-        // Deterministic asymmetric skyscraper profile
-        float[] widths = {0.07f, 0.055f, 0.09f, 0.06f, 0.08f, 0.05f, 0.10f, 0.065f, 0.085f, 0.06f, 0.09f, 0.075f, 0.08f, 0.06f};
-        float[] heights = {0.42f, 0.68f, 0.52f, 0.88f, 0.60f, 0.44f, 0.96f, 0.58f, 0.76f, 0.48f, 0.84f, 0.64f, 0.50f, 0.72f};
+        fill.setShader(null);
+        fill.setColor(buildingCol);
+        float x = 0f;
+        for (int i = 0; i < SKYLINE_WIDTHS.length; i++) {
+            float bw = SKYLINE_WIDTHS[i] * w + 1f;
+            float bh = SKYLINE_HEIGHTS[i] * maxH;
+            float top = baseY - bh;
+            canvas.drawRect(x, top, x + bw, h, fill);
+            if (SKYLINE_HEIGHTS[i] > 0.80f) {
+                canvas.drawRect(x + bw * 0.46f, top - 12f * d, x + bw * 0.54f, top, fill);
+            }
+            x += bw - 1f;
+        }
+    }
+
+    /** Draws twinkling skyscraper windows with continuous per-window phase. */
+    public static void drawSkylineWindows(
+            Canvas canvas, Paint fill, int w, int h, float d,
+            float baseRatioY, float maxHeightRatio, int windowCol, int windowAltCol,
+            float twinklePhase) {
+        float baseY = h * baseRatioY;
+        float maxH = h * maxHeightRatio;
+        int baseWinA = ContrastGuard.alpha(windowCol);
+        int baseAltA = ContrastGuard.alpha(windowAltCol);
+        float winW = Math.max(1.2f, 1.9f * d);
+        float winH = Math.max(1.2f, 2.2f * d);
+        float tBase = twinklePhase * 1.4f;
 
         fill.setShader(null);
         float x = 0f;
-        for (int i = 0; i < widths.length; i++) {
-            float bw = widths[i] * w + 1f;
-            float bh = heights[i] * maxH;
+        for (int i = 0; i < SKYLINE_WIDTHS.length; i++) {
+            float bw = SKYLINE_WIDTHS[i] * w + 1f;
+            float bh = SKYLINE_HEIGHTS[i] * maxH;
             float top = baseY - bh;
-            fill.setColor(buildingCol);
-            canvas.drawRect(x, top, x + bw, h, fill);
-
-            // Subtle antenna spire on tallest towers
-            if (heights[i] > 0.80f) {
-                canvas.drawRect(x + bw * 0.46f, top - 12f * d, x + bw * 0.54f, top, fill);
-            }
-
-            // Tiny crisp lit window grid
             int cols = Math.max(2, Math.round(bw / (6.5f * d)));
             int rows = Math.max(2, Math.min(8, Math.round(bh / (8.5f * d))));
             float stepX = bw / (cols + 1);
             float stepY = Math.min(bh / (rows + 1), 8.5f * d);
-            float winW = Math.max(1.2f, 1.9f * d);
-            float winH = Math.max(1.2f, 2.2f * d);
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     int hash = (i * 31 + r * 17 + c * 13) & 0xF;
                     if (hash < 9) continue;
-                    float tw = 0.65f + 0.35f * (float) Math.sin(twinklePhase * 1.4f + i + r * 0.7f + c);
-                    int col = (hash % 3 == 0) ? windowAltCol : windowCol;
-                    fill.setColor(ContrastGuard.withAlpha(col, Math.round(ContrastGuard.alpha(col) * tw)));
+                    float tw = 0.65f + 0.35f * (float) Math.sin(tBase + i + r * 0.7f + c);
+                    boolean alt = (hash % 3 == 0);
+                    fill.setColor(ContrastGuard.withAlpha(alt ? windowAltCol : windowCol, Math.round((alt ? baseAltA : baseWinA) * tw)));
                     float wx = x + (c + 1) * stepX - winW * 0.5f;
                     float wy = top + (r + 1) * stepY - winH * 0.5f;
                     canvas.drawRect(wx, wy, wx + winW, wy + winH, fill);
@@ -154,15 +194,12 @@ public final class BackdropPrimitives {
             canvas.drawPath(p, stroke);
         }
 
-        // 7 gracefully drooping fronds
-        float[] degs = {-155f, -125f, -88f, -45f, -10f, 22f, 152f};
-        float[] lens = {0.42f, 0.50f, 0.46f, 0.52f, 0.44f, 0.38f, 0.36f};
         fill.setShader(null);
-        for (int i = 0; i < degs.length; i++) {
+        for (int i = 0; i < PALM_DEGS.length; i++) {
             canvas.save();
             canvas.translate(topX, topY);
-            canvas.rotate(degs[i]);
-            float len = height * lens[i];
+            canvas.rotate(PALM_DEGS[i]);
+            float len = height * PALM_LENS[i];
             p.reset();
             p.moveTo(0f, 0f);
             p.quadTo(len * 0.52f, -len * 0.26f, len, len * 0.14f);
@@ -183,32 +220,43 @@ public final class BackdropPrimitives {
     public static void drawPerspectiveGrid(
             Canvas canvas, Paint stroke, int w, int h, float d,
             float horizonY, float scrollProgress, int lineCol, int accentCol) {
-        float vanishX = w * 0.5f;
-        float floorH = Math.max(1f, h - horizonY);
+        drawPerspectiveGridStatic(canvas, stroke, w, h, d, horizonY, lineCol, accentCol);
+        drawPerspectiveGridDynamic(canvas, stroke, w, h, d, horizonY, scrollProgress, lineCol);
+    }
 
-        // Glowing horizon line
+    /** Draws the static horizon line and converging perspective radial lines for caching. */
+    public static void drawPerspectiveGridStatic(
+            Canvas canvas, Paint stroke, int w, int h, float d,
+            float horizonY, int lineCol, int accentCol) {
+        float vanishX = w * 0.5f;
         stroke.setColor(accentCol);
         stroke.setStrokeWidth(Math.max(1.5f, 2.2f * d));
         canvas.drawLine(0f, horizonY, w, horizonY, stroke);
 
-        // Converging perspective radial lines
         stroke.setStrokeWidth(Math.max(0.9f, 1.15f * d));
         int vLines = 12;
+        int baseAlpha = ContrastGuard.alpha(lineCol);
         for (int i = -vLines; i <= vLines; i++) {
             float u = i / (float) vLines;
             float botX = vanishX + u * w * 1.45f;
             float fade = 1f - Math.min(0.62f, Math.abs(u) * 0.55f);
-            stroke.setColor(ContrastGuard.withAlpha(lineCol, Math.round(ContrastGuard.alpha(lineCol) * fade)));
+            stroke.setColor(ContrastGuard.withAlpha(lineCol, Math.round(baseAlpha * fade)));
             canvas.drawLine(vanishX, horizonY, botX, h, stroke);
         }
+    }
 
-        // Exponentially-spaced horizontal grid lines scrolling smoothly toward viewer
+    /** Draws only the exponentially-spaced scrolling horizontal synth grid lines. */
+    public static void drawPerspectiveGridDynamic(
+            Canvas canvas, Paint stroke, int w, int h, float d,
+            float horizonY, float scrollProgress, int lineCol) {
+        float floorH = Math.max(1f, h - horizonY);
+        int baseAlpha = ContrastGuard.alpha(lineCol);
         int hLines = 11;
         for (int i = 0; i < hLines; i++) {
             float lin = (i + scrollProgress) / (float) hLines;
-            float z = lin * lin * lin * 0.85f + lin * lin * 0.15f; // True perspective compression near horizon
+            float z = lin * lin * lin * 0.85f + lin * lin * 0.15f;
             float y = horizonY + z * floorH;
-            int a = Math.round(ContrastGuard.alpha(lineCol) * (0.28f + 0.72f * z));
+            int a = Math.round(baseAlpha * (0.28f + 0.72f * z));
             stroke.setColor(ContrastGuard.withAlpha(lineCol, a));
             stroke.setStrokeWidth(Math.max(0.8f, (0.85f + 0.9f * z) * d));
             canvas.drawLine(0f, y, w, y, stroke);
@@ -228,6 +276,31 @@ public final class BackdropPrimitives {
         fill.setShader(null);
         fill.setColor(color);
         canvas.drawPath(p, fill);
+    }
+
+    /** Zero-path volumetric beam rendered via {@code Canvas.drawVertices} triangle strip. */
+    public static void drawLightBeam(
+            Canvas canvas, AtmosphereDrawContext ctx,
+            float topX, float topY, float topHalfW, float botX, float botY, float botHalfW, int color) {
+        int scaledColor = AtmosphereDrawContext.scaleColorAlpha(color, ctx.getAlphaScale());
+        if ((scaledColor >>> 24) == 0) return;
+        float[] v = ctx.quadVerts;
+        v[0] = topX - topHalfW;
+        v[1] = topY;
+        v[2] = topX + topHalfW;
+        v[3] = topY;
+        v[4] = botX - botHalfW;
+        v[5] = botY;
+        v[6] = botX + botHalfW;
+        v[7] = botY;
+        int[] c = ctx.quadColors;
+        c[0] = scaledColor;
+        c[1] = scaledColor;
+        c[2] = scaledColor;
+        c[3] = scaledColor;
+        canvas.drawVertices(
+                Canvas.VertexMode.TRIANGLE_STRIP, 8, v, 0,
+                null, 0, c, 0, null, 0, 0, ctx.rawVertices);
     }
 
     /** Draws subtle cyberpunk/editorial corner brackets framing the viewport. */

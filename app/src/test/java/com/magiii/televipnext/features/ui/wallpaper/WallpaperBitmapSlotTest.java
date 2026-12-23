@@ -86,4 +86,17 @@ public class WallpaperBitmapSlotTest {
         assertArrayEquals(new int[]{1600, 720}, WallpaperRenderer.computeNativeCaptureSize(2400, 1080, 2400, 1080));
         assertArrayEquals(new int[]{720, 1600}, WallpaperRenderer.computeNativeCaptureSize(0, 0, 0, 0));
     }
+
+    @Test
+    public void computeNativeBlurCaptureSizeMatchesBlurScaleDiv() {
+        assertArrayEquals(new int[]{360, 800},
+                WallpaperRenderer.computeNativeBlurCaptureSize(1080, 2400, 1080, 2400, 3));
+        assertArrayEquals(new int[]{240, 533},
+                WallpaperRenderer.computeNativeBlurCaptureSize(1080, 2400, 1080, 2400, 8));
+        assertArrayEquals(new int[]{180, 400},
+                WallpaperRenderer.computeNativeBlurCaptureSize(1080, 2400, 1080, 2400, 20));
+        assertEquals(2, WallpaperRenderer.resolveBlurScaleDiv(3));
+        assertEquals(3, WallpaperRenderer.resolveBlurScaleDiv(8));
+        assertEquals(4, WallpaperRenderer.resolveBlurScaleDiv(20));
+    }
 }

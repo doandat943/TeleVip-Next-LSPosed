@@ -26,8 +26,8 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
@@ -65,13 +65,14 @@ final class DesignAtmosphereTabBuilder {
             final boolean rtl,
             final int[] selectedCategoryHolder,
             final boolean[] telegramExpanded,
+            final Runnable onAtmosphereTelegramChanged,
             final Runnable notifyAndRebind,
             final UiSheetScope ui) {
         page.removeAllViews();
 
         final DesignConfig.State cfg = DesignConfig.getState();
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
-        final boolean tintUi = cfg.resolveAccentColor() == AccentColor.ATMOSPHERE && activePack.isActive();
+        final boolean tintUi = DesignLayerPolicy.shouldTintUiWithAtmosphere(cfg, activePack);
 
         // 1. Live Interactive Atmosphere Preview Banner
         final ParticleOverlayView[] previewParticlesHolder = new ParticleOverlayView[1];
@@ -191,9 +192,17 @@ final class DesignAtmosphereTabBuilder {
         ui.bind(packsCard, DesignStudioSheet.OPT_ATMOSPHERE);
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Particle Intensity Card
+        // 3. Scenic Backdrop Toggle & Particle Intensity Card
         LinearLayout effectsCard = ui.card();
         boolean hasPack = activePack.isActive();
+
+        ui.toggle(
+                effectsCard,
+                DesignStudioSheet.OPT_ATMOSPHERE_BACKDROP,
+                () -> DesignConfig.getState().atmosphereBackdrop,
+                DesignConfig::setAtmosphereBackdrop,
+                notifyAndRebind,
+                false);
 
         ui.slider(
                 effectsCard,
@@ -206,11 +215,9 @@ final class DesignAtmosphereTabBuilder {
                         float dens = activePack.particleDensity * (Math.max(0, Math.min(100, v)) / 100f);
                         pov.configure(activePack, p.light, dens);
                     }
-                    if (finished) {
-                        DesignConfig.setParticleIntensity(v);
-                    }
+                    DesignConfig.setParticleIntensity(v);
                 },
-                false);
+                true);
 
         effectsCard.setAlpha(hasPack ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(effectsCard, hasPack);
@@ -242,7 +249,7 @@ final class DesignAtmosphereTabBuilder {
                 DesignConfig::setApplyAtmosphereToTelegram,
                 tgChildren,
                 telegramExpanded,
-                null,
+                onAtmosphereTelegramChanged,
                 true,
                 false);
         tgCard.setAlpha(isOff ? 0.45f : 1f);
@@ -334,7 +341,8 @@ final class DesignAtmosphereTabBuilder {
             }
         });
 
-        if (activePack.hasBackdrop()) {
+        final boolean showBackdrop = DesignLayerPolicy.shouldShowSettingsBackdrop(cfg, activePack);
+        if (showBackdrop) {
             AtmosphereArtwork.AtmosphereBackdropView backdrop =
                     new AtmosphereArtwork.AtmosphereBackdropView(ctx);
             backdrop.configure(activePack, p.light);
@@ -367,7 +375,7 @@ final class DesignAtmosphereTabBuilder {
                 AndroidHelpers.dp(ctx, 16),
                 AndroidHelpers.dp(ctx, 14),
                 AndroidHelpers.dp(ctx, 12));
-        if (activePack.hasBackdrop()) {
+        if (showBackdrop) {
             int scrimSolid = p.light ? 0xCCF8FAFC : 0xCC0F172A;
             infoRow.setBackground(new GradientDrawable(
                     GradientDrawable.Orientation.BOTTOM_TOP,

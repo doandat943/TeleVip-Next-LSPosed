@@ -6,6 +6,7 @@ import android.graphics.RadialGradient;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.atmosphere.core.backdrop.BackdropPrimitives.BaseBackdropScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -42,7 +43,7 @@ public final class FestivalBackdrops {
         private RadialGradient horizonGlow;
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFDBEAFE, 0xFFEDE9FE, 0xFFFEF3C7}
@@ -57,35 +58,39 @@ public final class FestivalBackdrops {
             ctx.fill.setShader(horizonGlow);
             canvas.drawCircle(w * 0.5f, h * 0.86f, Math.min(w, h) * 0.65f, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
+            BackdropPrimitives.drawSkylineSilhouettes(canvas, ctx.fill, w, h, d,
+                    0.96f, 0.20f, light ? 0x801E293B : 0xE6050818);
+        }
 
-            // Sweeping golden celebration searchlight beams fanning from behind skyline
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
             float sway1 = (float) Math.sin(tSec * 0.55f) * w * 0.22f;
             float sway2 = (float) Math.cos(tSec * 0.48f) * w * 0.22f;
-            BackdropPrimitives.drawLightBeam(canvas, ctx.fill, ctx.path1,
+            BackdropPrimitives.drawLightBeam(canvas, ctx,
                     w * 0.26f, h * 0.88f, 10f * d, w * 0.26f + sway1, 0f, 68f * d,
                     light ? 0x222563EB : 0x1CFDE047);
-            BackdropPrimitives.drawLightBeam(canvas, ctx.fill, ctx.path1,
+            BackdropPrimitives.drawLightBeam(canvas, ctx,
                     w * 0.74f, h * 0.88f, 10f * d, w * 0.74f - sway2, 0f, 68f * d,
                     light ? 0x20DB2777 : 0x1C38BDF8);
 
-            // Panoramic New Year city skyline with twinkling lit windows
-            BackdropPrimitives.drawSkyline(canvas, ctx.fill, ctx.path1, w, h, d,
-                    0.96f, 0.20f,
-                    light ? 0x801E293B : 0xE6050818,
-                    light ? 0xFFFDE047 : 0xFFFDE047,
-                    light ? 0xFF38BDF8 : 0xFF38BDF8,
-                    tSec);
+            BackdropPrimitives.drawSkylineWindows(canvas, ctx.fill, w, h, d,
+                    0.96f, 0.20f, 0xFFFDE047, 0xFF38BDF8, tSec);
         }
     }
 
     private static final class ChristmasBackdrop extends BaseBackdropScene {
         private LinearGradient skyShader;
         private RadialGradient starGlow;
+        private AtmosphereSprite starSprite;
+        private boolean starCacheLight;
+        private float starCacheD = -1f;
         private static final float[] SNOW_HILL_BACK = {0f, 0.82f, 0.28f, 0.77f, 0.60f, 0.84f, 0.88f, 0.78f, 1f, 0.82f};
         private static final float[] SNOW_HILL_FRONT = {0f, 0.90f, 0.35f, 0.86f, 0.72f, 0.91f, 1f, 0.85f};
+        private static final float[] TREE_X = {0.06f, 0.14f, 0.22f, 0.78f, 0.86f, 0.94f};
+        private static final float[] TREE_H = {0.13f, 0.18f, 0.12f, 0.14f, 0.19f, 0.13f};
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFDBEAFE, 0xFFECFDF5, 0xFFFFFFFF}
@@ -101,19 +106,12 @@ public final class FestivalBackdrops {
             canvas.drawCircle(w * 0.50f, h * 0.22f, Math.min(w, h) * 0.35f, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
 
-            // Subtle guiding Bethlehem star glow in upper sky
-            float tw = 0.75f + 0.25f * (float) Math.sin(tSec * 1.8f);
-            ctx.fill.setColor(ContrastGuard.withAlpha(light ? 0xFFD97706 : 0xFFFEF08A, Math.round(165 * tw)));
-            AtmosphereVectorPrimitives.drawSparkle4(canvas, ctx.fill, ctx.path1, w * 0.50f, h * 0.22f, 13f * d);
-
             // Snow hills + layered evergreen pine forest silhouette
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, SNOW_HILL_BACK,
                     light ? 0xCCCBD5E1 : 0x661E3A5F);
             int pineCol = light ? 0x6615803D : 0xDD08201B;
-            float[] treeX = {0.06f, 0.14f, 0.22f, 0.78f, 0.86f, 0.94f};
-            float[] treeH = {0.13f, 0.18f, 0.12f, 0.14f, 0.19f, 0.13f};
-            for (int i = 0; i < treeX.length; i++) {
-                drawPineTree(canvas, ctx, w * treeX[i], h * 0.90f, h * treeH[i], pineCol,
+            for (int i = 0; i < TREE_X.length; i++) {
+                drawPineTree(canvas, ctx, w * TREE_X[i], h * 0.90f, h * TREE_H[i], pineCol,
                         light ? 0xBBFFFFFF : 0x55E0F2FE);
             }
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, SNOW_HILL_FRONT,
@@ -133,12 +131,42 @@ public final class FestivalBackdrops {
             ctx.path1.close();
             ctx.fill.setColor(light ? 0xAA991B1B : 0xDD3F1515);
             canvas.drawPath(ctx.path1, ctx.fill);
-            // Warm glowing cabin windows
             ctx.glow.setColor(0x55FBBF24);
             canvas.drawCircle(cx, cy - ch * 0.46f, 18f * d, ctx.glow);
             ctx.fill.setColor(0xFFFDE047);
             canvas.drawRect(cx - 9f * d, cy - ch * 0.68f, cx - 2f * d, cy - ch * 0.25f, ctx.fill);
             canvas.drawRect(cx + 2f * d, cy - ch * 0.68f, cx + 9f * d, cy - ch * 0.25f, ctx.fill);
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float tw = 0.75f + 0.25f * (float) Math.sin(tSec * 1.8f);
+            float starR = 13f * d;
+            if (starSprite == null || !starSprite.isValid() || starCacheLight != light || Math.abs(starCacheD - d) >= 0.001f) {
+                release();
+                starCacheLight = light;
+                starCacheD = d;
+                int starCol = light ? 0xFFD97706 : 0xFFFEF08A;
+                starSprite = AtmosphereSprite.render(starR, 1.25f, (c, r, localCtx) -> {
+                    localCtx.fill.setColor(starCol);
+                    AtmosphereVectorPrimitives.drawSparkle4(c, localCtx.fill, localCtx.path1, 0f, 0f, r);
+                });
+            }
+            if (starSprite != null && starSprite.isValid()) {
+                starSprite.draw(canvas, ctx.sprite, ctx.matrix, w * 0.50f, h * 0.22f, starR, 1f, 0f, Math.round(165 * tw));
+            } else {
+                ctx.fill.setColor(ContrastGuard.withAlpha(light ? 0xFFD97706 : 0xFFFEF08A, Math.round(165 * tw)));
+                AtmosphereVectorPrimitives.drawSparkle4(canvas, ctx.fill, ctx.path1, w * 0.50f, h * 0.22f, starR);
+            }
+        }
+
+        @Override
+        public void release() {
+            if (starSprite != null) {
+                starSprite.recycle();
+                starSprite = null;
+            }
+            starCacheD = -1f;
         }
 
         private void drawPineTree(Canvas canvas, AtmosphereDrawContext ctx, float x, float baseY, float th, int treeCol, int snowCol) {
@@ -171,7 +199,7 @@ public final class FestivalBackdrops {
         private static final float[] HILL = {0f, 0.84f, 0.26f, 0.78f, 0.56f, 0.86f, 0.82f, 0.77f, 1f, 0.85f};
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             float mx = w * 0.28f;
             float my = h * 0.24f;
             float mr = Math.min(w, h) * 0.16f;
@@ -192,12 +220,6 @@ public final class FestivalBackdrops {
 
             ctx.fill.setColor(light ? 0xDDE9D5FF : 0xFFFDE68A);
             canvas.drawCircle(mx, my, mr, ctx.fill);
-
-            // Drifting twilight fog bands
-            float fogDx = (float) Math.sin(tSec * 0.4f) * 16f * d;
-            ctx.fill.setColor(light ? 0x3AFFFFFF : 0x26C4B5FD);
-            ctx.rect1.set(-20f * d + fogDx, my + mr * 0.35f, w * 0.7f + fogDx, my + mr * 0.72f);
-            canvas.drawRoundRect(ctx.rect1, 22f * d, 22f * d, ctx.fill);
 
             // Hill + crooked spooky manor silhouette with amber lit windows
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, HILL,
@@ -228,10 +250,26 @@ public final class FestivalBackdrops {
             canvas.drawCircle(px - 4.5f * d, py - 1.5f * d, 2.0f * d, ctx.fill);
             canvas.drawCircle(px + 4.5f * d, py - 1.5f * d, 2.0f * d, ctx.fill);
         }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float my = h * 0.24f;
+            float mr = Math.min(w, h) * 0.16f;
+            float fogDx = (float) Math.sin(tSec * 0.4f) * 16f * d;
+            ctx.fill.setColor(light ? 0x3AFFFFFF : 0x26C4B5FD);
+            ctx.rect1.set(-20f * d + fogDx, my + mr * 0.35f, w * 0.7f + fogDx, my + mr * 0.72f);
+            canvas.drawRoundRect(ctx.rect1, 22f * d, 22f * d, ctx.fill);
+        }
     }
 
     private static final class DiwaliBackdrop extends BaseBackdropScene {
+        private static final int[] RING_COLS_LIGHT = {0x38EA580C, 0x38DB2777, 0x389333EA, 0x40D97706};
+        private static final int[] RING_COLS_DARK = {0x48F59E0B, 0x44F472B6, 0x40C084FC, 0x4CFDE047};
         private LinearGradient skyShader;
+        private AtmosphereSprite rangoliSprite;
+        private int rangoliW = -1;
+        private int rangoliH = -1;
+        private boolean rangoliLight;
         private float rangoliAngle = 0f;
 
         @Override
@@ -239,8 +277,53 @@ public final class FestivalBackdrops {
             rangoliAngle = (rangoliAngle + 3.2f * dt) % 360f;
         }
 
+        private void ensureRangoliSprite(int w, int h, boolean light, float rr) {
+            if (rangoliSprite != null && rangoliSprite.isValid()
+                    && rangoliW == w && rangoliH == h && rangoliLight == light) {
+                return;
+            }
+            release();
+            rangoliW = w;
+            rangoliH = h;
+            rangoliLight = light;
+            int[] cols = light ? RING_COLS_LIGHT : RING_COLS_DARK;
+            rangoliSprite = AtmosphereSprite.render(rr, 1.05f, 896,
+                    (c, r, localCtx) -> drawRangoliGeometry(c, r, cols, localCtx));
+        }
+
+        private static void drawRangoliGeometry(
+                Canvas canvas, float rr, int[] cols, AtmosphereDrawContext ctx) {
+            for (int ring = 0; ring < 3; ring++) {
+                ctx.path1.rewind();
+                float rad = rr * (1f - ring * 0.24f);
+                float cwx = rad * 0.22f;
+                float cwy = -rad * 0.65f;
+                for (int i = 0; i < 12; i++) {
+                    double a = Math.toRadians(i * 30f + ring * 15f);
+                    float cos = (float) Math.cos(a);
+                    float sin = (float) Math.sin(a);
+                    ctx.path1.moveTo(0f, 0f);
+                    ctx.path1.quadTo(cwx * cos - cwy * sin, cwx * sin + cwy * cos, rad * sin, -rad * cos);
+                    ctx.path1.quadTo(-cwx * cos - cwy * sin, -cwx * sin + cwy * cos, 0f, 0f);
+                    ctx.path1.close();
+                }
+                ctx.fill.setColor(cols[ring]);
+                canvas.drawPath(ctx.path1, ctx.fill);
+            }
+        }
+
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void release() {
+            if (rangoliSprite != null) {
+                rangoliSprite.recycle();
+                rangoliSprite = null;
+            }
+            rangoliW = -1;
+            rangoliH = -1;
+        }
+
+        @Override
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFEF3C7, 0xFFFCE7F3, 0xFFFED7AA}
@@ -252,39 +335,26 @@ public final class FestivalBackdrops {
             canvas.drawRect(0f, 0f, w, h, ctx.fill);
             BackdropPrimitives.clearShader(ctx);
 
-            // Grand slowly rotating blooming Rangoli mandala anchored at bottom center
-            float rx = w * 0.5f;
-            float ry = h * 0.94f;
-            float rr = Math.min(w, h) * 0.34f;
-            canvas.save();
-            canvas.translate(rx, ry);
-            canvas.rotate(rangoliAngle);
-            int[] cols = light
-                    ? new int[]{0x38EA580C, 0x38DB2777, 0x389333EA, 0x40D97706}
-                    : new int[]{0x48F59E0B, 0x44F472B6, 0x40C084FC, 0x4CFDE047};
-            for (int ring = 0; ring < 3; ring++) {
-                float rad = rr * (1f - ring * 0.24f);
-                ctx.fill.setColor(cols[ring]);
-                for (int i = 0; i < 12; i++) {
-                    canvas.save();
-                    canvas.rotate(i * 30f + ring * 15f);
-                    ctx.path1.reset();
-                    ctx.path1.moveTo(0f, 0f);
-                    ctx.path1.quadTo(rad * 0.22f, -rad * 0.65f, 0f, -rad);
-                    ctx.path1.quadTo(-rad * 0.22f, -rad * 0.65f, 0f, 0f);
-                    ctx.path1.close();
-                    canvas.drawPath(ctx.path1, ctx.fill);
-                    canvas.restore();
-                }
-            }
-            canvas.restore();
-
-            // Ornate palace dome silhouettes along bottom flanks
             int domeCol = light ? 0x557C2D12 : 0xCC1E0A2E;
             drawPalaceDome(canvas, ctx, w * 0.14f, h * 0.94f, 36f * d, domeCol);
             drawPalaceDome(canvas, ctx, w * 0.86f, h * 0.94f, 36f * d, domeCol);
+        }
 
-            // Warm glowing diya row along lower rim
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float rr = Math.min(w, h) * 0.34f;
+            ensureRangoliSprite(w, h, light, rr);
+            if (rangoliSprite != null && rangoliSprite.isValid()) {
+                rangoliSprite.draw(canvas, ctx.sprite, ctx.matrix, w * 0.5f, h * 0.94f, rr, 1f, rangoliAngle, 255);
+            } else {
+                int[] cols = light ? RING_COLS_LIGHT : RING_COLS_DARK;
+                canvas.save();
+                canvas.translate(w * 0.5f, h * 0.94f);
+                canvas.rotate(rangoliAngle);
+                drawRangoliGeometry(canvas, rr, cols, ctx);
+                canvas.restore();
+            }
+
             for (int i = 0; i < 5; i++) {
                 float dx = w * (0.14f + i * 0.18f);
                 float dy = h * 0.93f;

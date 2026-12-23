@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.util.Random;
@@ -16,9 +17,17 @@ public final class SwoopingFlightScene implements AmbientScene {
 
     private static final int MAX_BATS = 12;
     private static final int MAX_WISPS = 14;
+    static final int FLAP_BUCKETS = 12;
+    private static final int LIGHT_BAT_COLOR_A = 0xFF3B0764;
+    private static final int LIGHT_BAT_COLOR_B = 0xFF4C1D95;
 
     private final int[] lightPalette;
     private final int[] darkPalette;
+
+    private AtmosphereSprite[][] batSprites;
+    private boolean bakedLight;
+    private int bakedRefRadiusBucket = -1;
+    private boolean batSpriteBakeFailed;
 
     private final float[] batX = new float[MAX_BATS];
     private final float[] batBaseY = new float[MAX_BATS];
@@ -127,29 +136,103 @@ public final class SwoopingFlightScene implements AmbientScene {
         }
 
         // Horizontally swooping wing-flapping bats
+        int[] batColors = light ? new int[]{LIGHT_BAT_COLOR_A, LIGHT_BAT_COLOR_B} : palette;
+        float maxBatR = 0f;
+        for (int i = 0; i < batCount; i++) {
+            if (batRadius[i] > maxBatR) maxBatR = batRadius[i];
+        }
+        AtmosphereSprite[][] sprites = ensureBatSprites(batColors, maxBatR, light);
         for (int i = 0; i < batCount; i++) {
             float r = batRadius[i];
             float flap = (float) Math.sin(tSec * batFlapFreq[i] + batPhase[i]);
-            float wingTipY = -r * (0.28f + 0.86f * flap);
-            float ctrlY = -r * (0.95f * flap + 0.18f);
             float tilt = (float) Math.cos(tSec * batFreq[i] + batPhase[i]) * (batVx[i] >= 0 ? 11f : -11f);
-            int c = light ? (i % 3 == 0 ? 0xFF3B0764 : 0xFF4C1D95) : palette[i % palette.length];
-
+            int colorIdx = light ? (i % 3 == 0 ? 0 : 1) : (i % batColors.length);
+            int bucket = quantizeFlapBucket(flap);
+            if (sprites != null && colorIdx < sprites.length && sprites[colorIdx][bucket] != null
+                    && sprites[colorIdx][bucket].isValid()) {
+                sprites[colorIdx][bucket].draw(canvas, ctx.sprite, ctx.matrix, batX[i], batY[i], r, 1f, tilt, batAlpha[i]);
+                continue;
+            }
+            int c = batColors[colorIdx];
             canvas.save();
             canvas.translate(batX[i], batY[i]);
             canvas.rotate(tilt);
-            ctx.fill.setColor(ContrastGuard.withAlpha(c, batAlpha[i]));
-            ctx.path1.reset();
-            ctx.path1.moveTo(0f, -r * 0.30f);
-            ctx.path1.quadTo(r * 0.68f, ctrlY, r * 1.48f, wingTipY);
-            ctx.path1.quadTo(r * 0.78f, r * 0.35f, r * 0.35f, r * 0.25f);
-            ctx.path1.lineTo(0f, r * 0.52f);
-            ctx.path1.lineTo(-r * 0.35f, r * 0.25f);
-            ctx.path1.quadTo(-r * 0.78f, r * 0.35f, -r * 1.48f, wingTipY);
-            ctx.path1.quadTo(-r * 0.68f, ctrlY, 0f, -r * 0.30f);
-            ctx.path1.close();
-            canvas.drawPath(ctx.path1, ctx.fill);
+            drawBatShape(canvas, r, flap, c, batAlpha[i], ctx);
             canvas.restore();
+        }
+    }
+
+    static int quantizeFlapBucket(float flap) {
+        if (Float.isNaN(flap) || flap <= -1f) return 0;
+        if (flap >= 1f) return FLAP_BUCKETS - 1;
+        int idx = Math.round(((flap + 1f) * 0.5f) * (FLAP_BUCKETS - 1));
+        return Math.max(0, Math.min(FLAP_BUCKETS - 1, idx));
+    }
+
+    private static void drawBatShape(
+            Canvas canvas, float r, float flap, int color, int alpha, AtmosphereDrawContext ctx) {
+        float wingTipY = -r * (0.28f + 0.86f * flap);
+        float ctrlY = -r * (0.95f * flap + 0.18f);
+        ctx.fill.setColor(ContrastGuard.withAlpha(color, alpha));
+        ctx.path1.rewind();
+        ctx.path1.moveTo(0f, -r * 0.30f);
+        ctx.path1.quadTo(r * 0.68f, ctrlY, r * 1.48f, wingTipY);
+        ctx.path1.quadTo(r * 0.78f, r * 0.35f, r * 0.35f, r * 0.25f);
+        ctx.path1.lineTo(0f, r * 0.52f);
+        ctx.path1.lineTo(-r * 0.35f, r * 0.25f);
+        ctx.path1.quadTo(-r * 0.78f, r * 0.35f, -r * 1.48f, wingTipY);
+        ctx.path1.quadTo(-r * 0.68f, ctrlY, 0f, -r * 0.30f);
+        ctx.path1.close();
+        canvas.drawPath(ctx.path1, ctx.fill);
+    }
+
+    private AtmosphereSprite[][] ensureBatSprites(int[] colors, float maxBatR, boolean light) {
+        if (maxBatR <= 0f || colors.length == 0) return null;
+        int refBucket = Math.max(8, Math.min(64, ((Math.round(maxBatR) + 7) / 8) * 8));
+        if (batSprites != null && bakedLight == light && bakedRefRadiusBucket == refBucket
+                && batSprites.length == colors.length) {
+            return batSprites;
+        }
+        if (batSpriteBakeFailed && bakedLight == light && bakedRefRadiusBucket == refBucket) {
+            return null;
+        }
+        release();
+        bakedLight = light;
+        bakedRefRadiusBucket = refBucket;
+        AtmosphereSprite[][] table = new AtmosphereSprite[colors.length][FLAP_BUCKETS];
+        for (int ci = 0; ci < colors.length; ci++) {
+            final int color = colors[ci];
+            for (int bi = 0; bi < FLAP_BUCKETS; bi++) {
+                final float flap = -1f + (2f * bi) / (FLAP_BUCKETS - 1);
+                AtmosphereSprite sp = AtmosphereSprite.render(
+                        refBucket, 1.65f, 160, (c, rr, localCtx) -> drawBatShape(c, rr, flap, color, 255, localCtx));
+                if (sp == null) {
+                    batSprites = table;
+                    release();
+                    batSpriteBakeFailed = true;
+                    return null;
+                }
+                table[ci][bi] = sp;
+            }
+        }
+        batSpriteBakeFailed = false;
+        batSprites = table;
+        return table;
+    }
+
+    @Override
+    public void release() {
+        AtmosphereSprite[][] table = batSprites;
+        batSprites = null;
+        bakedRefRadiusBucket = -1;
+        batSpriteBakeFailed = false;
+        if (table != null) {
+            for (AtmosphereSprite[] row : table) {
+                if (row == null) continue;
+                for (AtmosphereSprite sp : row) {
+                    if (sp != null) sp.recycle();
+                }
+            }
         }
     }
 

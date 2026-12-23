@@ -194,4 +194,20 @@ public class UiBottomSheetTest {
         assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
                 UiBottomSheet.resolveReleaseAction(false, false, 300f, 0f, 0f, 900f, density));
     }
+
+    @Test
+    public void tabPagerVisibilityAndDirectPairHelpersTightlyBoundActivePages() {
+        assertTrue(UiSheetTabPager.isTabVisibleDuringDrag(1, 1.0f));
+        assertTrue(UiSheetTabPager.isTabVisibleDuringDrag(0, 0.995f));
+        assertFalse(UiSheetTabPager.isTabVisibleDuringDrag(0, 1.0f));
+        assertFalse(UiSheetTabPager.isTabVisibleDuringDrag(0, 1.005f));
+        assertTrue(UiSheetTabPager.isTabVisibleDuringDrag(0, -0.15f));
+        assertTrue(UiSheetTabPager.isTabVisibleDuringDrag(3, 3.15f));
+        assertFalse(UiSheetTabPager.isTabVisibleDuringDrag(2, 3.15f));
+
+        assertFalse(UiSheetTabPager.shouldUseDirectPairSlide(0f, 1));
+        assertFalse(UiSheetTabPager.shouldUseDirectPairSlide(1.2f, 1));
+        assertTrue(UiSheetTabPager.shouldUseDirectPairSlide(0f, 2));
+        assertTrue(UiSheetTabPager.shouldUseDirectPairSlide(3f, 0));
+    }
 }

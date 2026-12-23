@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -27,6 +28,13 @@ public final class SacredGeometryScene implements AmbientScene {
 
     private int moteCount = 0;
     private float rosetteAngleDeg = 0f;
+    private AtmosphereSprite topRightRosette;
+    private AtmosphereSprite bottomLeftRosette;
+    private AtmosphereSprite goldStarSprite;
+    private AtmosphereSprite emeraldStarSprite;
+    private float cachedRosR = -1f;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     @Override
     public void init(int w, int h, float density, float effectiveDensity, boolean light, long seed) {
@@ -74,6 +82,58 @@ public final class SacredGeometryScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (topRightRosette != null) { topRightRosette.recycle(); topRightRosette = null; }
+        if (bottomLeftRosette != null) { bottomLeftRosette.recycle(); bottomLeftRosette = null; }
+        if (goldStarSprite != null) { goldStarSprite.recycle(); goldStarSprite = null; }
+        if (emeraldStarSprite != null) { emeraldStarSprite.recycle(); emeraldStarSprite = null; }
+        cachedRosR = -1f;
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float rosR, float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (topRightRosette != null && bottomLeftRosette != null
+                && goldStarSprite != null && emeraldStarSprite != null
+                && Math.abs(cachedRosR - rosR) <= 1f && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        final int gold = light ? 0xFFB45309 : 0xFFFDE047;
+        final int emerald = light ? 0xFF047857 : 0xFF34D399;
+        final float swTop = Math.max(1f, 1.15f * density);
+        final float swInner = Math.max(0.85f, 0.95f * density);
+        final float swBot = Math.max(0.95f, 1.05f * density);
+        topRightRosette = AtmosphereSprite.render(Math.max(12f, rosR), 1.15f, (c, r, localCtx) -> {
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    c, localCtx.fill, localCtx.stroke, localCtx.rect1, 0f, 0f, r,
+                    0x00000000, gold, swTop);
+            c.rotate(22.5f);
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    c, localCtx.fill, localCtx.stroke, localCtx.rect1, 0f, 0f, r * 0.68f,
+                    0x00000000, ContrastGuard.withAlpha(emerald, 217), swInner);
+        });
+        bottomLeftRosette = AtmosphereSprite.render(Math.max(12f, rosR * 0.78f), 1.15f, (c, r, localCtx) -> {
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    c, localCtx.fill, localCtx.stroke, localCtx.rect1, 0f, 0f, r,
+                    0x00000000, ContrastGuard.withAlpha(emerald, 230), swBot);
+        });
+        final float starRefR = Math.max(8f, 5.2f * density);
+        final float swStar = Math.max(0.8f, 0.85f * density);
+        goldStarSprite = AtmosphereSprite.render(starRefR, 1.2f, (c, r, localCtx) ->
+                AtmosphereVectorPrimitives.drawRubElHizb(
+                        c, localCtx.fill, localCtx.stroke, localCtx.rect1, 0f, 0f, r,
+                        0x00000000, gold, swStar));
+        emeraldStarSprite = AtmosphereSprite.render(starRefR, 1.2f, (c, r, localCtx) ->
+                AtmosphereVectorPrimitives.drawRubElHizb(
+                        c, localCtx.fill, localCtx.stroke, localCtx.rect1, 0f, 0f, r,
+                        0x00000000, emerald, swStar));
+        cachedRosR = rosR;
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (moteCount <= 0) return;
         int gold = light ? 0xFFB45309 : 0xFFFDE047;
@@ -83,26 +143,37 @@ public final class SacredGeometryScene implements AmbientScene {
         // Two slowly rotating corner geometric Rub el Hizb rosettes (never obscure center text)
         float rosR = Math.min(w, h) * (h < density * 180f ? 0.34f : 0.22f);
         int rosAlpha = Math.round((light ? 26 : 36) * breathe);
+        ensureSprites(rosR, density, light);
 
-        canvas.save();
-        canvas.translate(w - rosR * 0.32f, rosR * 0.28f);
-        canvas.rotate(rosetteAngleDeg);
-        AtmosphereVectorPrimitives.drawRubElHizb(
-                canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR,
-                0x00000000, ContrastGuard.withAlpha(gold, rosAlpha), Math.max(1f, 1.15f * density));
-        canvas.rotate(22.5f);
-        AtmosphereVectorPrimitives.drawRubElHizb(
-                canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR * 0.68f,
-                0x00000000, ContrastGuard.withAlpha(emerald, Math.round(rosAlpha * 0.85f)), Math.max(0.85f, 0.95f * density));
-        canvas.restore();
+        if (topRightRosette != null && topRightRosette.isValid()) {
+            topRightRosette.draw(canvas, ctx.sprite, ctx.matrix,
+                    w - rosR * 0.32f, rosR * 0.28f, rosR, 1f, rosetteAngleDeg, rosAlpha);
+        } else {
+            canvas.save();
+            canvas.translate(w - rosR * 0.32f, rosR * 0.28f);
+            canvas.rotate(rosetteAngleDeg);
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR,
+                    0x00000000, ContrastGuard.withAlpha(gold, rosAlpha), Math.max(1f, 1.15f * density));
+            canvas.rotate(22.5f);
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR * 0.68f,
+                    0x00000000, ContrastGuard.withAlpha(emerald, Math.round(rosAlpha * 0.85f)), Math.max(0.85f, 0.95f * density));
+            canvas.restore();
+        }
 
-        canvas.save();
-        canvas.translate(rosR * 0.24f, h - rosR * 0.22f);
-        canvas.rotate(-rosetteAngleDeg * 0.8f);
-        AtmosphereVectorPrimitives.drawRubElHizb(
-                canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR * 0.78f,
-                0x00000000, ContrastGuard.withAlpha(emerald, Math.round(rosAlpha * 0.9f)), Math.max(0.95f, 1.05f * density));
-        canvas.restore();
+        if (bottomLeftRosette != null && bottomLeftRosette.isValid()) {
+            bottomLeftRosette.draw(canvas, ctx.sprite, ctx.matrix,
+                    rosR * 0.24f, h - rosR * 0.22f, rosR * 0.78f, 1f, -rosetteAngleDeg * 0.8f, rosAlpha);
+        } else {
+            canvas.save();
+            canvas.translate(rosR * 0.24f, h - rosR * 0.22f);
+            canvas.rotate(-rosetteAngleDeg * 0.8f);
+            AtmosphereVectorPrimitives.drawRubElHizb(
+                    canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, rosR * 0.78f,
+                    0x00000000, ContrastGuard.withAlpha(emerald, Math.round(rosAlpha * 0.9f)), Math.max(0.95f, 1.05f * density));
+            canvas.restore();
+        }
 
         // Calm ascending golden light motes & delicate Rub el Hizb glints
         for (int i = 0; i < moteCount; i++) {
@@ -111,13 +182,19 @@ public final class SacredGeometryScene implements AmbientScene {
             int c = (i % 2 == 0) ? gold : emerald;
             int alpha = Math.round((light ? 130 : 170) * tw);
             if (isStar[i]) {
-                canvas.save();
-                canvas.translate(mx[i] + sway, my[i]);
-                canvas.rotate(rosetteAngleDeg * 2f + i * 18f);
-                AtmosphereVectorPrimitives.drawRubElHizb(
-                        canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, mr[i],
-                        0x00000000, ContrastGuard.withAlpha(c, alpha), Math.max(0.8f, 0.85f * density));
-                canvas.restore();
+                AtmosphereSprite starSp = (i % 2 == 0) ? goldStarSprite : emeraldStarSprite;
+                if (starSp != null && starSp.isValid()) {
+                    starSp.draw(canvas, ctx.sprite, ctx.matrix, mx[i] + sway, my[i], mr[i], 1f,
+                            rosetteAngleDeg * 2f + i * 18f, alpha);
+                } else {
+                    canvas.save();
+                    canvas.translate(mx[i] + sway, my[i]);
+                    canvas.rotate(rosetteAngleDeg * 2f + i * 18f);
+                    AtmosphereVectorPrimitives.drawRubElHizb(
+                            canvas, ctx.fill, ctx.stroke, ctx.rect1, 0f, 0f, mr[i],
+                            0x00000000, ContrastGuard.withAlpha(c, alpha), Math.max(0.8f, 0.85f * density));
+                    canvas.restore();
+                }
             } else {
                 ctx.glow.setColor(ContrastGuard.withAlpha(c, Math.round(alpha * 0.30f)));
                 canvas.drawCircle(mx[i] + sway, my[i], mr[i] * 2.1f, ctx.glow);

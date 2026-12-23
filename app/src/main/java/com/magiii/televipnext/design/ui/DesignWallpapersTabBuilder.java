@@ -32,6 +32,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
@@ -39,6 +40,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
@@ -52,7 +54,11 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Tab 2 ("Wallpapers") builder extracted from {@link DesignStudioSheet}.
@@ -64,6 +70,16 @@ final class DesignWallpapersTabBuilder {
     private static final Object PHOTO_CACHE_LOCK = new Object();
     private static String sChatPhotoKey;
     private static Bitmap sChatPhotoBmp;
+
+    private static final int MAX_PREVIEW_CACHE_ENTRIES = 12;
+    private static final Map<String, Bitmap> PREVIEW_BMP_CACHE =
+            new LinkedHashMap<String, Bitmap>(MAX_PREVIEW_CACHE_ENTRIES, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
+                    return size() > MAX_PREVIEW_CACHE_ENTRIES;
+                }
+            };
+    private static final Set<String> IN_FLIGHT_KEYS = new HashSet<>();
 
     private DesignWallpapersTabBuilder() {}
 
@@ -92,8 +108,9 @@ final class DesignWallpapersTabBuilder {
         final List<View> photoConsumers = new ArrayList<>();
 
         // 1. Live Interactive Chat Wallpaper Preview Card
+        final boolean showAtmBackdrop = DesignLayerPolicy.shouldShowTelegramChatBackdrop(cfg, activePack, isDark, false);
         final WallpaperPreviewBanner previewBanner = new WallpaperPreviewBanner(
-                activity, p, mediumTf, rtl, isDark, amoled, activePack,
+                activity, p, mediumTf, rtl, isDark, amoled, activePack, showAtmBackdrop,
                 chatMode, cfg.telegramChatWallpaperBlur, chatPhotoHolder);
         photoConsumers.add(previewBanner.backdropView);
         page.addView(previewBanner, new LinearLayout.LayoutParams(
@@ -208,7 +225,7 @@ final class DesignWallpapersTabBuilder {
                 },
                 true);
 
-        boolean customChatWp = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(chatMode);
+        boolean overrideToggleEnabled = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(chatMode) || showAtmBackdrop;
         LinearLayout overrideWrap = new LinearLayout(activity);
         overrideWrap.setOrientation(LinearLayout.VERTICAL);
         ui.toggle(
@@ -223,8 +240,8 @@ final class DesignWallpapersTabBuilder {
                 },
                 null,
                 true);
-        overrideWrap.setAlpha(customChatWp ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(overrideWrap, customChatWp);
+        overrideWrap.setAlpha(overrideToggleEnabled ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(overrideWrap, overrideToggleEnabled);
         chatCard.addView(overrideWrap, UiSheetComponents.matchWrap());
 
         int perChatCount = ChatWallpaperConfig.countOverrides();
@@ -416,13 +433,130 @@ final class DesignWallpapersTabBuilder {
         container.addView(photoActions, paLp);
     }
 
+    private static final class MockScratch {
+        final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final Matrix matrix = new Matrix();
+        final Path path = new Path();
+
+        MockScratch() {
+            strokePaint.setStyle(Paint.Style.STROKE);
+        }
+    }
+
+    private static String buildPreviewCacheKey(
+            boolean isBanner,
+            String mode,
+            int w,
+            int h,
+            boolean isDark,
+            boolean amoled,
+            ColorTokens tokens,
+            AtmospherePack pack,
+            Bitmap photo) {
+        int acc = tokens != null ? tokens.accentSeed : 0;
+        int sec = tokens != null ? tokens.accentSecondarySeed : 0;
+        String packId = (DesignConfig.WALLPAPER_MODE_PATTERN.equals(mode) && pack != null) ? pack.id : "";
+        String photoId = (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode) && photo != null && !photo.isRecycled())
+                ? (System.identityHashCode(photo) + ":" + photo.getWidth() + "x" + photo.getHeight())
+                : "0";
+        return (isBanner ? "B|" : "T|") + mode + "|" + w + "x" + h
+                + "|" + isDark + "|" + amoled
+                + "|" + Integer.toHexString(acc) + "|" + Integer.toHexString(sec)
+                + "|" + packId + "|" + photoId;
+    }
+
+    private static int resolvePlaceholderColor(
+            String mode, ColorTokens tokens, boolean isDark, boolean amoled) {
+        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
+            return isDark ? (amoled ? 0xFF040608 : 0xFF16212E) : 0xFFD4E6C5;
+        }
+        if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode)) {
+            return isDark ? 0xFF1A2232 : 0xFFEAF0FA;
+        }
+        return WallpaperRenderer.resolveGradientColors(tokens, isDark, amoled)[0];
+    }
+
+    private static Bitmap getCachedPreviewBitmap(String key) {
+        synchronized (PREVIEW_BMP_CACHE) {
+            Bitmap bmp = PREVIEW_BMP_CACHE.get(key);
+            return (bmp != null && !bmp.isRecycled()) ? bmp : null;
+        }
+    }
+
+    private static void renderPreviewAsync(
+            final View targetView,
+            final String key,
+            final String mode,
+            final int w,
+            final int h,
+            final ColorTokens tokens,
+            final AtmospherePack pack,
+            final boolean isDark,
+            final boolean amoled,
+            final float d,
+            final Bitmap photo) {
+        synchronized (PREVIEW_BMP_CACHE) {
+            if (!IN_FLIGHT_KEYS.add(key)) {
+                return;
+            }
+        }
+        WallpaperRenderer.executor().execute(() -> {
+            Bitmap rendered = null;
+            try {
+                rendered = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(rendered);
+                MockScratch sc = MOCK_SCRATCH.get();
+                if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
+                    drawTelegramDefaultMock(c, w, h, isDark, amoled, d);
+                } else if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode)) {
+                    if (photo != null && !photo.isRecycled()) {
+                        WallpaperRenderer.drawCenterCroppedBitmap(c, photo, w, h, sc.bmpPaint, sc.matrix);
+                    } else {
+                        drawPhotoPlaceholder(c, w, h, tokens, isDark, d);
+                    }
+                } else {
+                    WallpaperRenderer.drawWallpaperPreview(
+                            c, w, h, mode, null, tokens, pack, isDark, amoled, sc.bmpPaint, sc.matrix);
+                }
+                rendered.setHasAlpha(false);
+                synchronized (PREVIEW_BMP_CACHE) {
+                    PREVIEW_BMP_CACHE.put(key, rendered);
+                }
+                targetView.post(() -> {
+                    if (targetView.isAttachedToWindow()) {
+                        targetView.invalidate();
+                    }
+                });
+            } catch (Throwable ignored) {
+                if (rendered != null && !rendered.isRecycled()) {
+                    rendered.recycle();
+                }
+            } finally {
+                synchronized (PREVIEW_BMP_CACHE) {
+                    IN_FLIGHT_KEYS.remove(key);
+                }
+            }
+        });
+    }
+
+    private static final ThreadLocal<MockScratch> MOCK_SCRATCH = new ThreadLocal<MockScratch>() {
+        @Override
+        protected MockScratch initialValue() {
+            return new MockScratch();
+        }
+    };
+
     /**
      * Draws a stylized Telegram default chat wallpaper preview without touching Telegram's shared
      * {@code MotionBackgroundDrawable} instance.
      */
     private static void drawTelegramDefaultMock(
             Canvas canvas, int w, int h, boolean isDark, boolean amoled, float density) {
-        Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        MockScratch sc = MOCK_SCRATCH.get();
+        Paint bgPaint = sc.bgPaint;
         int[] stops = isDark
                 ? (amoled ? new int[]{0xFF040608, 0xFF080D14, 0xFF030507}
                           : new int[]{0xFF16212E, 0xFF1E2D3D, 0xFF131C27})
@@ -430,9 +564,9 @@ final class DesignWallpapersTabBuilder {
         bgPaint.setShader(new LinearGradient(
                 0f, 0f, w, h, stops, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, bgPaint);
+        bgPaint.setShader(null);
 
-        Paint doodle = new Paint(Paint.ANTI_ALIAS_FLAG);
-        doodle.setStyle(Paint.Style.STROKE);
+        Paint doodle = sc.strokePaint;
         doodle.setStrokeWidth(Math.max(1f, 1.1f * density));
         doodle.setColor(isDark
                 ? (amoled ? 0x16FFFFFF : 0x1C94A3B8)
@@ -459,7 +593,8 @@ final class DesignWallpapersTabBuilder {
 
     /** Draws a crisp vector landscape illustration for the Photo tile before a photo is picked. */
     private static void drawPhotoPlaceholder(Canvas canvas, int w, int h, ColorTokens tokens, boolean isDark, float d) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        MockScratch sc = MOCK_SCRATCH.get();
+        Paint p = sc.fillPaint;
         int bgTop = ContrastGuard.blend(isDark ? 0xFF1A2232 : 0xFFEAF0FA, tokens.accentBlue, isDark ? 0.16f : 0.12f);
         int bgBot = ContrastGuard.blend(isDark ? 0xFF131926 : 0xFFF4F7FC, tokens.accentSecondary, isDark ? 0.14f : 0.10f);
         p.setShader(new LinearGradient(0f, 0f, 0f, h, bgTop, bgBot, Shader.TileMode.CLAMP));
@@ -468,7 +603,8 @@ final class DesignWallpapersTabBuilder {
         p.setShader(null);
         int hillBack = ContrastGuard.withAlpha(tokens.accentSecondary, isDark ? 72 : 52);
         int hillFront = ContrastGuard.withAlpha(tokens.accentBlue, isDark ? 96 : 68);
-        Path mountain = new Path();
+        Path mountain = sc.path;
+        mountain.reset();
         mountain.moveTo(0f, h);
         mountain.lineTo(w * 0.34f, h * 0.48f);
         mountain.lineTo(w * 0.68f, h);
@@ -502,11 +638,7 @@ final class DesignWallpapersTabBuilder {
         private final float d;
         private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Paint shapePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Matrix matrix = new Matrix();
-        private final Path clipPath = new Path();
-        private final RectF rect = new RectF();
-        private int lastW = -1;
-        private int lastH = -1;
+        private float cornerRadius = 0f;
 
         WallpaperThumbView(
                 Context ctx,
@@ -524,6 +656,17 @@ final class DesignWallpapersTabBuilder {
             this.amoled = amoled;
             this.photoHolder = photoHolder;
             this.d = ctx.getResources().getDisplayMetrics().density;
+            setClipToOutline(true);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    int vw = view.getWidth();
+                    int vh = view.getHeight();
+                    if (vw > 0 && vh > 0) {
+                        outline.setRoundRect(0, 0, vw, vh, Math.min(9f * d, Math.min(vw, vh) * 0.28f));
+                    }
+                }
+            });
         }
 
         @Override
@@ -532,44 +675,30 @@ final class DesignWallpapersTabBuilder {
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            float radius = Math.min(9f * d, Math.min(w, h) * 0.28f);
-            if (w != lastW || h != lastH) {
-                lastW = w;
-                lastH = h;
-                rect.set(0f, 0f, w, h);
-                clipPath.reset();
-                clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW);
-            }
-
-            int sc = canvas.save();
-            canvas.clipPath(clipPath);
-            if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
-                drawTelegramDefaultMock(canvas, w, h, isDark, amoled, d);
-            } else if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode)) {
-                Bitmap bmp = (photoHolder != null) ? photoHolder[0] : null;
-                if (bmp != null && !bmp.isRecycled()) {
-                    WallpaperRenderer.drawCenterCroppedBitmap(canvas, bmp, w, h, bitmapPaint, matrix);
-                } else {
-                    drawPhotoPlaceholder(canvas, w, h, tokens, isDark, d);
-                }
+            cornerRadius = Math.min(9f * d, Math.min(w, h) * 0.28f);
+            Bitmap activePhoto = (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode) && photoHolder != null)
+                    ? photoHolder[0] : null;
+            String key = buildPreviewCacheKey(false, mode, w, h, isDark, amoled, tokens, pack, activePhoto);
+            Bitmap cached = getCachedPreviewBitmap(key);
+            if (cached != null) {
+                canvas.drawBitmap(cached, 0f, 0f, bitmapPaint);
             } else {
-                WallpaperRenderer.drawWallpaperPreview(
-                        canvas, w, h, mode, null, tokens, pack, isDark, amoled, bitmapPaint, matrix);
+                canvas.drawColor(resolvePlaceholderColor(mode, tokens, isDark, amoled));
+                renderPreviewAsync(this, key, mode, w, h, tokens, pack, isDark, amoled, d, activePhoto);
             }
-            canvas.restoreToCount(sc);
 
             // Subtle inner hairline frame so light thumbnails stay distinct against light tiles
             shapePaint.setStyle(Paint.Style.STROKE);
             shapePaint.setStrokeWidth(Math.max(1f, 0.75f * d));
             shapePaint.setColor(isDark ? 0x24FFFFFF : 0x180F172A);
-            canvas.drawRoundRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, radius, radius, shapePaint);
+            canvas.drawRoundRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, cornerRadius, cornerRadius, shapePaint);
         }
     }
 
     /**
      * Live interactive chat wallpaper preview banner. Keeps the wallpaper layer separated from the
      * miniature chat bubbles so Android 12+ {@link RenderEffect} blur only blurs the wallpaper
-     * while bubbles stay razor-sharp at 60fps.
+     * while bubbles stay razor-sharp at native refresh rate.
      */
     private static final class WallpaperPreviewBanner extends FrameLayout {
         private final UiDesign.Palette palette;
@@ -580,6 +709,7 @@ final class DesignWallpapersTabBuilder {
         private final Bitmap[] chatPhotoHolder;
         private final float d;
 
+        final FrameLayout backdropLayer;
         final View backdropView;
         private final View foregroundView;
         private final TextView statusPill;
@@ -594,6 +724,7 @@ final class DesignWallpapersTabBuilder {
                 boolean isDark,
                 boolean amoled,
                 AtmospherePack pack,
+                boolean showAtmBackdrop,
                 String chatMode,
                 int chatBlur,
                 Bitmap[] chatPhotoHolder) {
@@ -616,8 +747,19 @@ final class DesignWallpapersTabBuilder {
                 }
             });
 
+            this.backdropLayer = new FrameLayout(ctx);
             this.backdropView = new BackdropView(ctx);
-            addView(backdropView, new LayoutParams(
+            backdropLayer.addView(backdropView, new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (showAtmBackdrop) {
+                AtmosphereArtwork.AtmosphereBackdropView atmBackdrop =
+                        new AtmosphereArtwork.AtmosphereBackdropView(ctx);
+                atmBackdrop.setSceneAlpha(DesignLayerPolicy.resolveTelegramChatBackdropAlpha(isDark));
+                atmBackdrop.configure(pack, !isDark);
+                backdropLayer.addView(atmBackdrop, new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            addView(backdropLayer, new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             this.foregroundView = new ForegroundChromeView(ctx);
@@ -661,8 +803,9 @@ final class DesignWallpapersTabBuilder {
         }
 
         void setChatBlur(int blur) {
+            if (this.chatBlur == blur) return;
             this.chatBlur = blur;
-            syncPreviewVisuals();
+            syncPreviewVisuals(false);
         }
 
         private Bitmap activePhoto() {
@@ -670,18 +813,26 @@ final class DesignWallpapersTabBuilder {
         }
 
         private void syncPreviewVisuals() {
+            syncPreviewVisuals(true);
+        }
+
+        private void syncPreviewVisuals(boolean redrawLayers) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (chatBlur > 0) {
                     float blurPx = Math.max(1f, chatBlur * 0.65f * d);
-                    backdropView.setRenderEffect(
+                    backdropLayer.setRenderEffect(
                             RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP));
                 } else {
-                    backdropView.setRenderEffect(null);
+                    backdropLayer.setRenderEffect(null);
                 }
             }
             statusPill.setText(formatStatusPill());
-            backdropView.invalidate();
-            foregroundView.invalidate();
+            if (redrawLayers || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                backdropView.invalidate();
+            }
+            if (redrawLayers) {
+                foregroundView.invalidate();
+            }
         }
 
         private String formatStatusPill() {
@@ -707,7 +858,6 @@ final class DesignWallpapersTabBuilder {
 
         private final class BackdropView extends View {
             private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            private final Matrix matrix = new Matrix();
 
             BackdropView(Context ctx) {
                 super(ctx);
@@ -719,21 +869,16 @@ final class DesignWallpapersTabBuilder {
                 int h = getHeight();
                 if (w <= 0 || h <= 0) return;
 
-                if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(chatMode)) {
-                    drawTelegramDefaultMock(canvas, w, h, isDark, amoled, d);
-                    return;
+                Bitmap photo = DesignConfig.WALLPAPER_MODE_IMAGE.equals(chatMode) ? activePhoto() : null;
+                String key = buildPreviewCacheKey(
+                        true, chatMode, w, h, isDark, amoled, palette.tokens, pack, photo);
+                Bitmap cached = getCachedPreviewBitmap(key);
+                if (cached != null) {
+                    canvas.drawBitmap(cached, 0f, 0f, bitmapPaint);
+                } else {
+                    canvas.drawColor(resolvePlaceholderColor(chatMode, palette.tokens, isDark, amoled));
+                    renderPreviewAsync(this, key, chatMode, w, h, palette.tokens, pack, isDark, amoled, d, photo);
                 }
-                if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(chatMode)) {
-                    Bitmap photo = activePhoto();
-                    if (photo != null && !photo.isRecycled()) {
-                        WallpaperRenderer.drawCenterCroppedBitmap(canvas, photo, w, h, bitmapPaint, matrix);
-                    } else {
-                        drawPhotoPlaceholder(canvas, w, h, palette.tokens, isDark, d);
-                    }
-                    return;
-                }
-                WallpaperRenderer.drawWallpaperPreview(
-                        canvas, w, h, chatMode, null, palette.tokens, pack, isDark, amoled, bitmapPaint, matrix);
             }
         }
 

@@ -114,7 +114,8 @@ public final class MaterialRenderer {
      * Top header scrim keeping the status bar and top chrome legible over scrolled content.
      */
     private static final class TopScrimDrawable extends Drawable {
-        private final boolean floatingChrome;
+        private final boolean gradientScrim;
+        private final boolean backdropActive;
         private final int topColor;
         private final int midColor;
         private final int clearColor;
@@ -122,10 +123,17 @@ public final class MaterialRenderer {
         private int lastH = -1;
 
         TopScrimDrawable(ColorTokens t) {
-            this.floatingChrome = t.spec.usesFloatingChrome;
-            this.topColor = ContrastGuard.withAlpha(t.baseBg, floatingChrome ? 228 : 255);
-            this.midColor = ContrastGuard.withAlpha(t.baseBg, floatingChrome ? 204 : 255);
-            this.clearColor = ContrastGuard.withAlpha(t.baseBg, 0);
+            this.backdropActive = t.backdropActive;
+            this.gradientScrim = backdropActive || t.spec.usesFloatingChrome;
+            if (backdropActive) {
+                this.topColor = t.light ? 0x58FFFFFF : 0x6A000000;
+                this.midColor = t.light ? 0x22FFFFFF : 0x28000000;
+                this.clearColor = 0x00000000;
+            } else {
+                this.topColor = ContrastGuard.withAlpha(t.baseBg, gradientScrim ? 228 : 255);
+                this.midColor = ContrastGuard.withAlpha(t.baseBg, gradientScrim ? 204 : 255);
+                this.clearColor = ContrastGuard.withAlpha(t.baseBg, 0);
+            }
         }
 
         @Override
@@ -133,7 +141,7 @@ public final class MaterialRenderer {
             Rect b = getBounds();
             int h = b.height();
             if (b.width() <= 0 || h <= 0) return;
-            if (!floatingChrome) {
+            if (!gradientScrim) {
                 paint.setShader(null);
                 paint.setColor(topColor);
                 canvas.drawRect(b, paint);
@@ -141,11 +149,14 @@ public final class MaterialRenderer {
             }
             if (h != lastH) {
                 lastH = h;
+                int[] colors = backdropActive
+                        ? new int[]{topColor, midColor, clearColor}
+                        : new int[]{topColor, topColor, midColor, clearColor};
+                float[] stops = backdropActive
+                        ? new float[]{0f, 0.58f, 1.0f}
+                        : new float[]{0f, 0.56f, 0.82f, 1.0f};
                 paint.setShader(new LinearGradient(
-                        0f, b.top, 0f, b.bottom,
-                        new int[]{topColor, topColor, midColor, clearColor},
-                        new float[]{0f, 0.56f, 0.82f, 1.0f},
-                        Shader.TileMode.CLAMP));
+                        0f, b.top, 0f, b.bottom, colors, stops, Shader.TileMode.CLAMP));
             }
             canvas.drawRect(b, paint);
         }
@@ -254,6 +265,30 @@ public final class MaterialRenderer {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
+    private static final int MAX_TILE_SHADERS = 16;
+    private static final java.util.Map<String, BitmapShader> TILE_SHADER_CACHE =
+            new java.util.LinkedHashMap<String, BitmapShader>(MAX_TILE_SHADERS, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, BitmapShader> eldest) {
+                    return size() > MAX_TILE_SHADERS;
+                }
+            };
+
+    private static BitmapShader getOrCreateTileShader(String key, java.util.function.Supplier<Bitmap> tileFactory) {
+        synchronized (TILE_SHADER_CACHE) {
+            BitmapShader cached = TILE_SHADER_CACHE.get(key);
+            if (cached != null) return cached;
+        }
+        Bitmap tile = tileFactory.get();
+        BitmapShader shader = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        synchronized (TILE_SHADER_CACHE) {
+            BitmapShader existing = TILE_SHADER_CACHE.get(key);
+            if (existing != null) return existing;
+            TILE_SHADER_CACHE.put(key, shader);
+        }
+        return shader;
+    }
+
     /** Geometric dot-matrix poster backdrop cached as a tiny GPU REPEAT BitmapShader tile. */
     private static final class DotMatrixBackdropDrawable extends Drawable {
         private final int baseBg;
@@ -262,12 +297,16 @@ public final class MaterialRenderer {
         DotMatrixBackdropDrawable(ColorTokens t, float density) {
             this.baseBg = t.baseBg;
             int step = Math.max(12, Math.round(14f * density));
-            Bitmap tile = Bitmap.createBitmap(step, step, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(tile);
-            Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-            dot.setColor(ContrastGuard.withAlpha(t.light ? 0xFF14181F : 0xFFE2E8F0, t.light ? 26 : 30));
-            c.drawCircle(step * 0.5f, step * 0.5f, Math.max(1f, 1.15f * density), dot);
-            tilePaint.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            int dotColor = ContrastGuard.withAlpha(t.light ? 0xFF14181F : 0xFFE2E8F0, t.light ? 26 : 30);
+            String key = "dot|" + step + "|" + dotColor + "|" + Math.round(density * 100f);
+            tilePaint.setShader(getOrCreateTileShader(key, () -> {
+                Bitmap tile = Bitmap.createBitmap(step, step, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(tile);
+                Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+                dot.setColor(dotColor);
+                c.drawCircle(step * 0.5f, step * 0.5f, Math.max(1f, 1.15f * density), dot);
+                return tile;
+            }));
         }
 
         @Override
@@ -291,13 +330,17 @@ public final class MaterialRenderer {
         PaperRuledBackdropDrawable(ColorTokens t, float density) {
             this.baseBg = t.baseBg;
             int spacing = Math.max(18, Math.round(24f * density));
-            Bitmap tile = Bitmap.createBitmap(4, spacing, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(tile);
-            Paint line = new Paint();
-            line.setColor(ContrastGuard.withAlpha(t.light ? 0xFF3B2F23 : 0xFFE8DCC8, t.light ? 18 : 16));
-            line.setStrokeWidth(Math.max(1f, density * 0.65f));
-            c.drawLine(0f, spacing - 1f, 4f, spacing - 1f, line);
-            tilePaint.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            int lineColor = ContrastGuard.withAlpha(t.light ? 0xFF3B2F23 : 0xFFE8DCC8, t.light ? 18 : 16);
+            String key = "rule|" + spacing + "|" + lineColor + "|" + Math.round(density * 100f);
+            tilePaint.setShader(getOrCreateTileShader(key, () -> {
+                Bitmap tile = Bitmap.createBitmap(4, spacing, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(tile);
+                Paint line = new Paint();
+                line.setColor(lineColor);
+                line.setStrokeWidth(Math.max(1f, density * 0.65f));
+                c.drawLine(0f, spacing - 1f, 4f, spacing - 1f, line);
+                return tile;
+            }));
         }
 
         @Override
@@ -326,18 +369,21 @@ public final class MaterialRenderer {
         MicroGridBackdropDrawable(ColorTokens t, float density) {
             this.t = t;
             int cell = Math.max(16, Math.round(20f * density));
-            Bitmap tile = Bitmap.createBitmap(cell, cell, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(tile);
-            Paint line = new Paint();
             int lineBase = t.light ? 0xFF334155 : 0xFF64748B;
             int baseLine = ContrastGuard.withAlpha(
                     t.backgroundTinted ? ContrastGuard.blend(lineBase, t.accentBlue, 0.45f) : lineBase,
                     t.light ? 22 : 28);
-            line.setColor(baseLine);
-            line.setStrokeWidth(Math.max(1f, density * 0.6f));
-            c.drawLine(0f, cell - 1f, cell, cell - 1f, line);
-            c.drawLine(cell - 1f, 0f, cell - 1f, cell, line);
-            gridPaint.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            String key = "grid|" + cell + "|" + baseLine + "|" + Math.round(density * 100f);
+            gridPaint.setShader(getOrCreateTileShader(key, () -> {
+                Bitmap tile = Bitmap.createBitmap(cell, cell, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(tile);
+                Paint line = new Paint();
+                line.setColor(baseLine);
+                line.setStrokeWidth(Math.max(1f, density * 0.6f));
+                c.drawLine(0f, cell - 1f, cell, cell - 1f, line);
+                c.drawLine(cell - 1f, 0f, cell - 1f, cell, line);
+                return tile;
+            }));
         }
 
         private void ensureGlows(int w, int h) {
@@ -372,6 +418,29 @@ public final class MaterialRenderer {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
+    /**
+     * Computes Neo-Brutalist body and offset-shadow rectangles strictly inside bounds.
+     * {@code out8[0..3]} = body (l, t, r, b), {@code out8[4..7]} = shadow (l, t, r, b).
+     */
+    static void computeNeoBrutalRects(
+            int left, int top, int right, int bottom,
+            float strokePx, int shadowPx, float[] out8) {
+        int w = Math.max(0, right - left);
+        int h = Math.max(0, bottom - top);
+        float effShadow = shadowPx > 0 ? Math.min(shadowPx, Math.min(w, h) * 0.25f) : 0f;
+        float inset = Math.max(1.5f, strokePx) * 0.5f;
+        float bodyRight = right - effShadow;
+        float bodyBottom = bottom - effShadow;
+        out8[0] = left + inset;
+        out8[1] = top + inset;
+        out8[2] = Math.max(out8[0], bodyRight - inset);
+        out8[3] = Math.max(out8[1], bodyBottom - inset);
+        out8[4] = left + effShadow;
+        out8[5] = top + effShadow;
+        out8[6] = right;
+        out8[7] = bottom;
+    }
+
     /** Bold Neo-Brutalist poster card with crisp ink border and hard poster ledge inside bounds. */
     private static final class NeoBrutalDrawable extends Drawable {
         private final float radiusPx;
@@ -382,6 +451,15 @@ public final class MaterialRenderer {
         private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF shadowRect = new RectF();
         private final RectF bodyRect = new RectF();
+        private final Path shadowPath = new Path();
+        private final Path faceCutoutPath = new Path();
+        private final float[] rectBuf = new float[8];
+        private int lastL = Integer.MIN_VALUE;
+        private int lastT = Integer.MIN_VALUE;
+        private int lastR = Integer.MIN_VALUE;
+        private int lastB = Integer.MIN_VALUE;
+        private float cachedFaceR = 0f;
+        private boolean hasShadowPath = false;
 
         NeoBrutalDrawable(
                 int fillColor, int borderColor, int shadowColor,
@@ -402,19 +480,32 @@ public final class MaterialRenderer {
         public void draw(Canvas canvas) {
             Rect b = getBounds();
             if (b.width() <= 0 || b.height() <= 0) return;
-            float inset = strokePx * 0.5f;
-            float outerR = Math.min(radiusPx, Math.min(b.width(), b.height()) * 0.5f);
-
-            if (shadowPx > 0) {
-                shadowRect.set(b);
-                canvas.drawRoundRect(shadowRect, outerR, outerR, shadowPaint);
+            if (b.left != lastL || b.top != lastT || b.right != lastR || b.bottom != lastB) {
+                lastL = b.left;
+                lastT = b.top;
+                lastR = b.right;
+                lastB = b.bottom;
+                computeNeoBrutalRects(b.left, b.top, b.right, b.bottom, strokePx, shadowPx, rectBuf);
+                bodyRect.set(rectBuf[0], rectBuf[1], rectBuf[2], rectBuf[3]);
+                cachedFaceR = Math.min(radiusPx, Math.max(0f, Math.min(bodyRect.width(), bodyRect.height()) * 0.5f));
+                if (shadowPx > 0 && bodyRect.width() > 0f && bodyRect.height() > 0f) {
+                    shadowRect.set(rectBuf[4], rectBuf[5], rectBuf[6], rectBuf[7]);
+                    float shadowR = Math.min(radiusPx, Math.max(0f, Math.min(shadowRect.width(), shadowRect.height()) * 0.5f));
+                    shadowPath.reset();
+                    shadowPath.addRoundRect(shadowRect, shadowR, shadowR, Path.Direction.CW);
+                    faceCutoutPath.reset();
+                    faceCutoutPath.addRoundRect(bodyRect, cachedFaceR, cachedFaceR, Path.Direction.CW);
+                    hasShadowPath = shadowPath.op(faceCutoutPath, Path.Op.DIFFERENCE);
+                } else {
+                    hasShadowPath = false;
+                    shadowPath.reset();
+                }
             }
-            float bodyRight = b.right - shadowPx;
-            float bodyBottom = b.bottom - shadowPx;
-            bodyRect.set(b.left + inset, b.top + inset, bodyRight - inset, bodyBottom - inset);
-            float faceR = Math.min(radiusPx, Math.max(0f, Math.min(bodyRect.width(), bodyRect.height()) * 0.5f));
-            canvas.drawRoundRect(bodyRect, faceR, faceR, fillPaint);
-            canvas.drawRoundRect(bodyRect, faceR, faceR, borderPaint);
+            if (hasShadowPath) {
+                canvas.drawPath(shadowPath, shadowPaint);
+            }
+            canvas.drawRoundRect(bodyRect, cachedFaceR, cachedFaceR, fillPaint);
+            canvas.drawRoundRect(bodyRect, cachedFaceR, cachedFaceR, borderPaint);
         }
 
         @Override
@@ -452,9 +543,6 @@ public final class MaterialRenderer {
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        private final Path clip = new Path();
-        private int lastW = -1;
-        private int lastH = -1;
 
         EditorialCardDrawable(
                 int fillColor, int borderColor, int accentColor,
@@ -479,16 +567,10 @@ public final class MaterialRenderer {
             if (w <= 0 || h <= 0) return;
             rect.set(b);
             float r = Math.min(radiusPx, Math.min(w, h) * 0.5f);
-            if (w != lastW || h != lastH) {
-                lastW = w;
-                lastH = h;
-                clip.reset();
-                clip.addRoundRect(rect, r, r, Path.Direction.CW);
-            }
-            int sc = canvas.save();
-            canvas.clipPath(clip);
             canvas.drawRoundRect(rect, r, r, fillPaint);
-            canvas.drawRect(b.left, b.top, b.right, b.top + topBarPx, barPaint);
+            int sc = canvas.save();
+            canvas.clipRect(b.left, b.top, b.right, b.top + topBarPx);
+            canvas.drawRoundRect(rect, r, r, barPaint);
             canvas.restoreToCount(sc);
 
             float inset = strokePx * 0.5f;
@@ -526,6 +608,9 @@ public final class MaterialRenderer {
         private final Paint bracketPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final Path bracketPath = new Path();
+        private float cachedRadius;
+        private int lastL = Integer.MIN_VALUE;
+        private int lastT = Integer.MIN_VALUE;
         private int lastW = -1;
         private int lastH = -1;
 
@@ -555,44 +640,49 @@ public final class MaterialRenderer {
             int w = b.width();
             int h = b.height();
             if (w <= 0 || h <= 0) return;
-            if (w != lastW || h != lastH) {
+            if (b.left != lastL || b.top != lastT || w != lastW || h != lastH) {
+                lastL = b.left;
+                lastT = b.top;
                 lastW = w;
                 lastH = h;
                 fillPaint.setShader(new LinearGradient(
                         0f, b.top, 0f, b.bottom, fillTop, fillBottom, Shader.TileMode.CLAMP));
                 borderPaint.setShader(new LinearGradient(
                         0f, b.top, 0f, b.bottom, borderTop, borderBottom, Shader.TileMode.CLAMP));
+                float inset = strokePx * 0.5f;
+                rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+                cachedRadius = Math.min(radiusPx, Math.min(rect.width(), rect.height()) * 0.5f);
+
+                bracketPath.reset();
+                if (bracketStrokePx > 0f && bracketLenPx > 0f) {
+                    float bi = bracketStrokePx * 0.5f;
+                    float l = b.left + bi;
+                    float t = b.top + bi;
+                    float ri = b.right - bi;
+                    float bo = b.bottom - bi;
+                    float leg = Math.min(bracketLenPx, Math.min(w, h) * 0.24f);
+                    // Top-left
+                    bracketPath.moveTo(l, t + leg);
+                    bracketPath.lineTo(l, t);
+                    bracketPath.lineTo(l + leg, t);
+                    // Top-right
+                    bracketPath.moveTo(ri - leg, t);
+                    bracketPath.lineTo(ri, t);
+                    bracketPath.lineTo(ri, t + leg);
+                    // Bottom-left
+                    bracketPath.moveTo(l, bo - leg);
+                    bracketPath.lineTo(l, bo);
+                    bracketPath.lineTo(l + leg, bo);
+                    // Bottom-right
+                    bracketPath.moveTo(ri - leg, bo);
+                    bracketPath.lineTo(ri, bo);
+                    bracketPath.lineTo(ri, bo - leg);
+                }
             }
-            float inset = strokePx * 0.5f;
-            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
-            float r = Math.min(radiusPx, Math.min(rect.width(), rect.height()) * 0.5f);
-            canvas.drawRoundRect(rect, r, r, fillPaint);
-            canvas.drawRoundRect(rect, r, r, borderPaint);
+            canvas.drawRoundRect(rect, cachedRadius, cachedRadius, fillPaint);
+            canvas.drawRoundRect(rect, cachedRadius, cachedRadius, borderPaint);
 
             if (bracketStrokePx > 0f && bracketLenPx > 0f) {
-                float bi = bracketStrokePx * 0.5f;
-                float l = b.left + bi;
-                float t = b.top + bi;
-                float ri = b.right - bi;
-                float bo = b.bottom - bi;
-                float leg = Math.min(bracketLenPx, Math.min(w, h) * 0.24f);
-                bracketPath.reset();
-                // Top-left
-                bracketPath.moveTo(l, t + leg);
-                bracketPath.lineTo(l, t);
-                bracketPath.lineTo(l + leg, t);
-                // Top-right
-                bracketPath.moveTo(ri - leg, t);
-                bracketPath.lineTo(ri, t);
-                bracketPath.lineTo(ri, t + leg);
-                // Bottom-left
-                bracketPath.moveTo(l, bo - leg);
-                bracketPath.lineTo(l, bo);
-                bracketPath.lineTo(l + leg, bo);
-                // Bottom-right
-                bracketPath.moveTo(ri - leg, bo);
-                bracketPath.lineTo(ri, bo);
-                bracketPath.lineTo(ri, bo - leg);
                 canvas.drawPath(bracketPath, bracketPaint);
             }
         }

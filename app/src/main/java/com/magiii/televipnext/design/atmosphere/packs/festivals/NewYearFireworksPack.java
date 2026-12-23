@@ -24,6 +24,7 @@ public final class NewYearFireworksPack {
     private NewYearFireworksPack() {}
 
     private static final int[] BUNTING_COLORS = {0xFF1D4ED8, 0xFFD97706, 0xFFDB2777, 0xFF0D9488};
+    private static final int[] ICON_RAY_COLORS = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6};
 
     private static void drawCornerBurst(
             Canvas canvas, float cx, float cy, float r, int mainCol, int subCol, float alphaScale, float d, AtmosphereDrawContext ctx) {
@@ -68,7 +69,6 @@ public final class NewYearFireworksPack {
             ctx.glow.setColor(0x48FDE047);
             canvas.drawCircle(12f, 12f, 7.6f, ctx.glow);
 
-            int[] cols = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6};
             ctx.stroke.setStrokeWidth(1.15f);
             for (int i = 0; i < 12; i++) {
                 double a = Math.toRadians(i * 30.0 - 90.0);
@@ -79,7 +79,7 @@ public final class NewYearFireworksPack {
                 float y1 = 12f + (float) (Math.sin(a) * r1);
                 float x2 = 12f + (float) (Math.cos(a) * r2);
                 float y2 = 12f + (float) (Math.sin(a) * r2);
-                ctx.stroke.setColor(cols[i % cols.length]);
+                ctx.stroke.setColor(ICON_RAY_COLORS[i % ICON_RAY_COLORS.length]);
                 canvas.drawLine(x1, y1, x2, y2, ctx.stroke);
                 ctx.fill.setColor(0xFFFFFFFF);
                 canvas.drawCircle(x2, y2, outer ? 0.9f : 0.65f, ctx.fill);

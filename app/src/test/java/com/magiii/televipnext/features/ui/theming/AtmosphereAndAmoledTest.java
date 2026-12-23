@@ -17,11 +17,16 @@ public class AtmosphereAndAmoledTest {
         DesignConfig.State st = new DesignConfig.State();
         assertTrue(st.applyAtmosphereTitleHat);
         assertTrue(st.applyAtmosphereChatBg);
+        assertTrue(st.atmosphereBackdrop);
+        assertEquals("blue", st.fallbackAccentColor);
+        assertEquals("atmosphere", st.accentColor);
         assertFalse(st.amoledBlackTelegram);
 
         st.applyAtmosphereToTelegram = true;
         st.applyAtmosphereTitleHat = false;
         st.applyAtmosphereChatBg = true;
+        st.atmosphereBackdrop = false;
+        st.fallbackAccentColor = "rose";
         st.amoledBlackTelegram = true;
 
         String json = DesignConfig.toJson(st);
@@ -29,6 +34,8 @@ public class AtmosphereAndAmoledTest {
         assertTrue(restored.applyAtmosphereToTelegram);
         assertFalse(restored.applyAtmosphereTitleHat);
         assertTrue(restored.applyAtmosphereChatBg);
+        assertFalse(restored.atmosphereBackdrop);
+        assertEquals("rose", restored.fallbackAccentColor);
         assertTrue(restored.amoledBlackTelegram);
     }
 
@@ -72,5 +79,18 @@ public class AtmosphereAndAmoledTest {
         // Zero inset fallback still uses a non-negative clearance margin
         int fallback = TelegramAtmosphereHook.computeGarlandTopMarginPx(0, 2.5f);
         assertTrue("Fallback margin must be >= 0, got " + fallback, fallback >= 0);
+    }
+
+    @Test
+    public void fireworkHeaderBandHeight_tracksActionBarAndClampsSafely() {
+        assertEquals(140, TelegramAtmosphereHook.computeDialogsFireworkBandHeightPx(245, 105, 2.5f));
+        assertEquals(Math.round(62f * 2.5f),
+                TelegramAtmosphereHook.computeDialogsFireworkBandHeightPx(0, 105, 2.5f));
+        assertEquals(Math.round(52f * 2.5f),
+                TelegramAtmosphereHook.computeDialogsFireworkBandHeightPx(120, 105, 2.5f));
+        assertEquals(Math.round(80f * 2.5f),
+                TelegramAtmosphereHook.computeDialogsFireworkBandHeightPx(500, 105, 2.5f));
+        assertEquals(Math.round(140f * 2.5f),
+                TelegramAtmosphereHook.computeProfileFireworkBandHeightPx(2.5f));
     }
 }

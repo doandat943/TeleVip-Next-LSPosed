@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.util.Random;
@@ -33,6 +34,9 @@ public final class DesertWindScene implements AmbientScene {
 
     private int streakCount = 0;
     private int grainCount = 0;
+    private AtmosphereSprite lapisDiamondSprite;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     @Override
     public void init(int w, int h, float density, float effectiveDensity, boolean light, long seed) {
@@ -102,10 +106,43 @@ public final class DesertWindScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (lapisDiamondSprite != null) {
+            lapisDiamondSprite.recycle();
+            lapisDiamondSprite = null;
+        }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (lapisDiamondSprite != null && lapisDiamondSprite.isValid()
+                && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        final int lapis = light ? 0xFF1D4ED8 : 0xFF60A5FA;
+        final float refR = Math.max(8f, 5.0f * density);
+        lapisDiamondSprite = AtmosphereSprite.render(refR, 1.25f, (c, r, localCtx) -> {
+            localCtx.fill.setColor(lapis);
+            localCtx.path1.rewind();
+            localCtx.path1.moveTo(0f, -r);
+            localCtx.path1.lineTo(r * 0.72f, 0f);
+            localCtx.path1.lineTo(0f, r);
+            localCtx.path1.lineTo(-r * 0.72f, 0f);
+            localCtx.path1.close();
+            c.drawPath(localCtx.path1, localCtx.fill);
+        });
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         int gold = light ? 0xFFB45309 : 0xFFFBBF24;
         int sand = light ? 0xFFD97706 : 0xFFFDE68A;
         int lapis = light ? 0xFF1D4ED8 : 0xFF60A5FA;
+        ensureSprites(density, light);
 
         // Soft undulating diagonal breeze ribbons
         ctx.stroke.setStrokeWidth(Math.max(1.0f, 1.4f * density));
@@ -114,7 +151,7 @@ public final class DesertWindScene implements AmbientScene {
             float y0 = sy[i] - sLen[i] * 0.16f;
             float xm = (x0 + sx[i]) * 0.5f;
             float ym = (y0 + sy[i]) * 0.5f + (float) Math.sin(tSec * 1.4f + i) * 7f * density;
-            ctx.path1.reset();
+            ctx.path1.rewind();
             ctx.path1.moveTo(x0, y0);
             ctx.path1.quadTo(xm, ym, sx[i], sy[i]);
             ctx.stroke.setColor(ContrastGuard.withAlpha(sand, light ? 44 : 52));
@@ -122,18 +159,24 @@ public final class DesertWindScene implements AmbientScene {
         }
 
         // Drifting sand dust & lapis diamond glints
+        boolean useDia = lapisDiamondSprite != null && lapisDiamondSprite.isValid();
         for (int i = 0; i < grainCount; i++) {
             float tw = 0.55f + 0.45f * (float) Math.sin(tSec * 2.5f + gPhase[i]);
             float r = gr[i];
             if (isLapis[i]) {
-                ctx.fill.setColor(ContrastGuard.withAlpha(lapis, Math.round((light ? 135 : 170) * tw)));
-                ctx.path1.reset();
-                ctx.path1.moveTo(gx[i], gy[i] - r);
-                ctx.path1.lineTo(gx[i] + r * 0.72f, gy[i]);
-                ctx.path1.lineTo(gx[i], gy[i] + r);
-                ctx.path1.lineTo(gx[i] - r * 0.72f, gy[i]);
-                ctx.path1.close();
-                canvas.drawPath(ctx.path1, ctx.fill);
+                int lAlpha = Math.round((light ? 135 : 170) * tw);
+                if (useDia) {
+                    lapisDiamondSprite.draw(canvas, ctx.sprite, ctx.matrix, gx[i], gy[i], r, 1f, 0f, lAlpha);
+                } else {
+                    ctx.fill.setColor(ContrastGuard.withAlpha(lapis, lAlpha));
+                    ctx.path1.rewind();
+                    ctx.path1.moveTo(gx[i], gy[i] - r);
+                    ctx.path1.lineTo(gx[i] + r * 0.72f, gy[i]);
+                    ctx.path1.lineTo(gx[i], gy[i] + r);
+                    ctx.path1.lineTo(gx[i] - r * 0.72f, gy[i]);
+                    ctx.path1.close();
+                    canvas.drawPath(ctx.path1, ctx.fill);
+                }
             } else {
                 ctx.fill.setColor(ContrastGuard.withAlpha(gold, Math.round((light ? 125 : 165) * tw)));
                 canvas.drawCircle(gx[i], gy[i], r, ctx.fill);

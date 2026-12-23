@@ -3,8 +3,8 @@ package com.magiii.televipnext.design.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Outline;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -19,6 +19,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -324,6 +325,7 @@ final class DesignStudioWidgets {
             Typeface mediumTf,
             boolean rtl,
             AccentColor activeColor,
+            AccentColor fallbackColor,
             AtmospherePack activePack,
             java.util.function.Consumer<AccentColor> onSelect) {
         LinearLayout wrap = new LinearLayout(ctx);
@@ -358,7 +360,7 @@ final class DesignStudioWidgets {
                 if (idx < total) {
                     final AccentColor c = items.get(idx);
                     boolean selected = (c == activeColor);
-                    int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c, activePack);
+                    int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c, activePack, fallbackColor);
                     LinearLayout tile = buildColorSwatchTile(
                             ctx, p, mediumTf, c, seeds[0], seeds[1], selected, () -> {
                                 if (!selected) onSelect.accept(c);
@@ -660,8 +662,6 @@ final class DesignStudioWidgets {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint switchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path clipPath = new Path();
-        private final RectF bgRect = new RectF();
         private final RectF headerRect = new RectF();
         private final RectF tabRect = new RectF();
         private final RectF activeTabRect = new RectF();
@@ -685,6 +685,18 @@ final class DesignStudioWidgets {
             this.textBarColor = ContrastGuard.withAlpha(tokens.textPrimary, 150);
             this.tabTrackColor = ContrastGuard.withAlpha(tokens.textTertiary, light ? 46 : 64);
             this.strokePaint.setStyle(Paint.Style.STROKE);
+            final float radiusPx = Math.min(10f * d, Math.max(3f * d, tokens.spec.cardRadiusDp * 0.45f * d));
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    int vw = view.getWidth();
+                    int vh = view.getHeight();
+                    if (vw > 0 && vh > 0) {
+                        outline.setRoundRect(0, 0, vw, vh, radiusPx);
+                    }
+                }
+            });
+            setClipToOutline(true);
         }
 
         @Override
@@ -695,15 +707,11 @@ final class DesignStudioWidgets {
 
             ColorTokens t = tokens;
             MaterialSpec spec = t.spec;
-            float r = Math.min(10f * d, Math.max(3f * d, spec.cardRadiusDp * 0.45f * d));
             float pad = 6f * d;
             float cardTop = pad + 15.5f * d;
             if (w != lastW || h != lastH) {
                 lastW = w;
                 lastH = h;
-                bgRect.set(0f, 0f, w, h);
-                clipPath.reset();
-                clipPath.addRoundRect(bgRect, r, r, Path.Direction.CW);
                 backdrop.setBounds(0, 0, w, h);
                 cardRect.set(pad, cardTop, w - pad, h - pad);
                 float cy = cardRect.centerY();
@@ -718,10 +726,7 @@ final class DesignStudioWidgets {
                 }
             }
 
-            int sc = canvas.save();
-            canvas.clipPath(clipPath);
             backdrop.draw(canvas);
-            canvas.restoreToCount(sc);
 
             // Structural header reflecting chrome silhouette
             boolean isHud = spec.surfaceStyle == MaterialSpec.SurfaceStyle.CYBER_HUD;

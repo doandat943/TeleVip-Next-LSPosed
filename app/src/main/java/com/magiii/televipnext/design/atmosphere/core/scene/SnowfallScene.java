@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -33,6 +34,10 @@ public final class SnowfallScene implements AmbientScene {
     private final int[] baseAlpha = new int[MAX_FLAKES];
 
     private int activeCount = 0;
+    private AtmosphereSprite[] midSprites;
+    private AtmosphereSprite[] nearSprites;
+    private int spriteDensityKey = -1;
+    private boolean spriteLight = false;
 
     public SnowfallScene(int[] lightPalette, int[] darkPalette) {
         this.lightPalette = lightPalette != null && lightPalette.length > 0
@@ -115,44 +120,109 @@ public final class SnowfallScene implements AmbientScene {
     }
 
     @Override
+    public void release() {
+        if (midSprites != null) {
+            for (AtmosphereSprite sp : midSprites) {
+                if (sp != null) sp.recycle();
+            }
+            midSprites = null;
+        }
+        if (nearSprites != null) {
+            for (AtmosphereSprite sp : nearSprites) {
+                if (sp != null) sp.recycle();
+            }
+            nearSprites = null;
+        }
+        spriteDensityKey = -1;
+    }
+
+    private void ensureSprites(float density, boolean light) {
+        int dKey = Math.round(density * 100f);
+        if (midSprites != null && nearSprites != null && spriteDensityKey == dKey && spriteLight == light) {
+            return;
+        }
+        release();
+        int[] palette = light ? lightPalette : darkPalette;
+        AtmosphereSprite[] builtMid = new AtmosphereSprite[palette.length];
+        AtmosphereSprite[] builtNear = new AtmosphereSprite[palette.length];
+        final float midRefR = Math.max(8f, 4.3f * density);
+        final float nearRefR = Math.max(10f, 7.4f * density);
+        for (int i = 0; i < palette.length; i++) {
+            final int col = palette[i] | 0xFF000000;
+            builtMid[i] = AtmosphereSprite.render(midRefR, 1.3f, (c, r, localCtx) -> {
+                localCtx.stroke.setColor(col);
+                localCtx.stroke.setStrokeWidth(Math.max(0.85f, r * 0.22f));
+                for (int k = 0; k < 3; k++) {
+                    double a = Math.toRadians(k * 60.0);
+                    float dx = (float) Math.cos(a) * r;
+                    float dy = (float) Math.sin(a) * r;
+                    c.drawLine(-dx, -dy, dx, dy, localCtx.stroke);
+                }
+            });
+            builtNear[i] = AtmosphereSprite.render(nearRefR, 1.3f, (c, r, localCtx) -> {
+                localCtx.stroke.setColor(col);
+                localCtx.stroke.setStrokeWidth(Math.max(1.0f, Math.min(1.5f * (r / 7.4f), r * 0.19f)));
+                AtmosphereVectorPrimitives.drawCrystalSnowflake(c, localCtx.stroke, 0f, 0f, r);
+            });
+        }
+        midSprites = builtMid;
+        nearSprites = builtNear;
+        spriteDensityKey = dKey;
+        spriteLight = light;
+    }
+
+    @Override
     public void draw(Canvas canvas, int w, int h, float density, float tSec, boolean light, AtmosphereDrawContext ctx) {
         if (activeCount <= 0) return;
         int[] palette = light ? lightPalette : darkPalette;
         float margin = 16f * density;
+        ensureSprites(density, light);
         for (int pass = 0; pass < 3; pass++) {
             for (int i = 0; i < activeCount; i++) {
                 if (layer[i] != pass) continue;
                 float drawX = px[i] + (float) Math.sin(tSec * swayFreq[i] + phase[i]) * swayAmp[i];
                 if (drawX < -margin) drawX += w + margin * 2f;
                 else if (drawX > w + margin) drawX -= w + margin * 2f;
-                int c = ContrastGuard.withAlpha(palette[i % palette.length], baseAlpha[i]);
+                int pIdx = i % palette.length;
                 float r = radius[i];
                 if (pass == 0) {
-                    ctx.fill.setColor(ContrastGuard.withAlpha(palette[i % palette.length], Math.round(baseAlpha[i] * 0.36f)));
+                    ctx.fill.setColor(ContrastGuard.withAlpha(palette[pIdx], Math.round(baseAlpha[i] * 0.36f)));
                     canvas.drawCircle(drawX, py[i], r * 1.6f, ctx.fill);
-                    ctx.fill.setColor(c);
+                    ctx.fill.setColor(ContrastGuard.withAlpha(palette[pIdx], baseAlpha[i]));
                     canvas.drawCircle(drawX, py[i], r * 0.85f, ctx.fill);
                 } else if (pass == 1) {
-                    canvas.save();
-                    canvas.translate(drawX, py[i]);
-                    canvas.rotate(angle[i]);
-                    ctx.stroke.setColor(c);
-                    ctx.stroke.setStrokeWidth(Math.max(0.85f, r * 0.22f));
-                    for (int k = 0; k < 3; k++) {
-                        double a = Math.toRadians(k * 60.0);
-                        float dx = (float) Math.cos(a) * r;
-                        float dy = (float) Math.sin(a) * r;
-                        canvas.drawLine(-dx, -dy, dx, dy, ctx.stroke);
+                    AtmosphereSprite sp = midSprites != null ? midSprites[pIdx] : null;
+                    if (sp != null && sp.isValid()) {
+                        sp.draw(canvas, ctx.sprite, ctx.matrix, drawX, py[i], r, 1f, angle[i], baseAlpha[i]);
+                    } else {
+                        int c = ContrastGuard.withAlpha(palette[pIdx], baseAlpha[i]);
+                        canvas.save();
+                        canvas.translate(drawX, py[i]);
+                        canvas.rotate(angle[i]);
+                        ctx.stroke.setColor(c);
+                        ctx.stroke.setStrokeWidth(Math.max(0.85f, r * 0.22f));
+                        for (int k = 0; k < 3; k++) {
+                            double a = Math.toRadians(k * 60.0);
+                            float dx = (float) Math.cos(a) * r;
+                            float dy = (float) Math.sin(a) * r;
+                            canvas.drawLine(-dx, -dy, dx, dy, ctx.stroke);
+                        }
+                        canvas.restore();
                     }
-                    canvas.restore();
                 } else {
-                    canvas.save();
-                    canvas.translate(drawX, py[i]);
-                    canvas.rotate(angle[i]);
-                    ctx.stroke.setColor(c);
-                    ctx.stroke.setStrokeWidth(Math.max(1.0f, Math.min(1.5f * density, r * 0.19f)));
-                    AtmosphereVectorPrimitives.drawCrystalSnowflake(canvas, ctx.stroke, 0f, 0f, r);
-                    canvas.restore();
+                    AtmosphereSprite sp = nearSprites != null ? nearSprites[pIdx] : null;
+                    if (sp != null && sp.isValid()) {
+                        sp.draw(canvas, ctx.sprite, ctx.matrix, drawX, py[i], r, 1f, angle[i], baseAlpha[i]);
+                    } else {
+                        int c = ContrastGuard.withAlpha(palette[pIdx], baseAlpha[i]);
+                        canvas.save();
+                        canvas.translate(drawX, py[i]);
+                        canvas.rotate(angle[i]);
+                        ctx.stroke.setColor(c);
+                        ctx.stroke.setStrokeWidth(Math.max(1.0f, Math.min(1.5f * density, r * 0.19f)));
+                        AtmosphereVectorPrimitives.drawCrystalSnowflake(canvas, ctx.stroke, 0f, 0f, r);
+                        canvas.restore();
+                    }
                 }
             }
         }

@@ -6,6 +6,7 @@ import android.graphics.RadialGradient;
 
 import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereDrawContext;
+import com.magiii.televipnext.design.atmosphere.core.AtmosphereSprite;
 import com.magiii.televipnext.design.atmosphere.core.AtmosphereVectorPrimitives;
 import com.magiii.televipnext.design.atmosphere.core.backdrop.BackdropPrimitives.BaseBackdropScene;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -45,7 +46,7 @@ public final class VietnamBackdrops {
         };
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFECFDF5, 0xFFFDF8EC, 0xFFFCE7F3}
@@ -73,7 +74,17 @@ public final class VietnamBackdrops {
             drawBambooStalk(canvas, ctx, w * 0.04f, h, h * 0.66f, 1f, d, light);
             drawBambooStalk(canvas, ctx, w * 0.96f, h, h * 0.58f, -1f, d, light);
 
-            // Subtle shimmering lotus pond ripples + blooming lotus flowers at bottom
+            float lotusScale = Math.min(w, h) * 0.055f;
+            AtmosphereVectorPrimitives.drawLotusBlossom(canvas, ctx.fill, ctx.stroke, ctx.path1,
+                    w * 0.20f, h * 0.93f, lotusScale,
+                    light ? 0xCCB81D48 : 0xCCF43F5E, light ? 0xCCFB7185 : 0xCCFDA4AF, 0xFFFDE047);
+            AtmosphereVectorPrimitives.drawLotusBlossom(canvas, ctx.fill, ctx.stroke, ctx.path1,
+                    w * 0.82f, h * 0.91f, lotusScale * 0.85f,
+                    light ? 0xCCE11D48 : 0xCCFB7185, light ? 0xCCFDA4AF : 0xFFFFE4E6, 0xFFFDE047);
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
             float waterY = h * 0.88f;
             ctx.stroke.setColor(ContrastGuard.withAlpha(light ? 0xFF0F766E : 0xFF5EEAD4, light ? 42 : 52));
             ctx.stroke.setStrokeWidth(Math.max(0.8f, 1.0f * d));
@@ -83,13 +94,6 @@ public final class VietnamBackdrops {
                 canvas.drawLine(w * 0.16f + dx, ry, w * 0.44f + dx, ry, ctx.stroke);
                 canvas.drawLine(w * 0.56f - dx, ry + 3f * d, w * 0.86f - dx, ry + 3f * d, ctx.stroke);
             }
-            float lotusScale = Math.min(w, h) * 0.055f;
-            AtmosphereVectorPrimitives.drawLotusBlossom(canvas, ctx.fill, ctx.stroke, ctx.path1,
-                    w * 0.20f, h * 0.93f, lotusScale,
-                    light ? 0xCCB81D48 : 0xCCF43F5E, light ? 0xCCFB7185 : 0xCCFDA4AF, 0xFFFDE047);
-            AtmosphereVectorPrimitives.drawLotusBlossom(canvas, ctx.fill, ctx.stroke, ctx.path1,
-                    w * 0.82f, h * 0.91f, lotusScale * 0.85f,
-                    light ? 0xCCE11D48 : 0xCCFB7185, light ? 0xCCFDA4AF : 0xFFFFE4E6, 0xFFFDE047);
         }
 
         private void drawBambooStalk(
@@ -126,11 +130,20 @@ public final class VietnamBackdrops {
     }
 
     private static final class TetBackdrop extends BaseBackdropScene {
+        private static final float[] MAI_X = {0.06f, 0.14f, 0.23f, 0.31f, 0.19f};
+        private static final float[] MAI_Y = {0.10f, 0.15f, 0.19f, 0.26f, 0.24f};
+        private static final float[] DAO_X = {0.94f, 0.86f, 0.77f, 0.69f, 0.81f};
+        private static final float[] DAO_Y = {0.10f, 0.15f, 0.19f, 0.26f, 0.24f};
         private LinearGradient skyShader;
         private RadialGradient glowShader;
+        private AtmosphereSprite coupletSprite;
+        private int coupletCacheW = -1;
+        private int coupletCacheH = -1;
+        private boolean coupletCacheLight;
+        private float coupletCacheD = -1f;
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             if (needsShaderRebuild(w, h, light)) {
                 skyShader = BackdropPrimitives.verticalSky(h,
                         light ? new int[]{0xFFFFE4E6, 0xFFFEF3C7, 0xFFFEE2E2}
@@ -158,30 +171,18 @@ public final class VietnamBackdrops {
             canvas.drawPath(ctx.path3, ctx.stroke);
 
             float br = Math.min(w, h) * 0.042f;
-            float[] maiX = {0.06f, 0.14f, 0.23f, 0.31f, 0.19f};
-            float[] maiY = {0.10f, 0.15f, 0.19f, 0.26f, 0.24f};
-            for (int i = 0; i < maiX.length; i++) {
+            for (int i = 0; i < MAI_X.length; i++) {
                 float s = br * (0.78f + (i % 3) * 0.16f);
                 AtmosphereVectorPrimitives.drawSculptedBlossom(canvas, ctx.fill, ctx.accent, ctx.path1,
-                        w * maiX[i], h * maiY[i], s,
+                        w * MAI_X[i], h * MAI_Y[i], s,
                         0xDDFACC15, 0xFFFEF08A, 0xFFD62828, false);
             }
-            float[] daoX = {0.94f, 0.86f, 0.77f, 0.69f, 0.81f};
-            float[] daoY = {0.10f, 0.15f, 0.19f, 0.26f, 0.24f};
-            for (int i = 0; i < daoX.length; i++) {
+            for (int i = 0; i < DAO_X.length; i++) {
                 float s = br * (0.78f + (i % 3) * 0.16f);
                 AtmosphereVectorPrimitives.drawSculptedBlossom(canvas, ctx.fill, ctx.accent, ctx.path1,
-                        w * daoX[i], h * daoY[i], s,
+                        w * DAO_X[i], h * DAO_Y[i], s,
                         light ? 0xCCF472B6 : 0xDDF9A8D4, 0xFFFCE7F3, 0xFF9D174D, false);
             }
-
-            // Hanging red-silk Câu Đối / Liễn Tết scrolls along far outer edges (pure graphic calligraphy flourishes)
-            float scrollW = Math.min(w * 0.068f, 26f * d);
-            float scrollH = Math.min(h * 0.28f, 180f * d);
-            float scrollTop = h * 0.31f;
-            float sway = (float) Math.sin(tSec * 1.1f) * 2.0f * d;
-            drawCoupletScroll(canvas, ctx, w * 0.012f + sway * 0.4f, scrollTop, scrollW, scrollH, d);
-            drawCoupletScroll(canvas, ctx, w * 0.988f - scrollW - sway * 0.4f, scrollTop, scrollW, scrollH, d);
 
             // Upturned traditional Vietnamese mái đình roofline along bottom edge
             float roofY = h * 0.90f;
@@ -208,6 +209,53 @@ public final class VietnamBackdrops {
             ctx.stroke.setColor(0xFFFDE047);
             ctx.stroke.setStrokeWidth(Math.max(0.8f, 1.0f * d));
             canvas.drawLine(w * 0.18f, roofY - 6f * d, w * 0.18f, roofY + 13f * d, ctx.stroke);
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float scrollW = Math.min(w * 0.068f, 26f * d);
+            float scrollH = Math.min(h * 0.28f, 180f * d);
+            float scrollTop = h * 0.31f;
+            float sway = (float) Math.sin(tSec * 1.1f) * 2.0f * d;
+            int padX = (int) Math.ceil(3f * d);
+            int padY = (int) Math.ceil(4f * d);
+            ensureCoupletSprite(w, h, d, light, scrollW, scrollH, padX, padY);
+            if (coupletSprite != null && coupletSprite.isValid()) {
+                coupletSprite.drawAt(canvas, ctx.sprite, w * 0.012f + sway * 0.4f - padX, scrollTop - padY, 255);
+                coupletSprite.drawAt(canvas, ctx.sprite, w * 0.988f - scrollW - sway * 0.4f - padX, scrollTop - padY, 255);
+                return;
+            }
+            drawCoupletScroll(canvas, ctx, w * 0.012f + sway * 0.4f, scrollTop, scrollW, scrollH, d);
+            drawCoupletScroll(canvas, ctx, w * 0.988f - scrollW - sway * 0.4f, scrollTop, scrollW, scrollH, d);
+        }
+
+        private void ensureCoupletSprite(
+                int w, int h, float d, boolean light, float scrollW, float scrollH, int padX, int padY) {
+            if (coupletCacheW == w && coupletCacheH == h && coupletCacheLight == light
+                    && Math.abs(coupletCacheD - d) < 0.001f
+                    && coupletSprite != null && coupletSprite.isValid()) {
+                return;
+            }
+            release();
+            coupletCacheW = w;
+            coupletCacheH = h;
+            coupletCacheLight = light;
+            coupletCacheD = d;
+            int bw = (int) Math.ceil(scrollW) + padX * 2;
+            int bh = (int) Math.ceil(scrollH) + padY * 2;
+            coupletSprite = AtmosphereSprite.renderRect(bw, bh,
+                    (c, cw, ch, localCtx) -> drawCoupletScroll(c, localCtx, padX, padY, scrollW, scrollH, d));
+        }
+
+        @Override
+        public void release() {
+            if (coupletSprite != null) {
+                coupletSprite.recycle();
+                coupletSprite = null;
+            }
+            coupletCacheW = -1;
+            coupletCacheH = -1;
+            coupletCacheD = -1f;
         }
 
         private void drawCoupletScroll(
@@ -238,7 +286,7 @@ public final class VietnamBackdrops {
         };
 
         @Override
-        public void draw(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+        public void drawStatic(Canvas canvas, int w, int h, float d, boolean light, AtmosphereDrawContext ctx) {
             float moonX = w * 0.74f;
             float moonY = h * 0.24f;
             float moonR = Math.min(w, h) * 0.17f;
@@ -265,13 +313,6 @@ public final class VietnamBackdrops {
             canvas.drawCircle(moonX - moonR * 0.25f, moonY - moonR * 0.18f, moonR * 0.26f, ctx.fill);
             canvas.drawCircle(moonX + moonR * 0.28f, moonY + moonR * 0.22f, moonR * 0.18f, ctx.fill);
 
-            // Drifting translucent cloud wisps across the moon
-            float cShift = (float) Math.sin(tSec * 0.35f) * 14f * d;
-            ctx.fill.setColor(light ? 0x80FFFFFF : 0x401E293B);
-            ctx.rect1.set(moonX - moonR * 1.45f + cShift, moonY + moonR * 0.32f,
-                    moonX + moonR * 0.5f + cShift, moonY + moonR * 0.70f);
-            canvas.drawRoundRect(ctx.rect1, moonR * 0.2f, moonR * 0.2f, ctx.fill);
-
             // Distant rolling hills + tiered pagoda silhouette
             BackdropPrimitives.drawRidge(canvas, ctx.fill, ctx.path1, w, h, HILLS,
                     light ? 0x55312E81 : 0xCC090D24);
@@ -289,6 +330,18 @@ public final class VietnamBackdrops {
                 canvas.drawPath(ctx.path1, ctx.fill);
                 canvas.drawRect(px - tw * 0.56f, ty, px + tw * 0.56f, ty + 10f * d, ctx.fill);
             }
+        }
+
+        @Override
+        public void drawDynamic(Canvas canvas, int w, int h, float d, float tSec, boolean light, AtmosphereDrawContext ctx) {
+            float moonX = w * 0.74f;
+            float moonY = h * 0.24f;
+            float moonR = Math.min(w, h) * 0.17f;
+            float cShift = (float) Math.sin(tSec * 0.35f) * 14f * d;
+            ctx.fill.setColor(light ? 0x80FFFFFF : 0x401E293B);
+            ctx.rect1.set(moonX - moonR * 1.45f + cShift, moonY + moonR * 0.32f,
+                    moonX + moonR * 0.5f + cShift, moonY + moonR * 0.70f);
+            canvas.drawRoundRect(ctx.rect1, moonR * 0.2f, moonR * 0.2f, ctx.fill);
         }
     }
 }

@@ -482,7 +482,10 @@ public final class SettingsSheetRouter {
         // Entry-card sheets (5) + Credits (1)
         reg(m, Keys.DesignStudio,
                 ctx -> Translator.get(DesignConfig.getState().resolveMaterial().labelKey),
-                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged, null));
+                (ctx, item, p, cb) -> DesignStudioSheet.show(
+                        ctx,
+                        cb::onDesignChanged,
+                        () -> cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.DesignStudio))));
 
         reg(m, Keys.AiSettings,
                 ctx -> AiConfig.formatSummaryLabel(AiConfig.getState(), Translator.get(Keys.VaultOpenBtn)),

@@ -23,6 +23,14 @@ public final class BotanicalCottagePack {
 
     private BotanicalCottagePack() {}
 
+    private static final float[] ICON_LX = {8.2f, 11.4f, 14.6f, 10.6f, 14.8f};
+    private static final float[] ICON_LY = {15.2f, 11.8f, 8.6f, 16.0f, 13.0f};
+    private static final float[] ICON_DEG = {-52f, -46f, -40f, 42f, 38f};
+    private static final int[] ICON_COLS = {0xFF4D7C0F, 0xFF65A30D, 0xFF4D7C0F, 0xFF0F766E, 0xFF65A30D};
+    private static final float[] TITLE_LX = {-4.2f, -1.8f, 1.8f, 4.2f};
+    private static final float[] TITLE_DEG = {-38f, -18f, 18f, 38f};
+    private static final int[] TITLE_COLS = {0xFF4D7C0F, 0xFF65A30D, 0xFF4D7C0F, 0xFF65A30D};
+
     private static final AtmosphereRenderer RENDERER = new AtmosphereRenderer() {
         @Override
         public boolean hasBackdrop() {
@@ -45,20 +53,16 @@ public final class BotanicalCottagePack {
             ctx.path1.quadTo(11.0f, 12.0f, 19.6f, 4.6f);
             canvas.drawPath(ctx.path1, ctx.stroke);
 
-            float[] lx = {8.2f, 11.4f, 14.6f, 10.6f, 14.8f};
-            float[] ly = {15.2f, 11.8f, 8.6f, 16.0f, 13.0f};
-            float[] deg = {-52f, -46f, -40f, 42f, 38f};
-            int[] cols = {0xFF4D7C0F, 0xFF65A30D, 0xFF4D7C0F, 0xFF0F766E, 0xFF65A30D};
-            for (int i = 0; i < lx.length; i++) {
+            for (int i = 0; i < ICON_LX.length; i++) {
                 canvas.save();
-                canvas.translate(lx[i], ly[i]);
-                canvas.rotate(deg[i]);
+                canvas.translate(ICON_LX[i], ICON_LY[i]);
+                canvas.rotate(ICON_DEG[i]);
                 ctx.path2.reset();
                 ctx.path2.moveTo(0f, 0f);
                 ctx.path2.quadTo(2.4f, -2.8f, 0f, -5.8f);
                 ctx.path2.quadTo(-2.4f, -2.8f, 0f, 0f);
                 ctx.path2.close();
-                ctx.fill.setColor(cols[i]);
+                ctx.fill.setColor(ICON_COLS[i]);
                 canvas.drawPath(ctx.path2, ctx.fill);
                 canvas.restore();
             }
@@ -76,19 +80,16 @@ public final class BotanicalCottagePack {
             ctx.path1.quadTo(0f, -3.0f, 5.8f, 0.8f);
             canvas.drawPath(ctx.path1, ctx.stroke);
 
-            float[] lx = {-4.2f, -1.8f, 1.8f, 4.2f};
-            float[] deg = {-38f, -18f, 18f, 38f};
-            int[] cols = {0xFF4D7C0F, 0xFF65A30D, 0xFF4D7C0F, 0xFF65A30D};
-            for (int i = 0; i < lx.length; i++) {
+            for (int i = 0; i < TITLE_LX.length; i++) {
                 canvas.save();
-                canvas.translate(lx[i], -0.8f - (i == 1 || i == 2 ? 0.6f : 0f));
-                canvas.rotate(deg[i]);
+                canvas.translate(TITLE_LX[i], -0.8f - (i == 1 || i == 2 ? 0.6f : 0f));
+                canvas.rotate(TITLE_DEG[i]);
                 ctx.path2.reset();
                 ctx.path2.moveTo(0f, 0f);
                 ctx.path2.quadTo(2.0f, -2.5f, 0f, -4.4f);
                 ctx.path2.quadTo(-2.0f, -2.5f, 0f, 0f);
                 ctx.path2.close();
-                ctx.fill.setColor(cols[i]);
+                ctx.fill.setColor(TITLE_COLS[i]);
                 canvas.drawPath(ctx.path2, ctx.fill);
                 canvas.restore();
             }

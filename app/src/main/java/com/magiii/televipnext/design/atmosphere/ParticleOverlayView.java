@@ -24,8 +24,13 @@ public final class ParticleOverlayView extends View {
 
     private AtmospherePack pack = AtmospherePacks.NONE;
     private AmbientScene activeScene = AmbientScene.NONE;
+    private AmbientScene.Presentation presentation = AmbientScene.Presentation.DEFAULT;
+    private int headerBandTopPx = 0;
+    private int headerBandHeightPx = 0;
     private boolean light = false;
     private float densityScale = 1.0f;
+    private float sceneAlpha = 1.0f;
+    private boolean fillParentBounds = false;
     private boolean initialized = false;
     private boolean attached = false;
     private boolean windowVisible = true;
@@ -38,6 +43,70 @@ public final class ParticleOverlayView extends View {
         setClickable(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    public void setSceneAlpha(float alpha) {
+        float clamped = alpha < 0f ? 0f : (alpha > 1f ? 1f : alpha);
+        if (Math.abs(this.sceneAlpha - clamped) < 0.004f) return;
+        this.sceneAlpha = clamped;
+        invalidate();
+    }
+
+    public void setFillParentBounds(boolean fill) {
+        if (this.fillParentBounds == fill) return;
+        this.fillParentBounds = fill;
+        if (fill && getParent() instanceof View) {
+            View p = (View) getParent();
+            if (getLeft() != 0 || getTop() != 0 || getRight() != p.getWidth() || getBottom() != p.getHeight()) {
+                requestLayout();
+            }
+        }
+    }
+
+    @Override
+    public void layout(int l, int t, int r, int b) {
+        if (fillParentBounds && getParent() instanceof View) {
+            View p = (View) getParent();
+            int pw = p.getWidth();
+            int ph = p.getHeight();
+            if (pw > 0 && ph > 0) {
+                super.layout(0, 0, pw, ph);
+                return;
+            }
+        }
+        super.layout(l, t, r, b);
+    }
+
+    public void setPresentation(AmbientScene.Presentation presentation) {
+        AmbientScene.Presentation next = presentation != null
+                ? presentation
+                : AmbientScene.Presentation.DEFAULT;
+        if (this.presentation == next) return;
+        this.presentation = next;
+        this.initialized = false;
+        if (activeScene != AmbientScene.NONE) {
+            activeScene.setPresentation(next);
+        }
+        if (pack.hasParticles() && densityScale > 0.02f && getWidth() > 0 && getHeight() > 0) {
+            initScene(getWidth(), getHeight());
+        }
+        invalidate();
+    }
+
+    public void setHeaderBand(int topPx, int heightPx) {
+        int nextTop = Math.max(0, topPx);
+        int nextH = Math.max(0, heightPx);
+        if (this.headerBandTopPx == nextTop && this.headerBandHeightPx == nextH) return;
+        this.headerBandTopPx = nextTop;
+        this.headerBandHeightPx = nextH;
+        this.initialized = false;
+        if (activeScene != AmbientScene.NONE) {
+            activeScene.setHeaderBand(nextTop, nextH);
+        }
+        if (pack.hasParticles() && densityScale > 0.02f && getWidth() > 0 && getHeight() > 0) {
+            initScene(getWidth(), getHeight());
+        }
+        invalidate();
     }
 
     public void configure(AtmospherePack pack, boolean light, float effectiveDensity) {
@@ -59,7 +128,10 @@ public final class ParticleOverlayView extends View {
             return;
         }
         if (packChanged || !enabled) {
+            this.activeScene.release();
             this.activeScene = enabled ? nextPack.renderer.createAmbientScene(nextPack) : AmbientScene.NONE;
+            this.activeScene.setPresentation(this.presentation);
+            this.activeScene.setHeaderBand(this.headerBandTopPx, this.headerBandHeightPx);
         }
         this.initialized = false;
         this.lastFrameMs = 0L;
@@ -79,6 +151,8 @@ public final class ParticleOverlayView extends View {
         if (activeScene == AmbientScene.NONE) {
             activeScene = pack.renderer.createAmbientScene(pack);
         }
+        activeScene.setPresentation(this.presentation);
+        activeScene.setHeaderBand(this.headerBandTopPx, this.headerBandHeightPx);
         activeScene.init(w, h, density, densityScale, light, 0x54565032L ^ pack.id.hashCode());
         initialized = true;
     }
@@ -113,8 +187,17 @@ public final class ParticleOverlayView extends View {
     }
 
     @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (visibility != VISIBLE) {
+            activeScene.release();
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         attached = false;
+        activeScene.release();
         super.onDetachedFromWindow();
     }
 
@@ -139,7 +222,7 @@ public final class ParticleOverlayView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (pack == null || !pack.hasParticles() || densityScale <= 0.02f) return;
+        if (pack == null || !pack.hasParticles() || densityScale <= 0.02f || sceneAlpha <= 0.004f) return;
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
@@ -165,7 +248,7 @@ public final class ParticleOverlayView extends View {
             activeScene.step(dt, tSec, w, h, density);
         }
 
-        drawCtx.resetDefaults();
+        drawCtx.resetDefaults(sceneAlpha);
         activeScene.draw(canvas, w, h, density, tSec, light, drawCtx);
 
         if (animate && isShown()) {

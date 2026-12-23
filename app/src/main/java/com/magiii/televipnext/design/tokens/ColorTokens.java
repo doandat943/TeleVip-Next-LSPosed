@@ -14,6 +14,13 @@ public final class ColorTokens {
     public final MaterialSpec spec;
     public final boolean light;
     public final boolean backgroundTinted;
+    public final boolean backdropActive;
+
+    // Unified opaque surface tokens (shared by TeleVip Next UI and TelegramThemeEngine)
+    public final int surfacePrimary;
+    public final int surfaceSecondary;
+    public final int surfaceElevated;
+    public final int surfaceDivider;
 
     // Backdrop & ambient glows
     public final int baseBg;
@@ -76,6 +83,11 @@ public final class ColorTokens {
             MaterialSpec spec,
             boolean light,
             boolean backgroundTinted,
+            boolean backdropActive,
+            int surfacePrimary,
+            int surfaceSecondary,
+            int surfaceElevated,
+            int surfaceDivider,
             int baseBg,
             int glowPrimary,
             int glowSecondary,
@@ -122,6 +134,11 @@ public final class ColorTokens {
         this.spec = spec;
         this.light = light;
         this.backgroundTinted = backgroundTinted;
+        this.backdropActive = backdropActive;
+        this.surfacePrimary = surfacePrimary;
+        this.surfaceSecondary = surfaceSecondary;
+        this.surfaceElevated = surfaceElevated;
+        this.surfaceDivider = surfaceDivider;
         this.baseBg = baseBg;
         this.glowPrimary = glowPrimary;
         this.glowSecondary = glowSecondary;
