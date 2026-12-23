@@ -22,6 +22,7 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 
 import org.json.JSONObject;
 
@@ -474,7 +475,10 @@ public final class ContributorsSheet {
         botLp.topMargin = UiSheetComponents.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
-        tile.setOnClickListener(v -> CreditsItemRenderer.openUrl(activity, contributor.url, dialog));
+        tile.setOnClickListener(v -> {
+            if (dialog != null) dialog.dismiss();
+            NativeFeatureNavigator.openUrl(activity, contributor.url);
+        });
         return tile;
     }
 

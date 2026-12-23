@@ -858,7 +858,7 @@ public final class TelegramChannelClient {
                     complete.onResult(null, JoinOutcome.FAILED_TRANSIENT);
                     return;
                 }
-                ChannelInfo info = extractChannelInfoFromResolvedPeer(response, cleanUsername);
+                ChannelInfo info = extractChannelInfoFromResolvedPeer(account, response, cleanUsername);
                 complete.onResult(info, info != null ? null : JoinOutcome.FAILED_PERMANENT);
             });
             int reqId = sendMtprotoRequest(connMgr, req, delegate);
@@ -1017,9 +1017,63 @@ public final class TelegramChannelClient {
         }
     }
 
-    private static ChannelInfo extractChannelInfoFromResolvedPeer(Object resolvedPeer, String fallbackUsername) {
+    static Method findPutChatMethod(Class<?> mcCls, Class<?> chatCls) {
+        if (mcCls == null || chatCls == null) return null;
+        Method named = ReflectHelper.findMethodExactIfExists(mcCls, "putChat", chatCls, boolean.class);
+        if (named != null) {
+            named.setAccessible(true);
+            return named;
+        }
+        Method single = null;
+        for (Method m : mcCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())
+                    && m.getReturnType() == boolean.class
+                    && m.getParameterTypes().length == 2
+                    && m.getParameterTypes()[0].isAssignableFrom(chatCls)
+                    && m.getParameterTypes()[1] == boolean.class) {
+                if (single != null) return null;
+                single = m;
+            }
+        }
+        if (single != null) single.setAccessible(true);
+        return single;
+    }
+
+    private static void cacheResolvedChatInController(int account, List<?> chats, Object targetChat, Class<?> chatCls) {
+        try {
+            Object mc = getMessagesControllerInstance(account);
+            if (mc != null && targetChat != null) {
+                Method putChat = findPutChatMethod(mc.getClass(), chatCls != null ? chatCls : targetChat.getClass());
+                if (putChat != null) {
+                    putChat.invoke(mc, targetChat, Boolean.FALSE);
+                } else if (chats != null && !chats.isEmpty()) {
+                    Method putChats = ReflectHelper.findMethodExactIfExists(
+                            mc.getClass(), "putChats", ArrayList.class, boolean.class);
+                    if (putChats != null) {
+                        putChats.setAccessible(true);
+                        putChats.invoke(mc, new ArrayList<>(chats), Boolean.FALSE);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            MessagesStorage msWrap = MessagesStorage.getInstance(account);
+            Object ms = msWrap != null ? msWrap.getMessagesStorageObject() : null;
+            if (ms != null && chats != null && !chats.isEmpty()) {
+                ArrayList<Object> chatArray = new ArrayList<>(chats);
+                Method putBoth = findPutUsersAndChatsMethod(ms.getClass());
+                if (putBoth != null) {
+                    putBoth.setAccessible(true);
+                    putBoth.invoke(ms, null, chatArray, Boolean.FALSE, Boolean.TRUE);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static ChannelInfo extractChannelInfoFromResolvedPeer(int account, Object resolvedPeer, String fallbackUsername) {
         try {
             Class<?> cls = resolvedPeer.getClass();
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
             Field chatsField = MappedReflect.resolveField(cls, "TL_contacts_resolvedPeer", "chats");
             List<?> chats = null;
             if (chatsField != null) {
@@ -1027,7 +1081,6 @@ public final class TelegramChannelClient {
                 if (v instanceof List) chats = (List<?>) v;
             }
             if (chats == null || chats.isEmpty()) {
-                Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
                 for (Field f : cls.getDeclaredFields()) {
                     if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
                     f.setAccessible(true);
@@ -1042,7 +1095,11 @@ public final class TelegramChannelClient {
                 }
             }
             if (chats == null || chats.isEmpty()) return null;
-            return extractChannelInfoFromChat(chats.get(0), fallbackUsername);
+            Object targetChat = chats.get(0);
+            ChannelInfo info = extractChannelInfoFromChat(targetChat, fallbackUsername);
+            if (info == null) return null;
+            cacheResolvedChatInController(account, chats, targetChat, chatCls);
+            return info;
         } catch (Throwable t) {
             Logger.e(t);
             return null;

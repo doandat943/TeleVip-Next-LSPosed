@@ -1,6 +1,7 @@
 package com.magiii.televipnext.settings;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -24,7 +25,9 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.browser.Browser;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -83,6 +86,32 @@ public final class NativeFeatureNavigator {
             }
             Object fragment = ctor.newInstance(args);
             return presentFragment(activity, fragment, false, false);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    public static boolean openUrl(Context context, String url) {
+        if (url == null) return false;
+        String trimmed = url.trim();
+        if (trimmed.isEmpty()) return false;
+
+        Activity act = AndroidHelpers.resolveActivityOrCurrent(context);
+        if (act != null && Browser.openUrl(act, trimmed)) {
+            return true;
+        }
+        Context launchCtx = act != null ? act : context;
+        return openExternalUrl(launchCtx, trimmed);
+    }
+
+    private static boolean openExternalUrl(Context ctx, String url) {
+        if (ctx == null) return false;
+        try {
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(view);
+            return true;
         } catch (Throwable t) {
             Logger.e(t);
             return false;

@@ -176,4 +176,25 @@ public class SettingsSearchIndexTest {
         assertEquals(Keys.ChatScreen, SettingsSearchIndex.search(index, "sticker scale").get(0).key);
         assertEquals(Keys.SpecialContacts, SettingsSearchIndex.search(index, "special contacts").get(0).key);
     }
+
+    @Test
+    public void estimateInitialHeaderHeightPxMatchesChromeAndAtmosphereModes() {
+        float d = 2.625f;
+        int statusH = 100;
+        assertEquals(statusH + Math.round(8f * d) + Math.round(42f * d) + Math.round(10f * d)
+                        + Math.round(42f * d) + Math.round(10f * d),
+                SettingsActivity.estimateInitialHeaderHeightPx(true, true, false, statusH, d));
+        assertEquals(statusH + Math.round(16f * d) + Math.round(42f * d) + Math.round(10f * d)
+                        + Math.round(42f * d) + Math.round(10f * d),
+                SettingsActivity.estimateInitialHeaderHeightPx(true, true, true, statusH, d));
+        assertEquals(statusH + Math.round(52f * d) + Math.round(4f * d) + Math.round(42f * d) + Math.round(8f * d),
+                SettingsActivity.estimateInitialHeaderHeightPx(false, true, false, statusH, d));
+        assertEquals(statusH + Math.round(12f * d) + Math.round(52f * d) + Math.round(42f * d)
+                        + Math.max(1, Math.round(0.75f * d)),
+                SettingsActivity.estimateInitialHeaderHeightPx(false, false, true, statusH, d));
+        assertEquals(statusH + Math.round(52f * d) + Math.round(42f * d) + Math.max(1, Math.round(0.75f * d)),
+                SettingsActivity.estimateInitialHeaderHeightPx(false, false, false, statusH, d));
+        assertEquals(statusH + Math.round(52f * 2f) + Math.round(42f * 2f) + Math.max(1, Math.round(0.75f * 2f)),
+                SettingsActivity.estimateInitialHeaderHeightPx(false, false, false, statusH, Float.NaN));
+    }
 }

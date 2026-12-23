@@ -1,11 +1,8 @@
 package com.magiii.televipnext.features.ai.ui;
 
-import android.content.Context;
-import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -23,6 +20,7 @@ import android.view.View;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -556,6 +554,27 @@ public final class AiMarkdownFormatter {
         return out;
     }
 
+    /**
+     * Variant of {@link #splitSegments(String)} for live streaming cards: splits prose blocks at
+     * block boundaries into individual segments so committed paragraphs retain identical signatures
+     * across 40 ms streaming ticks and skip re-formatting / {@code setText}.
+     */
+    public static List<Segment> splitStreamingSegments(String markdown) {
+        List<Segment> base = splitSegments(markdown);
+        if (base.isEmpty()) return base;
+        List<Segment> out = new ArrayList<>(base.size() + 4);
+        for (Segment seg : base) {
+            if (seg.kind == SegmentKind.PROSE && seg.proseBlocks != null && seg.proseBlocks.size() > 1) {
+                for (Block b : seg.proseBlocks) {
+                    out.add(Segment.prose(Collections.singletonList(b)));
+                }
+            } else {
+                out.add(seg);
+            }
+        }
+        return out;
+    }
+
     private static final class RenderColors {
         final int accentBase;
         final int accentText;
@@ -755,12 +774,7 @@ public final class AiMarkdownFormatter {
                             @Override
                             public void onClick(View widget) {
                                 if (widget == null) return;
-                                try {
-                                    Context ctx = widget.getContext();
-                                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl));
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                    ctx.startActivity(intent);
-                                } catch (Throwable ignored) {}
+                                NativeFeatureNavigator.openUrl(widget.getContext(), safeUrl);
                             }
 
                             @Override

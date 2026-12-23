@@ -12,8 +12,8 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class Browser {
 
-    public static void openUrl(Context context, String url) {
-        if (context == null || url == null) return;
+    public static boolean openUrl(Context context, String url) {
+        if (context == null || url == null) return false;
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.BROWSER, Utils.classLoader, false);
             if (cls != null) {
@@ -21,10 +21,12 @@ public class Browser {
                         cls,
                         Obfuscate.getMethodName("Browser", "openUrl"), context, url
                 );
+                return true;
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+        return false;
     }
 
 }

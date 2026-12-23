@@ -103,4 +103,54 @@ public class TelegramChannelClientTest {
         assertTrue(called.get());
         assertEquals("hello", gotResp.get());
     }
+
+    private static final class FakeChat {}
+
+    private static final class UnobfuscatedMessagesController {
+        @SuppressWarnings("unused")
+        boolean putChat(FakeChat chat, boolean fromCache) {
+            return true;
+        }
+
+        @SuppressWarnings("unused")
+        boolean other(FakeChat chat, boolean fromCache) {
+            return false;
+        }
+    }
+
+    private static final class ObfuscatedMessagesController {
+        @SuppressWarnings("unused")
+        boolean a(FakeChat chat, boolean fromCache) {
+            return true;
+        }
+    }
+
+    private static final class AmbiguousMessagesController {
+        @SuppressWarnings("unused")
+        boolean a(FakeChat chat, boolean fromCache) {
+            return true;
+        }
+
+        @SuppressWarnings("unused")
+        boolean b(FakeChat chat, boolean fromCache) {
+            return false;
+        }
+    }
+
+    @Test
+    public void findPutChatMethodResolvesNamedAndUniqueObfuscatedSignatures() {
+        java.lang.reflect.Method named = TelegramChannelClient.findPutChatMethod(
+                UnobfuscatedMessagesController.class, FakeChat.class);
+        assertNotNull(named);
+        assertEquals("putChat", named.getName());
+
+        java.lang.reflect.Method obfuscated = TelegramChannelClient.findPutChatMethod(
+                ObfuscatedMessagesController.class, FakeChat.class);
+        assertNotNull(obfuscated);
+        assertEquals("a", obfuscated.getName());
+
+        assertNull(TelegramChannelClient.findPutChatMethod(
+                AmbiguousMessagesController.class, FakeChat.class));
+        assertNull(TelegramChannelClient.findPutChatMethod(null, FakeChat.class));
+    }
 }

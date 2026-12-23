@@ -1,5 +1,6 @@
 package com.magiii.televipnext.settings;
 
+import com.magiii.televipnext.settings.host.TeleVipNextFragmentFactory;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 
@@ -35,6 +36,7 @@ public class SettingsManager {
         // through DrawerLayoutAdapter and ProfileActivity (Classic Settings mode).
         settings.oldSettings(settingsController);
         ClassicProfileSettingsHook.init(settingsController);
+        TeleVipNextFragmentFactory.prewarmAsync();
     }
 
 }

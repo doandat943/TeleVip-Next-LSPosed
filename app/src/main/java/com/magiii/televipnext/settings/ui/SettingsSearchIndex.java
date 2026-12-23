@@ -30,13 +30,14 @@ public final class SettingsSearchIndex {
         public final String parentKey;
         public final String extraTerms;
 
-        final String normTitle;
-        final String normSubtitle;
-        final String normSection;
-        final String normTab;
-        final String normCanonical;
-        final String normExtra;
-        final String normCombined;
+        private volatile boolean normalized;
+        String normTitle;
+        String normSubtitle;
+        String normSection;
+        String normTab;
+        String normCanonical;
+        String normExtra;
+        String normCombined;
 
         public Entry(
                 String key,
@@ -57,16 +58,27 @@ public final class SettingsSearchIndex {
             this.canonicalKey = canonicalKey != null ? canonicalKey : "";
             this.parentKey = parentKey;
             this.extraTerms = extraTerms != null ? extraTerms : "";
+        }
 
-            this.normTitle = normalize(this.title);
-            this.normSubtitle = normalize(this.subtitle);
-            this.normSection = normalize(this.sectionTitle);
-            this.normTab = normalize(this.tabTitle);
-            this.normCanonical = normalize(splitCamelCase(this.canonicalKey));
-            this.normExtra = normalize(this.extraTerms);
-            this.normCombined = (this.normTitle + " " + this.normSubtitle + " "
-                    + this.normSection + " " + this.normTab + " "
-                    + this.normCanonical + " " + this.normExtra).trim();
+        void ensureNormalized() {
+            if (normalized) return;
+            synchronized (this) {
+                if (normalized) return;
+                String nt = normalize(this.title);
+                String ns = normalize(this.subtitle);
+                String nsec = normalize(this.sectionTitle);
+                String ntab = normalize(this.tabTitle);
+                String ncan = normalize(splitCamelCase(this.canonicalKey));
+                String next = normalize(this.extraTerms);
+                this.normTitle = nt;
+                this.normSubtitle = ns;
+                this.normSection = nsec;
+                this.normTab = ntab;
+                this.normCanonical = ncan;
+                this.normExtra = next;
+                this.normCombined = (nt + " " + ns + " " + nsec + " " + ntab + " " + ncan + " " + next).trim();
+                this.normalized = true;
+            }
         }
     }
 
@@ -147,6 +159,7 @@ public final class SettingsSearchIndex {
     }
 
     private static int scoreEntry(Entry e, String normQuery, String[] tokens) {
+        e.ensureNormalized();
         for (String tok : tokens) {
             if (!tok.isEmpty() && !e.normCombined.contains(tok)) {
                 return 0;

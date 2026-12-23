@@ -8,7 +8,10 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
+import com.magiii.televipnext.settings.ui.SettingsSheetRouter;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
@@ -99,6 +102,19 @@ public final class TeleVipNextFragmentFactory {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    public static void prewarmAsync() {
+        if (Utils.classLoader == null || cachedHostClass != null) return;
+        ModuleStorage.ioPool().execute(() -> {
+            try {
+                getOrBuildHostClass();
+                // Warm pure-Java static tables only; never touch SettingsSheetRegistry (loads 33 Sheet classes).
+                SettingsScreenSchema.allTabs();
+                SettingsSheetRouter.registeredSheetKeys();
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private static synchronized Class<?> getOrBuildHostClass() {

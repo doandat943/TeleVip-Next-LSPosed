@@ -26,6 +26,7 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
         void setCurrentTab(int tab);
         UiDesign.TabBar getTabBar();
         boolean isRtl();
+        void ensureTabBuilt(int tab);
     }
 
     private static final float SPRING_OMEGA = 14.5f;
@@ -48,6 +49,9 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
     private float springStartOffset;
     private float springStartVel;
     private int springTarget;
+    private boolean directJumpActive;
+    private int directJumpFrom;
+    private int directJumpTo;
 
     SettingsTabPagerView(Context ctx, Host host) {
         super(ctx);
@@ -61,6 +65,7 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
         int maxIdx = Math.max(0, host.getTabCount() - 1);
         int clamped = Math.max(0, Math.min(maxIdx, tab));
         cancelSpring();
+        host.ensureTabBuilt(clamped);
         host.setCurrentTab(clamped);
         applyOffset(clamped, true);
         UiDesign.TabBar tabBar = host.getTabBar();
@@ -73,11 +78,23 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
         int maxIdx = Math.max(0, host.getTabCount() - 1);
         int clamped = Math.max(0, Math.min(maxIdx, target));
         cancelSpring();
+        host.ensureTabBuilt(clamped);
         host.setCurrentTab(clamped);
         springTarget = clamped;
-        springStartOffset = pagerPos - clamped;
+        int roundedFrom = Math.max(0, Math.min(maxIdx, Math.round(pagerPos)));
+        if (Math.abs(pagerPos - clamped) > 1.05f && Math.abs(initialVelPagesPerSec) < 0.01f) {
+            host.ensureTabBuilt(roundedFrom);
+            directJumpActive = true;
+            directJumpFrom = roundedFrom;
+            directJumpTo = clamped;
+            springStartOffset = (roundedFrom < clamped) ? -1f : 1f;
+        } else {
+            directJumpActive = false;
+            springStartOffset = pagerPos - clamped;
+        }
         springStartVel = Math.max(-6.5f, Math.min(6.5f, initialVelPagesPerSec));
         if (Math.abs(springStartOffset) < 0.001f && Math.abs(springStartVel) < 0.01f) {
+            directJumpActive = false;
             applyOffset(clamped, true);
             UiDesign.TabBar tabBar = host.getTabBar();
             if (tabBar != null) {
@@ -85,12 +102,21 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
             }
             return;
         }
+        if (directJumpActive) {
+            positionPages(pagerPos, true);
+        } else if (clamped >= 0 && clamped < getChildCount()) {
+            View targetPage = getChildAt(clamped);
+            if (targetPage != null && targetPage.getVisibility() != View.VISIBLE) {
+                targetPage.setVisibility(View.VISIBLE);
+            }
+        }
         springStartNanos = System.nanoTime();
         springRunning = true;
         Choreographer.getInstance().postFrameCallback(this);
     }
 
     void cancelSpring() {
+        directJumpActive = false;
         if (springRunning) {
             springRunning = false;
             Choreographer.getInstance().removeFrameCallback(this);
@@ -108,6 +134,7 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
 
         if ((Math.abs(x) < 0.0008f && Math.abs(v) < 0.01f) || t >= 0.8f) {
             springRunning = false;
+            directJumpActive = false;
             applyOffset(springTarget, true);
             UiDesign.TabBar tabBar = host.getTabBar();
             if (tabBar != null) {
@@ -126,23 +153,64 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
         if (syncTabBar) {
             UiDesign.TabBar tabBar = host.getTabBar();
             if (tabBar != null) {
-                tabBar.setDragPosition(pos);
+                if (directJumpActive) {
+                    float progress = 1f - Math.min(1f, Math.abs(pos - directJumpTo));
+                    tabBar.setDragPosition(directJumpFrom + (directJumpTo - directJumpFrom) * progress);
+                } else {
+                    tabBar.setDragPosition(pos);
+                }
             }
         }
     }
 
     private void positionPages(float pos) {
-        int w = getWidth();
-        if (w <= 0) return;
-        float dir = host.isRtl() ? -1f : 1f;
+        positionPages(pos, true);
+    }
+
+    private void positionPages(float pos, boolean updateVisibility) {
         int count = getChildCount();
+        int w = getWidth();
+        if (w <= 0) {
+            if (updateVisibility && count > 0) {
+                int active = Math.max(0, Math.min(count - 1, Math.round(pos)));
+                for (int i = 0; i < count; i++) {
+                    View page = getChildAt(i);
+                    int vis = (i == active) ? View.VISIBLE : View.GONE;
+                    if (page.getVisibility() != vis) {
+                        page.setVisibility(vis);
+                    }
+                }
+            }
+            return;
+        }
+        float dir = host.isRtl() ? -1f : 1f;
+        if (directJumpActive) {
+            float x = pos - directJumpTo;
+            float fromShift = directJumpFrom < directJumpTo ? -1f : 1f;
+            for (int i = 0; i < count; i++) {
+                View page = getChildAt(i);
+                if (i == directJumpTo) {
+                    page.setTranslationX((-x) * w * dir);
+                    if (updateVisibility && page.getVisibility() != View.VISIBLE) page.setVisibility(View.VISIBLE);
+                } else if (i == directJumpFrom) {
+                    page.setTranslationX((-x + fromShift) * w * dir);
+                    if (updateVisibility && page.getVisibility() != View.VISIBLE) page.setVisibility(View.VISIBLE);
+                } else {
+                    page.setTranslationX((i - directJumpTo) * w * dir);
+                    if (updateVisibility && page.getVisibility() != View.GONE) page.setVisibility(View.GONE);
+                }
+            }
+            return;
+        }
         for (int i = 0; i < count; i++) {
             View page = getChildAt(i);
             float diff = i - pos;
             page.setTranslationX(diff * w * dir);
-            int vis = Math.abs(diff) < 1.05f ? View.VISIBLE : View.INVISIBLE;
-            if (page.getVisibility() != vis) {
-                page.setVisibility(vis);
+            if (updateVisibility) {
+                int vis = Math.abs(diff) < 0.999f ? View.VISIBLE : View.GONE;
+                if (page.getVisibility() != vis) {
+                    page.setVisibility(vis);
+                }
             }
         }
     }
@@ -185,8 +253,8 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        // Position pages only — never trigger tabBar layout mutations during onLayout().
-        positionPages(pagerPos);
+        // Position pages only — never mutate visibility or tabBar layout during onLayout().
+        positionPages(pagerPos, false);
     }
 
     @Override
@@ -232,6 +300,8 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
                     dragAnchorX = x;
                     dragStartPos = pagerPos;
                     dragStartTab = Math.max(0, Math.min(host.getTabCount() - 1, Math.round(pagerPos)));
+                    if (dragStartTab > 0) host.ensureTabBuilt(dragStartTab - 1);
+                    if (dragStartTab + 1 < host.getTabCount()) host.ensureTabBuilt(dragStartTab + 1);
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
@@ -272,6 +342,8 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
                     dragAnchorX = ev.getX();
                     dragStartPos = pagerPos;
                     dragStartTab = Math.max(0, Math.min(tabCount - 1, Math.round(pagerPos)));
+                    if (dragStartTab > 0) host.ensureTabBuilt(dragStartTab - 1);
+                    if (dragStartTab + 1 < tabCount) host.ensureTabBuilt(dragStartTab + 1);
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }

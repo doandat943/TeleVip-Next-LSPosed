@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -20,8 +19,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -35,7 +32,6 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 
 import java.io.File;
-import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -813,25 +809,11 @@ public final class BugReportSheet {
             }
         } catch (Throwable ignored) {}
 
-        if (botUserId > 0L) {
-            try {
-                Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-                if (chatCls != null) {
-                    Constructor<?> ctor = chatCls.getDeclaredConstructor(Bundle.class);
-                    ctor.setAccessible(true);
-                    Bundle args = new Bundle();
-                    args.putLong("user_id", botUserId);
-                    Object fragment = ctor.newInstance(args);
-                    if (NativeFeatureNavigator.presentFragment(activity, fragment, false, false)) {
-                        return;
-                    }
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
+        if (botUserId > 0L && NativeFeatureNavigator.openChat(activity, botUserId)) {
+            return;
         }
         String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
-        CreditsItemRenderer.openUrl(activity, url, null);
+        NativeFeatureNavigator.openUrl(activity, url);
     }
 
     private void fallbackShareOrOpenBot(String fullReport, String caption) {
@@ -869,7 +851,12 @@ public final class BugReportSheet {
                     sheet.showToast(Translator.get(Keys.BugReportSavedFile, exported.displayPath));
                 }
                 String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
-                CreditsItemRenderer.openUrl(activity, url, sheet.dialog);
+                try {
+                    if (sheet.dialog.isShowing()) {
+                        sheet.dialog.dismiss();
+                    }
+                } catch (Throwable ignored) {}
+                NativeFeatureNavigator.openUrl(activity, url);
             });
         });
     }

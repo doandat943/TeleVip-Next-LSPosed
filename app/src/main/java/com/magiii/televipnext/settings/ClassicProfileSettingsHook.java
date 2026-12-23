@@ -176,7 +176,7 @@ final class ClassicProfileSettingsHook {
                         itemView.setTag(TAG_CLASSIC_BANNER_BOUND, Boolean.TRUE);
                         itemView.setClickable(true);
                         itemView.setOnClickListener(v -> {
-                            Logger.l("ClassicProfileSettingsHook: opening TeleVip Settings");
+                            Logger.l("ClassicProfileSettingsHook: opening TeleVip Next Settings");
                             settingsController.openView();
                         });
                         param.setResult(null);
