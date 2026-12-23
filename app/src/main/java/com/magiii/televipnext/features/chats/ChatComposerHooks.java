@@ -19,6 +19,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -278,25 +279,12 @@ public final class ChatComposerHooks {
     }
 
     private static void hookHideKeyboardOnScroll() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewM = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-        if (createViewM == null && !"createView".equals(createViewName)) {
-            createViewM = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
-        }
-        if (createViewM == null) return;
-
-        HMethod.hookMethod(createViewM, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (param.thisObject == null) return;
-                try {
-                    attachHideKeyboardOnScroll(param.thisObject);
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
+        ActiveChatTracker.registerCreateViewAnyListener((chatFrag, account, dialogId) -> {
+            if (chatFrag == null) return;
+            try {
+                attachHideKeyboardOnScroll(chatFrag);
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }

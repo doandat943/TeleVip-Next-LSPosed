@@ -183,11 +183,33 @@ public final class CallRecorderEngine {
         }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> MIC_MUTE_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Method MISSING_METHOD_MARKER;
+
+    static {
+        Method mm = null;
+        try {
+            mm = CallRecorderEngine.class.getDeclaredMethod("isCurrentMicMuted");
+        } catch (Throwable ignored) {}
+        MISSING_METHOD_MARKER = mm;
+    }
+
     public static boolean isCurrentMicMuted() {
         Object svc = activeVoipService.get();
         if (svc == null) return false;
         try {
-            Method m = svc.getClass().getMethod("isMicMute");
+            Class<?> cls = svc.getClass();
+            Method m = MIC_MUTE_METHOD_CACHE.get(cls);
+            if (m == null) {
+                try {
+                    m = cls.getMethod("isMicMute");
+                } catch (Throwable ignored) {
+                    m = MISSING_METHOD_MARKER;
+                }
+                if (m != null) MIC_MUTE_METHOD_CACHE.put(cls, m);
+            }
+            if (m == null || m == MISSING_METHOD_MARKER) return false;
             Object res = m.invoke(svc);
             return Boolean.TRUE.equals(res);
         } catch (Throwable ignored) {
@@ -314,7 +336,7 @@ public final class CallRecorderEngine {
 
     private static void ensureWriterRunning() {
         if (WRITER_STARTED.compareAndSet(false, true)) {
-            Thread writer = new Thread(CallRecorderEngine::writerLoop, "TeleVip-CallRecorder");
+            Thread writer = new Thread(CallRecorderEngine::writerLoop, "TeleVipNext-CallRecorder");
             writer.setDaemon(true);
             writer.start();
         }
@@ -328,7 +350,10 @@ public final class CallRecorderEngine {
         SessionWriter session = null;
         while (true) {
             try {
-                AudioBlock block = QUEUE.poll(250L, TimeUnit.MILLISECONDS);
+                // Block indefinitely with zero wakeups while no recording session is open.
+                AudioBlock block = (session == null)
+                        ? QUEUE.take()
+                        : QUEUE.poll(250L, TimeUnit.MILLISECONDS);
                 long now = SystemClock.elapsedRealtime();
 
                 if (block != null) {

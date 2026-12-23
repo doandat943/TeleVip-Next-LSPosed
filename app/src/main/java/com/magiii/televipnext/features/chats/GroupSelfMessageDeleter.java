@@ -961,7 +961,7 @@ public final class GroupSelfMessageDeleter {
                     onDone.run();
                 }
             });
-        }, "TeleVip-AdminSelfDeleteSync").start();
+        }, "TeleVipNext-AdminSelfDeleteSync").start();
     }
 
     private static void searchNextPage(DeleteSession session, int offsetId) {

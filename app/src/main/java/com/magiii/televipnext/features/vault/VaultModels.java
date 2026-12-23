@@ -28,6 +28,8 @@ public final class VaultModels {
         public final boolean isChannel;
         public final byte[] rawData;
         public final String mediaPath;
+        public final boolean hasSavedFileKnown;
+        public final boolean hasSavedFile;
 
         public DeletedEntry(
                 int account,
@@ -43,7 +45,7 @@ public final class VaultModels {
                 boolean isChannel,
                 byte[] rawData) {
             this(account, dialogId, msgId, senderId, senderName, dialogTitle,
-                    messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel, rawData, "");
+                    messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel, rawData, "", false, false);
         }
 
         public DeletedEntry(
@@ -60,6 +62,26 @@ public final class VaultModels {
                 boolean isChannel,
                 byte[] rawData,
                 String mediaPath) {
+            this(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel, rawData, mediaPath, false, false);
+        }
+
+        public DeletedEntry(
+                int account,
+                long dialogId,
+                int msgId,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String messageText,
+                String mediaSummary,
+                long sentAtSec,
+                long deletedAtMs,
+                boolean isChannel,
+                byte[] rawData,
+                String mediaPath,
+                boolean hasSavedFileKnown,
+                boolean hasSavedFile) {
             this.account = account;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -73,6 +95,8 @@ public final class VaultModels {
             this.isChannel = isChannel;
             this.rawData = rawData;
             this.mediaPath = safe(mediaPath);
+            this.hasSavedFileKnown = hasSavedFileKnown;
+            this.hasSavedFile = hasSavedFile;
         }
 
         public DeletedEntry withMediaPath(String newMediaPath) {
@@ -80,6 +104,13 @@ public final class VaultModels {
                     account, dialogId, msgId, senderId, senderName, dialogTitle,
                     messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel,
                     rawData, newMediaPath);
+        }
+
+        public DeletedEntry withHasSavedFile(boolean saved) {
+            return new DeletedEntry(
+                    account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel,
+                    rawData, mediaPath, true, saved);
         }
     }
 
@@ -174,6 +205,8 @@ public final class VaultModels {
         public final long sentAtSec;
         public final long savedAtMs;
         public final String mediaPath;
+        public final boolean hasSavedFileKnown;
+        public final boolean hasSavedFile;
 
         public SecretMediaEntry(
                 int account,
@@ -188,6 +221,25 @@ public final class VaultModels {
                 long sentAtSec,
                 long savedAtMs,
                 String mediaPath) {
+            this(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs, mediaPath, false, false);
+        }
+
+        public SecretMediaEntry(
+                int account,
+                long dialogId,
+                int msgId,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String caption,
+                String mediaSummary,
+                int ttlSeconds,
+                long sentAtSec,
+                long savedAtMs,
+                String mediaPath,
+                boolean hasSavedFileKnown,
+                boolean hasSavedFile) {
             this.account = account;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -200,12 +252,20 @@ public final class VaultModels {
             this.sentAtSec = sentAtSec;
             this.savedAtMs = savedAtMs;
             this.mediaPath = safe(mediaPath);
+            this.hasSavedFileKnown = hasSavedFileKnown;
+            this.hasSavedFile = hasSavedFile;
         }
 
         public SecretMediaEntry withMediaPath(String newMediaPath) {
             return new SecretMediaEntry(
                     account, dialogId, msgId, senderId, senderName, dialogTitle,
                     caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs, newMediaPath);
+        }
+
+        public SecretMediaEntry withHasSavedFile(boolean saved) {
+            return new SecretMediaEntry(
+                    account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs, mediaPath, true, saved);
         }
     }
 

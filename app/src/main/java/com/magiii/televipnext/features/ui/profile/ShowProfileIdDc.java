@@ -107,6 +107,51 @@ public class ShowProfileIdDc {
 
     private static final Map<Object, InjectedRows> INJECTED_ROWS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> EXPANDED_UNAVAILABLE = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final int ICON_CALENDAR = 1;
+    private static final int ICON_CHEVRON_COLLAPSED = 2;
+    private static final int ICON_CHEVRON_EXPANDED = 3;
+    private static final int ICON_INFO = 4;
+
+    private static final class RowIconCache {
+        final int kind;
+        final int color;
+        final Drawable drawable;
+
+        RowIconCache(int kind, int color, Drawable drawable) {
+            this.kind = kind;
+            this.color = color;
+            this.drawable = drawable;
+        }
+    }
+
+    private static final Map<View, RowIconCache> ROW_ICON_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static Drawable getOrCreateRowIcon(View itemView, int kind, int color) {
+        RowIconCache cached = ROW_ICON_CACHE.get(itemView);
+        if (cached != null && cached.kind == kind && cached.color == color && cached.drawable != null) {
+            return cached.drawable;
+        }
+        Drawable created;
+        Context ctx = itemView.getContext();
+        switch (kind) {
+            case ICON_CALENDAR:
+                created = new CalendarIconDrawable(ctx, color);
+                break;
+            case ICON_CHEVRON_COLLAPSED:
+                created = new ChevronIconDrawable(ctx, color, false);
+                break;
+            case ICON_CHEVRON_EXPANDED:
+                created = new ChevronIconDrawable(ctx, color, true);
+                break;
+            case ICON_INFO:
+            default:
+                created = new InfoIconDrawable(ctx, color);
+                break;
+        }
+        ROW_ICON_CACHE.put(itemView, new RowIconCache(kind, color, created));
+        return created;
+    }
 
     public enum EntryKind {
         HEADER,
@@ -1040,7 +1085,7 @@ public class ShowProfileIdDc {
                 boolean showCalendar = userId > 1 || (chatId != 0 && chatJoinDateSec > 0);
                 if (showCalendar) {
                     int iconColor = resolveCalendarAccentColor(itemView);
-                    Drawable calDrawable = new CalendarIconDrawable(itemView.getContext(), iconColor);
+                    Drawable calDrawable = getOrCreateRowIcon(itemView, ICON_CALENDAR, iconColor);
                     final boolean isSelf = userId > 0 && userId == resolveClientUserId(pa);
                     applyCellImage(itemView, calDrawable, Translator.get(Keys.ApproximateCreationDate), v -> {
                         CharSequence hint = userId > 1
@@ -1098,7 +1143,8 @@ public class ShowProfileIdDc {
             };
 
             if (setImageMethod != null) {
-                Drawable chevron = new ChevronIconDrawable(itemView.getContext(), mutedColor, expanded);
+                Drawable chevron = getOrCreateRowIcon(
+                        itemView, expanded ? ICON_CHEVRON_EXPANDED : ICON_CHEVRON_COLLAPSED, mutedColor);
                 applyCellImage(itemView, chevron, subtitle, toggleListener);
             } else {
                 clearCellImage(itemView);
@@ -1127,7 +1173,7 @@ public class ShowProfileIdDc {
             };
 
             if (setImageMethod != null) {
-                Drawable infoIcon = new InfoIconDrawable(itemView.getContext(), mutedColor);
+                Drawable infoIcon = getOrCreateRowIcon(itemView, ICON_INFO, mutedColor);
                 applyCellImage(itemView, infoIcon, safeSubtitle, hintListener);
             } else {
                 clearCellImage(itemView);

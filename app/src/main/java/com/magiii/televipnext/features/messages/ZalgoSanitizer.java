@@ -32,8 +32,14 @@ public final class ZalgoSanitizer {
     private static boolean isSafeVisibleBmp(char c) {
         return (c > 0x20 && c < 0x7F)
                 || (c > 0xA0 && c < 0x0300 && c != 0xAD)
+                || (c >= 0x0400 && c <= 0x04FF && (c < 0x0483 || c > 0x0489))
+                || (c >= 0x0620 && c <= 0x064A)
+                || (c >= 0x0E01 && c <= 0x0E2E)
                 || (c >= 0x1E00 && c <= 0x1EFF)
-                || (c >= 0x4E00 && c <= 0x9FFF);
+                || (c >= 0x3041 && c <= 0x3096)
+                || (c >= 0x30A1 && c <= 0x30FA)
+                || (c >= 0x4E00 && c <= 0x9FFF)
+                || (c >= 0xAC00 && c <= 0xD7A3);
     }
 
     static boolean isVariationSelector(int cp) {

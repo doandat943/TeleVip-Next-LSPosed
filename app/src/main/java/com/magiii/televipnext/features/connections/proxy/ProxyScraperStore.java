@@ -29,6 +29,22 @@ final class ProxyScraperStore {
 
     private static final Object MISSING_MEMBER = new Object();
     private static final Map<Class<?>, Object> PROXY_DATA_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final long DEAD_COUNT_TTL_NS = 3_000_000_000L;
+    private static volatile int cachedDeadProxyCount = 0;
+    private static volatile long cachedDeadProxyExpiresNs = 0L;
+
+    static void invalidateDeadProxyCountCache() {
+        cachedDeadProxyExpiresNs = 0L;
+    }
+
+    static int getDeadProxyCountCacheForTest() {
+        return cachedDeadProxyCount;
+    }
+
+    static void setDeadProxyCountCacheForTest(int count, long ttlNs) {
+        cachedDeadProxyCount = count;
+        cachedDeadProxyExpiresNs = System.nanoTime() + ttlNs;
+    }
 
     interface CleanCallback {
         void onComplete(CleanResult result);
@@ -93,6 +109,7 @@ final class ProxyScraperStore {
                     if (cursor[0] < deadProxies.size()) {
                         MainThread.post(this);
                     } else if (callback != null) {
+                        invalidateDeadProxyCountCache();
                         callback.onComplete(new CleanResult(true, true, removed[0]));
                     }
                 }
@@ -105,10 +122,17 @@ final class ProxyScraperStore {
     }
 
     static int countDeadProxies() {
+        long nowNs = System.nanoTime();
+        if (cachedDeadProxyExpiresNs != 0L && (nowNs - cachedDeadProxyExpiresNs) < 0L) {
+            return cachedDeadProxyCount;
+        }
         Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
         Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
         if (sharedConfigCls == null || proxyInfoCls == null) return 0;
-        return collectDeadProxies(sharedConfigCls, proxyInfoCls).size();
+        int count = collectDeadProxies(sharedConfigCls, proxyInfoCls).size();
+        cachedDeadProxyCount = count;
+        cachedDeadProxyExpiresNs = nowNs + DEAD_COUNT_TTL_NS;
+        return count;
     }
 
     private static List<Object> collectDeadProxies(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
@@ -180,6 +204,7 @@ final class ProxyScraperStore {
         Method m = MappedReflect.resolveMethodInHierarchy(holderCls, "ProxyData", "getLink");
         if (m != null && !Modifier.isStatic(m.getModifiers())
                 && m.getReturnType() == String.class && m.getParameterTypes().length == 0) {
+            m.setAccessible(true);
             return m;
         }
         return null;
@@ -293,6 +318,7 @@ final class ProxyScraperStore {
                     if (cursor[0] >= 0) {
                         MainThread.post(this);
                     } else if (callback != null) {
+                        invalidateDeadProxyCountCache();
                         callback.onComplete(added[0]);
                     }
                 }

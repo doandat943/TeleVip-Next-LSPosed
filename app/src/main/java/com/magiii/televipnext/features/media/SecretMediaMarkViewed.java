@@ -45,6 +45,10 @@ public class SecretMediaMarkViewed {
 
     private static final Object INIT_LOCK = new Object();
     private static final Object STATE_LOCK = new Object();
+    private static final Object MISSING_FIELD = new Object();
+    private static final java.util.Map<Class<?>, Field[]> MS_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final java.util.Map<Class<?>, Object> UNIQUE_LONG_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final java.util.Map<Class<?>, Object> ARRAY_LIST_FIELD_CACHE = new ConcurrentHashMap<>();
     private static final LinkedHashSet<String> trackedSecretKeys = new LinkedHashSet<>();
     private static final LinkedHashSet<String> markedViewedKeys = new LinkedHashSet<>();
     private static final Set<String> protectedLocalKeys = ConcurrentHashMap.newKeySet();
@@ -295,15 +299,29 @@ public class SecretMediaMarkViewed {
         int acc = MessagesStorage.resolveAccountFromController(thisObj);
         if (acc >= 0) return acc;
         if (thisObj != null) {
-            Class<?> msCls = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
-            try {
-                for (Field f : thisObj.getClass().getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                    if (msCls != null && msCls.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        int nested = MessagesStorage.resolveAccountFromController(f.get(thisObj));
-                        if (nested >= 0) return nested;
+            Class<?> cls = thisObj.getClass();
+            Field[] msFields = MS_FIELD_CACHE.get(cls);
+            if (msFields == null) {
+                Class<?> msCls = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
+                if (msCls != null) {
+                    ArrayList<Field> found = new ArrayList<>();
+                    for (Field f : cls.getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                        if (msCls.isAssignableFrom(f.getType())) {
+                            f.setAccessible(true);
+                            found.add(f);
+                        }
                     }
+                    msFields = found.toArray(new Field[0]);
+                    MS_FIELD_CACHE.put(cls, msFields);
+                } else {
+                    msFields = new Field[0];
+                }
+            }
+            try {
+                for (Field f : msFields) {
+                    int nested = MessagesStorage.resolveAccountFromController(f.get(thisObj));
+                    if (nested >= 0) return nested;
                 }
             } catch (Throwable ignored) {}
         }
@@ -324,19 +342,32 @@ public class SecretMediaMarkViewed {
             }
         }
         if (thisObj != null) {
-            Field uniqueLong = null;
-            int count = 0;
-            for (Field f : thisObj.getClass().getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == long.class) {
-                    uniqueLong = f;
-                    count++;
-                    if (count > 1) return 0L;
+            Class<?> cls = thisObj.getClass();
+            Object cached = UNIQUE_LONG_FIELD_CACHE.get(cls);
+            if (cached == null) {
+                Field uniqueLong = null;
+                int count = 0;
+                for (Field f : cls.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == long.class) {
+                        uniqueLong = f;
+                        count++;
+                        if (count > 1) {
+                            uniqueLong = null;
+                            break;
+                        }
+                    }
                 }
-            }
-            if (count == 1 && uniqueLong != null) {
-                try {
+                if (count == 1 && uniqueLong != null) {
                     uniqueLong.setAccessible(true);
-                    return uniqueLong.getLong(thisObj);
+                    cached = uniqueLong;
+                } else {
+                    cached = MISSING_FIELD;
+                }
+                UNIQUE_LONG_FIELD_CACHE.put(cls, cached);
+            }
+            if (cached instanceof Field) {
+                try {
+                    return ((Field) cached).getLong(thisObj);
                 } catch (Throwable ignored) {}
             }
         }
@@ -352,17 +383,28 @@ public class SecretMediaMarkViewed {
             }
         }
         if (thisObj != null) {
-            try {
-                for (Field f : thisObj.getClass().getDeclaredFields()) {
+            Class<?> cls = thisObj.getClass();
+            Object cached = ARRAY_LIST_FIELD_CACHE.get(cls);
+            if (cached == null) {
+                Field found = null;
+                for (Field f : cls.getDeclaredFields()) {
                     if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
                         f.setAccessible(true);
-                        Object v = f.get(thisObj);
-                        if (v instanceof ArrayList) {
-                            return (ArrayList<?>) v;
-                        }
+                        found = f;
+                        break;
                     }
                 }
-            } catch (Throwable ignored) {}
+                cached = found != null ? found : MISSING_FIELD;
+                ARRAY_LIST_FIELD_CACHE.put(cls, cached);
+            }
+            if (cached instanceof Field) {
+                try {
+                    Object v = ((Field) cached).get(thisObj);
+                    if (v instanceof ArrayList) {
+                        return (ArrayList<?>) v;
+                    }
+                } catch (Throwable ignored) {}
+            }
         }
         return null;
     }
@@ -438,19 +480,27 @@ public class SecretMediaMarkViewed {
     }
 
     private static void saveKeySetAsync(String prefKey, LinkedHashSet<String> set) {
+        final String[] snapshot = set.toArray(new String[0]);
+        Runnable persist = () -> {
+            try {
+                Context ctx = HostApplicationContext.getApplicationContext();
+                if (ctx == null) return;
+                StringBuilder sb = new StringBuilder(snapshot.length * 16);
+                for (int i = 0; i < snapshot.length; i++) {
+                    if (i > 0) sb.append('\n');
+                    sb.append(snapshot[i]);
+                }
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(prefKey, sb.toString())
+                        .apply();
+            } catch (Throwable ignored) {}
+        };
         try {
-            Context ctx = HostApplicationContext.getApplicationContext();
-            if (ctx == null) return;
-            StringBuilder sb = new StringBuilder();
-            for (String s : set) {
-                if (sb.length() > 0) sb.append('\n');
-                sb.append(s);
-            }
-            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(prefKey, sb.toString())
-                    .apply();
-        } catch (Throwable ignored) {}
+            com.magiii.televipnext.core.utils.ModuleStorage.ioPool().execute(persist);
+        } catch (Throwable ignored) {
+            persist.run();
+        }
     }
 
     static void addProtectedKeyForTest(int account, long dialogId, int msgId) {

@@ -44,16 +44,74 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final int MAX_SQL_BIND_ARGS = 500;
     static final Object EDIT_WRITE_LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicLong STATS_EPOCH =
+            new java.util.concurrent.atomic.AtomicLong(1L);
+
+    private static final class CachedStatsEntry {
+        final long epoch;
+        final int account;
+        final Set<Long> excluded;
+        final VaultStats stats;
+
+        CachedStatsEntry(long epoch, int account, Set<Long> excluded, VaultStats stats) {
+            this.epoch = epoch;
+            this.account = account;
+            this.excluded = excluded;
+            this.stats = stats;
+        }
+    }
 
     private static volatile VaultDatabase instance;
     private static volatile boolean cacheWarmed = false;
+    private volatile CachedStatsEntry cachedStats;
 
-    // Lock-free UI-thread lookup: "account:dialogId:msgId" and "account:0:msgId" -> deletedAtMs
-    static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
-    // Lock-free UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
-    static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
-    // Lock-free lookup for backed-up Vault media paths: "account:dialogId:msgId" and "account:0:msgId" -> mediaPath
-    static final ConcurrentHashMap<String, String> MEDIA_PATH_CACHE = new ConcurrentHashMap<>();
+    private static <V> Map<String, V> newBoundedLruMap() {
+        return Collections.synchronizedMap(new LinkedHashMap<String, V>(256, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+                return size() > MAX_CACHE_ENTRIES;
+            }
+        });
+    }
+
+    // Bounded LRU UI-thread lookup: "account:dialogId:msgId" and "account:0:msgId" -> deletedAtMs
+    static final Map<String, Long> DELETED_AT_CACHE = newBoundedLruMap();
+    // Bounded LRU UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
+    static final Map<String, Boolean> EDITED_KEYS_LRU = newBoundedLruMap();
+    // Bounded LRU lookup for backed-up Vault media paths: "account:dialogId:msgId" and "account:0:msgId" -> mediaPath
+    static final Map<String, String> MEDIA_PATH_CACHE = newBoundedLruMap();
+
+    static void invalidateStatsCache() {
+        STATS_EPOCH.incrementAndGet();
+    }
+
+    static long getStatsEpochForTest() {
+        return STATS_EPOCH.get();
+    }
+
+    static void removeDeletedByPrefix(String prefix) {
+        synchronized (DELETED_AT_CACHE) {
+            DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+        }
+    }
+
+    static void removeMediaPathByPrefix(String prefix) {
+        synchronized (MEDIA_PATH_CACHE) {
+            MEDIA_PATH_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+        }
+    }
+
+    static void removeEditedKey(String key) {
+        if (key != null) {
+            EDITED_KEYS_LRU.remove(key);
+        }
+    }
+
+    static void removeEditedByPrefix(String prefix) {
+        synchronized (EDITED_KEYS_LRU) {
+            EDITED_KEYS_LRU.keySet().removeIf(k -> k.startsWith(prefix));
+        }
+    }
 
     public VaultDatabase(Context context) {
         super(context, VaultPaths.getDatabasePath(), null, DB_VERSION);
@@ -193,8 +251,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public static void clearCachesForTest() {
         DELETED_AT_CACHE.clear();
-        EDITED_KEYS_CACHE.clear();
+        EDITED_KEYS_LRU.clear();
         MEDIA_PATH_CACHE.clear();
+        STATS_EPOCH.incrementAndGet();
         cacheWarmed = false;
     }
 
@@ -251,11 +310,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     static void putEditedKeyCache(String key) {
         if (key == null || key.isEmpty()) return;
-        if (EDITED_KEYS_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
-            EDITED_KEYS_CACHE.clear();
-            cacheWarmed = false;
-        }
-        EDITED_KEYS_CACHE.add(key);
+        EDITED_KEYS_LRU.put(key, Boolean.TRUE);
     }
 
     private void loadMediaPathsIntoCache() {
@@ -293,7 +348,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public boolean hasEditHistoryFast(int account, long dialogId, int msgId) {
         if (dialogId == 0L || msgId <= 0) return false;
         String key = cacheKey(account, dialogId, msgId);
-        if (EDITED_KEYS_CACHE.contains(key)) return true;
+        if (Boolean.TRUE.equals(EDITED_KEYS_LRU.get(key))) return true;
         if (cacheWarmed) return false;
         warmCacheAsync();
         if (isMainThread()) {
@@ -320,15 +375,17 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public static void putTimestampCache(int account, long dialogId, int msgId, long deletedAtMs, boolean isChannel) {
         if (msgId <= 0 || deletedAtMs <= 0L) return;
-        if (DELETED_AT_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
-            DELETED_AT_CACHE.clear();
-            cacheWarmed = false;
-        }
         if (dialogId != 0L) {
-            DELETED_AT_CACHE.putIfAbsent(cacheKey(account, dialogId, msgId), deletedAtMs);
+            String key = cacheKey(account, dialogId, msgId);
+            synchronized (DELETED_AT_CACHE) {
+                DELETED_AT_CACHE.putIfAbsent(key, deletedAtMs);
+            }
         }
         if (!isChannel) {
-            DELETED_AT_CACHE.putIfAbsent(cacheKey(account, 0L, msgId), deletedAtMs);
+            String key0 = cacheKey(account, 0L, msgId);
+            synchronized (DELETED_AT_CACHE) {
+                DELETED_AT_CACHE.putIfAbsent(key0, deletedAtMs);
+            }
         }
     }
 
@@ -362,10 +419,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public static void putMediaPathCache(int account, long dialogId, int msgId, boolean isChannel, String mediaPath) {
         if (msgId == 0 || mediaPath == null || mediaPath.isEmpty()) return;
         if (msgId < 0 && dialogId == 0L) return;
-        if (MEDIA_PATH_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
-            MEDIA_PATH_CACHE.clear();
-            cacheWarmed = false;
-        }
         if (dialogId != 0L) {
             MEDIA_PATH_CACHE.put(cacheKey(account, dialogId, msgId), mediaPath);
         }
@@ -400,7 +453,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public static final int MEDIA_FILTER_FILE = VaultDeletedStore.MEDIA_FILTER_FILE;
 
     public int saveDeletedEntriesBatchSync(List<DeletedEntry> entries) {
-        return VaultDeletedStore.saveDeletedEntriesBatchSync(this, entries);
+        int saved = VaultDeletedStore.saveDeletedEntriesBatchSync(this, entries);
+        if (saved > 0) invalidateStatsCache();
+        return saved;
     }
 
     public DeletedEntry getDeletedEntry(int account, long dialogId, int msgId, boolean isChannel) {
@@ -429,15 +484,21 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public int deleteDeletedEntry(int account, long dialogId, int msgId, boolean isChannel) {
-        return VaultDeletedStore.deleteDeletedEntry(this, account, dialogId, msgId, isChannel);
+        int removed = VaultDeletedStore.deleteDeletedEntry(this, account, dialogId, msgId, isChannel);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int deleteDeletedDialogEntries(int account, long dialogId) {
-        return VaultDeletedStore.deleteDeletedDialogEntries(this, account, dialogId);
+        int removed = VaultDeletedStore.deleteDeletedDialogEntries(this, account, dialogId);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int clearDeletedForAccount(int account, Set<Long> excludedDialogIds) {
-        return VaultDeletedStore.clearDeletedForAccount(this, account, excludedDialogIds);
+        int removed = VaultDeletedStore.clearDeletedForAccount(this, account, excludedDialogIds);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     // =========================================================================
@@ -514,10 +575,13 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 this, account, dialogId, msgId, senderId, senderName, dialogTitle,
                 oldText, currentText, editedAtMs, isChannel,
                 oldMediaSummary, newMediaSummary, oldMediaPath);
+        invalidateStatsCache();
     }
 
     public int saveImportedEditRecordsBatchSync(List<EditedRecord> records) {
-        return VaultEditedStore.saveImportedEditRecordsBatchSync(this, records);
+        int saved = VaultEditedStore.saveImportedEditRecordsBatchSync(this, records);
+        if (saved > 0) invalidateStatsCache();
+        return saved;
     }
 
     public boolean hasEditHistory(int account, long dialogId, int msgId) {
@@ -548,15 +612,21 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public int deleteEditedMessage(int account, long dialogId, int msgId) {
-        return VaultEditedStore.deleteEditedMessage(this, account, dialogId, msgId);
+        int removed = VaultEditedStore.deleteEditedMessage(this, account, dialogId, msgId);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int deleteEditedDialogEntries(int account, long dialogId) {
-        return VaultEditedStore.deleteEditedDialogEntries(this, account, dialogId);
+        int removed = VaultEditedStore.deleteEditedDialogEntries(this, account, dialogId);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int clearEditedForAccount(int account, Set<Long> excludedDialogIds) {
-        return VaultEditedStore.clearEditedForAccount(this, account, excludedDialogIds);
+        int removed = VaultEditedStore.clearEditedForAccount(this, account, excludedDialogIds);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     // =========================================================================
@@ -564,11 +634,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
 
     public boolean saveSecretMediaSync(SecretMediaEntry entry) {
-        return VaultSecretMediaStore.saveSecretMediaSync(this, entry);
+        boolean saved = VaultSecretMediaStore.saveSecretMediaSync(this, entry);
+        if (saved) invalidateStatsCache();
+        return saved;
     }
 
     public int saveSecretMediaBatchSync(List<SecretMediaEntry> entries) {
-        return VaultSecretMediaStore.saveSecretMediaBatchSync(this, entries);
+        int saved = VaultSecretMediaStore.saveSecretMediaBatchSync(this, entries);
+        if (saved > 0) invalidateStatsCache();
+        return saved;
     }
 
     public List<SecretMediaEntry> listSecretMedia(
@@ -587,15 +661,21 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public int deleteSecretMediaEntry(int account, long dialogId, int msgId) {
-        return VaultSecretMediaStore.deleteSecretMediaEntry(this, account, dialogId, msgId);
+        int removed = VaultSecretMediaStore.deleteSecretMediaEntry(this, account, dialogId, msgId);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int deleteSecretMediaDialogEntries(int account, long dialogId) {
-        return VaultSecretMediaStore.deleteSecretMediaDialogEntries(this, account, dialogId);
+        int removed = VaultSecretMediaStore.deleteSecretMediaDialogEntries(this, account, dialogId);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     public int clearSecretMediaForAccount(int account, Set<Long> excludedDialogIds) {
-        return VaultSecretMediaStore.clearSecretMediaForAccount(this, account, excludedDialogIds);
+        int removed = VaultSecretMediaStore.clearSecretMediaForAccount(this, account, excludedDialogIds);
+        if (removed > 0) invalidateStatsCache();
+        return removed;
     }
 
     // =========================================================================
@@ -603,6 +683,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
 
     public VaultStats getStats(int account, Set<Long> excludedDialogIds) {
+        long epochBefore = STATS_EPOCH.get();
+        Set<Long> normalizedExcluded = (excludedDialogIds == null || excludedDialogIds.isEmpty())
+                ? Collections.emptySet()
+                : new java.util.HashSet<>(excludedDialogIds);
+        CachedStatsEntry snap = cachedStats;
+        if (snap != null && snap.epoch == epochBefore && snap.account == account
+                && snap.excluded.equals(normalizedExcluded)) {
+            return snap.stats;
+        }
         int delCount = 0;
         int delDialogs = 0;
         int editMsgs = 0;
@@ -681,7 +770,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         } finally {
             closeQuietly(c);
         }
-        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, secretCount, secretDialogs, dbBytes, mediaBytes);
+        VaultStats result = new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, secretCount, secretDialogs, dbBytes, mediaBytes);
+        if (STATS_EPOCH.get() == epochBefore) {
+            cachedStats = new CachedStatsEntry(epochBefore, account, normalizedExcluded, result);
+        }
+        return result;
     }
 
     private boolean hasRowsForOtherAccounts(SQLiteDatabase db, int account) {
@@ -867,7 +960,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             List<String> editMediaPaths = VaultEditedStore.queryEditedMediaPaths(db, editWhere, editArgs);
             int editRemoved = db.delete(TABLE_EDITED, editWhere, editArgs);
             if (editRemoved > 0) {
-                EDITED_KEYS_CACHE.clear();
+                EDITED_KEYS_LRU.clear();
                 loadEditedKeysIntoCache();
             }
             VaultMediaStore.deleteFilesSafe(editMediaPaths);
@@ -901,6 +994,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             }
             VaultMediaStore.deleteFilesSafe(secMediaPaths);
             totalRemoved += secRemoved;
+            if (totalRemoved > 0) {
+                invalidateStatsCache();
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }

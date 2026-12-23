@@ -49,6 +49,8 @@ public final class GhostConfig {
     private static final Object LOCK = new Object();
     private static final LinkedHashMap<Long, OverrideEntry> OVERRIDES = new LinkedHashMap<>();
     private static volatile boolean overridesLoaded = false;
+    private static volatile boolean cachedHasAnyForceGhost = false;
+    private static volatile int cachedOverrideCount = 0;
     private static volatile Boolean testMasterPaused = null;
     private static volatile Long testPauseUntilMs = null;
     private static volatile Long testNowMs = null;
@@ -309,6 +311,39 @@ public final class GhostConfig {
         notifyUiStateChanged();
     }
 
+    static boolean isAnyGlobalActiveFast() {
+        return isItemEnabled(ConfigManager.hideSeenPrivateChat)
+                || isItemEnabled(ConfigManager.hideSeenGroups)
+                || isItemEnabled(ConfigManager.hideSeenChannel)
+                || isItemEnabled(ConfigManager.hideTypingText)
+                || isItemEnabled(ConfigManager.hideTypingRecording)
+                || isItemEnabled(ConfigManager.hideTypingMedia)
+                || isItemEnabled(ConfigManager.hideStoryView)
+                || isItemEnabled(ConfigManager.hideOnline);
+    }
+
+    static boolean hasAnyForceGhostFast() {
+        ensureOverridesLoaded();
+        return cachedHasAnyForceGhost;
+    }
+
+    static int getTotalOverrideCountFast() {
+        ensureOverridesLoaded();
+        return cachedOverrideCount;
+    }
+
+    private static void recomputeOverrideFlagsLocked() {
+        cachedOverrideCount = OVERRIDES.size();
+        boolean force = false;
+        for (OverrideEntry e : OVERRIDES.values()) {
+            if (e != null && e.forcesAnyHide()) {
+                force = true;
+                break;
+            }
+        }
+        cachedHasAnyForceGhost = force;
+    }
+
     public static void setMasterPaused(boolean paused) {
         testMasterPaused = null;
         testPauseUntilMs = null;
@@ -317,8 +352,11 @@ public final class GhostConfig {
             ConfigPreferences.putBoolean(PREF_MASTER_PAUSED, paused);
             ConfigPreferences.putLong(PREF_MASTER_PAUSE_UNTIL_MS, 0L);
         }
-        if (!paused && isItemEnabled(ConfigManager.hideOnline)) {
-            sendOfflineAllActiveAccounts();
+        if (!paused) {
+            GhostMode.ensureInitializedIfNeeded();
+            if (isItemEnabled(ConfigManager.hideOnline)) {
+                sendOfflineAllActiveAccounts();
+            }
         }
         notifyUiStateChanged();
     }
@@ -382,6 +420,7 @@ public final class GhostConfig {
         if (!configured) {
             enableDefaultGhostBundle();
             setMasterPaused(false);
+            GhostMode.init();
             return true;
         }
         boolean nextPaused = !snap.masterPaused;
@@ -477,6 +516,9 @@ public final class GhostConfig {
         if (clearWatermark) {
             LocalReadWatermark.removeWatermarkAllAccounts(dialogId);
         }
+        if (mode == OVERRIDE_FORCE_GHOST) {
+            GhostMode.init();
+        }
         notifyUiStateChanged();
     }
 
@@ -510,6 +552,9 @@ public final class GhostConfig {
         }
         if ((cleanShow & CAP_READ) != 0) {
             LocalReadWatermark.removeWatermarkAllAccounts(dialogId);
+        }
+        if (cleanHide != 0) {
+            GhostMode.init();
         }
         notifyUiStateChanged();
     }
@@ -562,19 +607,12 @@ public final class GhostConfig {
 
     public static boolean hasAnyForceGhost() {
         ensureOverridesLoaded();
-        synchronized (LOCK) {
-            for (OverrideEntry e : OVERRIDES.values()) {
-                if (e.forcesAnyHide()) return true;
-            }
-        }
-        return false;
+        return cachedHasAnyForceGhost;
     }
 
     public static int getTotalOverrideCount() {
         ensureOverridesLoaded();
-        synchronized (LOCK) {
-            return OVERRIDES.size();
-        }
+        return cachedOverrideCount;
     }
 
     public static int getVisibleOverrideCount(Set<Long> concealedDialogs) {
@@ -660,6 +698,7 @@ public final class GhostConfig {
             String raw = ConfigPreferences.getString(PREF_PER_CHAT_OVERRIDES);
             OVERRIDES.clear();
             OVERRIDES.putAll(parseOverrides(raw));
+            recomputeOverrideFlagsLocked();
         }
     }
 
@@ -673,6 +712,7 @@ public final class GhostConfig {
     }
 
     private static void saveOverridesLocked() {
+        recomputeOverrideFlagsLocked();
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putString(PREF_PER_CHAT_OVERRIDES, serializeOverrides(OVERRIDES));
     }
@@ -725,6 +765,8 @@ public final class GhostConfig {
         synchronized (LOCK) {
             OVERRIDES.clear();
             overridesLoaded = false;
+            cachedHasAnyForceGhost = false;
+            cachedOverrideCount = 0;
             scheduledResumeUntilMs = 0L;
         }
     }
@@ -733,6 +775,8 @@ public final class GhostConfig {
         synchronized (LOCK) {
             OVERRIDES.clear();
             overridesLoaded = true;
+            cachedHasAnyForceGhost = false;
+            cachedOverrideCount = 0;
             testMasterPaused = Boolean.FALSE;
             testPauseUntilMs = 0L;
             testNowMs = null;
@@ -752,6 +796,7 @@ public final class GhostConfig {
             } else {
                 OVERRIDES.remove(dialogId);
             }
+            recomputeOverrideFlagsLocked();
         }
     }
 }

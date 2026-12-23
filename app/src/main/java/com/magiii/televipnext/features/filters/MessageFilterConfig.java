@@ -11,6 +11,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -177,7 +178,29 @@ public final class MessageFilterConfig {
             return containsChatRef(includedChats, did);
         }
 
+        private transient Set<Long> cachedExcludedSet = null;
+        private transient int cachedExcludedSize = -1;
+
+        void rebuildFastExcludedSet() {
+            if (excludedChats == null || excludedChats.isEmpty()) {
+                cachedExcludedSet = java.util.Collections.emptySet();
+                cachedExcludedSize = 0;
+            } else {
+                java.util.Set<Long> set = new java.util.HashSet<>(excludedChats.size() * 2);
+                for (ChatRef c : excludedChats) {
+                    if (c != null && c.id != 0L) set.add(c.id);
+                }
+                cachedExcludedSet = set;
+                cachedExcludedSize = excludedChats.size();
+            }
+        }
+
         public boolean excludesChat(long did) {
+            if (did == 0L || excludedChats == null || excludedChats.isEmpty()) return false;
+            Set<Long> fast = cachedExcludedSet;
+            if (fast != null && excludedChats.size() == cachedExcludedSize) {
+                return fast.contains(did);
+            }
             return containsChatRef(excludedChats, did);
         }
 
@@ -407,10 +430,15 @@ public final class MessageFilterConfig {
             shadowBans = cleanBans;
 
             whitelistedChats = normalizeChatRefList(whitelistedChats);
+            rebuildFastIndexes();
         }
 
         public int getActiveRuleCount() {
-            int count = 0;
+            int count = cachedActiveRuleCount;
+            if (count >= 0 && rules != null && rules.size() == cachedRuleListSize) {
+                return count;
+            }
+            count = 0;
             if (rules != null) {
                 for (FilterRule r : rules) {
                     if (r != null && r.enabled) count++;
@@ -419,17 +447,69 @@ public final class MessageFilterConfig {
             return count;
         }
 
+        private transient int cachedActiveRuleCount = -1;
+        private transient int cachedRuleListSize = -1;
+        private transient Set<Long> cachedWhitelistSet = null;
+        private transient int cachedWhitelistSize = -1;
+        private transient Set<Long> cachedShadowBanSet = null;
+        private transient int cachedShadowBanSize = -1;
+
         public boolean isChatWhitelisted(long dialogId) {
+            if (dialogId == 0L || whitelistedChats == null || whitelistedChats.isEmpty()) return false;
+            Set<Long> fast = cachedWhitelistSet;
+            if (fast != null && whitelistedChats.size() == cachedWhitelistSize) {
+                return fast.contains(dialogId);
+            }
             return containsChatRef(whitelistedChats, dialogId);
         }
 
         public boolean isShadowBanned(long peerId) {
             long pid = normalizePeerId(peerId);
-            if (pid <= 0L || shadowBans == null) return false;
+            if (pid <= 0L || shadowBans == null || shadowBans.isEmpty()) return false;
+            Set<Long> fast = cachedShadowBanSet;
+            if (fast != null && shadowBans.size() == cachedShadowBanSize) {
+                return fast.contains(pid);
+            }
             for (ShadowBanEntry b : shadowBans) {
                 if (b != null && b.peerId == pid) return true;
             }
             return false;
+        }
+
+        private void rebuildFastIndexes() {
+            int active = 0;
+            for (FilterRule r : rules) {
+                if (r != null && r.enabled) active++;
+                if (r != null) {
+                    r.rebuildFastExcludedSet();
+                }
+            }
+            cachedActiveRuleCount = active;
+            cachedRuleListSize = rules.size();
+
+            if (whitelistedChats == null || whitelistedChats.isEmpty()) {
+                cachedWhitelistSet = Collections.emptySet();
+                cachedWhitelistSize = 0;
+            } else {
+                Set<Long> wl = new HashSet<>(whitelistedChats.size() * 2);
+                for (ChatRef c : whitelistedChats) {
+                    if (c != null && c.id != 0L) wl.add(c.id);
+                }
+                cachedWhitelistSet = wl;
+                cachedWhitelistSize = whitelistedChats.size();
+            }
+
+            if (shadowBans == null || shadowBans.isEmpty()) {
+                cachedShadowBanSet = Collections.emptySet();
+                cachedShadowBanSize = 0;
+            } else {
+                Set<Long> sb = new HashSet<>(shadowBans.size() * 2);
+                for (ShadowBanEntry b : shadowBans) {
+                    if (b != null && b.peerId > 0L) sb.add(b.peerId);
+                }
+                cachedShadowBanSet = sb;
+                cachedShadowBanSize = shadowBans.size();
+            }
         }
 
         public boolean hasAnyActiveFilterWork() {

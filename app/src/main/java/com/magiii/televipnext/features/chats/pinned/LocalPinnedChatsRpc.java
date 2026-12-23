@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.chats.pinned;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.classes.TlClassDispatch;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -69,104 +70,117 @@ final class LocalPinnedChatsRpc {
         return firstMatch;
     }
 
+    private enum RpcKind {
+        TOGGLE_DIALOG_PIN,
+        REORDER_PINNED_DIALOGS,
+        GET_PINNED_DIALOGS,
+        GET_DIALOGS,
+        REORDER_PINNED_SAVED_DIALOGS,
+        GET_PINNED_SAVED_DIALOGS,
+        GET_SAVED_DIALOGS,
+        LEAVE_CHANNEL,
+        DELETE_HISTORY
+    }
+
+    private static final TlClassDispatch<RpcKind> RPC_DISPATCH = TlClassDispatch.<RpcKind>builder()
+            .add(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN, "TL_messages_toggleDialogPin", RpcKind.TOGGLE_DIALOG_PIN)
+            .add(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs", RpcKind.REORDER_PINNED_DIALOGS)
+            .add(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, "TL_messages_getPinnedDialogs", RpcKind.GET_PINNED_DIALOGS)
+            .add(ClassNames.TL_MESSAGES_GET_DIALOGS, "TL_messages_getDialogs", RpcKind.GET_DIALOGS)
+            .add(ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS, "TL_messages_reorderPinnedSavedDialogs", RpcKind.REORDER_PINNED_SAVED_DIALOGS)
+            .add(ClassNames.TL_MESSAGES_GET_PINNED_SAVED_DIALOGS, "TL_messages_getPinnedSavedDialogs", RpcKind.GET_PINNED_SAVED_DIALOGS)
+            .add(ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS, "TL_messages_getSavedDialogs", RpcKind.GET_SAVED_DIALOGS)
+            .add(ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel", RpcKind.LEAVE_CHANNEL)
+            .add(ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory", RpcKind.DELETE_HISTORY)
+            .build();
+
     private static void handleOutgoingRpc(BaseMethodHook.MethodHookParam param) {
         try {
             if (!LocalPinnedChats.isEnabled() || param.args == null || param.args.length < 2) return;
             Object req = param.args[0];
             Object origDelegate = param.args[1];
             if (req == null) return;
+            RpcKind kind = RPC_DISPATCH.classify(req);
+            if (kind == null) return;
             int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
 
-            // 1. Toggle dialog pin RPC
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN, "TL_messages_toggleDialogPin")) {
-                if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_TOGGLE_PIN_RPC.get())) {
-                    param.setResult(0);
-                    invokeDelegateWithBoolTrue(origDelegate);
-                }
-                return;
-            }
-
-            // 2. Reorder pinned dialogs RPC (main folder 0 or archived folder 1)
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
-                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
-                        req, "TLRPC$TL_messages_reorderPinnedDialogs");
-                if (folder == null || !LocalPinnedChats.isSupportedFolderId(folder)) return;
-                if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_REORDER_PIN_RPC.get())) {
-                    param.setResult(0);
-                    invokeDelegateWithBoolTrue(origDelegate);
+            switch (kind) {
+                case TOGGLE_DIALOG_PIN:
+                    if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_TOGGLE_PIN_RPC.get())) {
+                        param.setResult(0);
+                        invokeDelegateWithBoolTrue(origDelegate);
+                    }
+                    return;
+                case REORDER_PINNED_DIALOGS: {
+                    Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                            req, "TLRPC$TL_messages_reorderPinnedDialogs");
+                    if (folder == null || !LocalPinnedChats.isSupportedFolderId(folder)) return;
+                    if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_REORDER_PIN_RPC.get())) {
+                        param.setResult(0);
+                        invokeDelegateWithBoolTrue(origDelegate);
+                        return;
+                    }
+                    Object orderObj = MappedReflect.getObject(req, "TLRPC$TL_messages_reorderPinnedDialogs", "order");
+                    if (orderObj instanceof List<?>) {
+                        int limit = LocalPinnedChatsReflect.getRealServerPinLimit(account, folder);
+                        LocalPinnedChats.trimListToLimit((List<?>) orderObj, limit);
+                    }
                     return;
                 }
-                Object orderObj = MappedReflect.getObject(req, "TLRPC$TL_messages_reorderPinnedDialogs", "order");
-                if (orderObj instanceof List<?>) {
-                    int limit = LocalPinnedChatsReflect.getRealServerPinLimit(account, folder);
-                    LocalPinnedChats.trimListToLimit((List<?>) orderObj, limit);
-                }
-                return;
-            }
-
-            // 3. Get pinned dialogs RPC (main folder 0 or archived folder 1)
-            if (origDelegate != null && ClassLoad.isTlInstance(
-                    req, ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, "TL_messages_getPinnedDialogs")) {
-                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
-                        req, "TLRPC$TL_messages_getPinnedDialogs");
-                if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
-                    Object wrapped = wrapGetPinnedDelegate(origDelegate, account, folder);
-                    if (wrapped != null) param.args[1] = wrapped;
-                }
-                return;
-            }
-
-            // 4. Get dialogs RPC (main folder 0 or archived folder 1)
-            if (origDelegate != null && ClassLoad.isTlInstance(
-                    req, ClassNames.TL_MESSAGES_GET_DIALOGS, "TL_messages_getDialogs")) {
-                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
-                        req, "TLRPC$TL_messages_getDialogs");
-                if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
-                    Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
-                    if (wrapped != null) param.args[1] = wrapped;
-                }
-                return;
-            }
-
-            if (ClassLoad.isTlInstance(
-                    req, ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS, "TL_messages_reorderPinnedSavedDialogs")) {
-                if (LocalSavedPinnedChats.handleOutgoingReorderPinnedSavedDialogs(account, req)) {
-                    param.setResult(0);
-                    invokeDelegateWithBoolTrue(origDelegate);
-                }
-                return;
-            }
-
-            if (origDelegate != null && ClassLoad.isTlInstance(
-                    req, ClassNames.TL_MESSAGES_GET_PINNED_SAVED_DIALOGS, "TL_messages_getPinnedSavedDialogs")) {
-                Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, true);
-                if (wrapped != null) param.args[1] = wrapped;
-                return;
-            }
-
-            if (origDelegate != null && ClassLoad.isTlInstance(
-                    req, ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS, "TL_messages_getSavedDialogs")) {
-                boolean firstPage = LocalSavedPinnedChats.isFirstPageSavedDialogsRequest(req);
-                Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, firstPage);
-                if (wrapped != null) param.args[1] = wrapped;
-                return;
-            }
-
-            // 5. Leave channel / delete history cleanup (preserve pin on just_clear Clear History)
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")) {
-                Object channelObj = MappedReflect.getObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
-                long chId = MappedReflect.getLong(channelObj, "TLRPC$InputChannel", "channel_id", 0L);
-                if (chId > 0L) LocalPinnedChats.removeLocalExtraPin(account, -chId);
-                return;
-            }
-
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")) {
-                if (MappedReflect.getBoolean(req, "TLRPC$TL_messages_deleteHistory", "just_clear", false)) {
+                case GET_PINNED_DIALOGS:
+                    if (origDelegate != null) {
+                        Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                                req, "TLRPC$TL_messages_getPinnedDialogs");
+                        if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
+                            Object wrapped = wrapGetPinnedDelegate(origDelegate, account, folder);
+                            if (wrapped != null) param.args[1] = wrapped;
+                        }
+                    }
+                    return;
+                case GET_DIALOGS:
+                    if (origDelegate != null) {
+                        Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                                req, "TLRPC$TL_messages_getDialogs");
+                        if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
+                            Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
+                            if (wrapped != null) param.args[1] = wrapped;
+                        }
+                    }
+                    return;
+                case REORDER_PINNED_SAVED_DIALOGS:
+                    if (LocalSavedPinnedChats.handleOutgoingReorderPinnedSavedDialogs(account, req)) {
+                        param.setResult(0);
+                        invokeDelegateWithBoolTrue(origDelegate);
+                    }
+                    return;
+                case GET_PINNED_SAVED_DIALOGS:
+                    if (origDelegate != null) {
+                        Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, true);
+                        if (wrapped != null) param.args[1] = wrapped;
+                    }
+                    return;
+                case GET_SAVED_DIALOGS:
+                    if (origDelegate != null) {
+                        boolean firstPage = LocalSavedPinnedChats.isFirstPageSavedDialogsRequest(req);
+                        Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, firstPage);
+                        if (wrapped != null) param.args[1] = wrapped;
+                    }
+                    return;
+                case LEAVE_CHANNEL: {
+                    Object channelObj = MappedReflect.getObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
+                    long chId = MappedReflect.getLong(channelObj, "TLRPC$InputChannel", "channel_id", 0L);
+                    if (chId > 0L) LocalPinnedChats.removeLocalExtraPin(account, -chId);
                     return;
                 }
-                Object peerObj = MappedReflect.getObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
-                long did = LocalPinnedChatsReflect.extractInputPeerDialogId(peerObj);
-                if (did != 0L) LocalPinnedChats.removeLocalExtraPin(account, did);
+                case DELETE_HISTORY: {
+                    if (MappedReflect.getBoolean(req, "TLRPC$TL_messages_deleteHistory", "just_clear", false)) {
+                        return;
+                    }
+                    Object peerObj = MappedReflect.getObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
+                    long did = LocalPinnedChatsReflect.extractInputPeerDialogId(peerObj);
+                    if (did != 0L) LocalPinnedChats.removeLocalExtraPin(account, did);
+                    return;
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);

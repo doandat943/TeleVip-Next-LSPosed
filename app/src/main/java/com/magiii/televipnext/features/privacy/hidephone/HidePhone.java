@@ -21,6 +21,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
+import com.magiii.televipnext.xposed.pipelines.FragmentLifecyclePipeline;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -328,38 +329,16 @@ public class HidePhone {
     }
 
     private static void hookSettingsLifecycle(Class<?> settingsCls) {
-        Class<?> baseFragmentCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-        hookSettingsLifecycleMethod(settingsCls, baseFragmentCls, Obfuscate.getMethodName("BaseFragment", "onResume"));
-        String onPauseName = Obfuscate.getMethodName("BaseFragment", "onPause");
-        hookSettingsLifecycleMethod(settingsCls, baseFragmentCls,
-                !TextUtils.isEmpty(onPauseName) ? onPauseName : "onPause");
-    }
-
-    private static void hookSettingsLifecycleMethod(
-            Class<?> settingsCls, Class<?> baseFragmentCls, String methodName) {
-        if (TextUtils.isEmpty(methodName)) return;
-        Method m = ReflectHelper.findMethodExactIfExists(settingsCls, methodName);
-        if (m != null) {
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    recoverSettingsSpoiler(param.thisObject);
-                }
-            });
-            return;
-        }
-        if (baseFragmentCls == null) return;
-        Method bm = ReflectHelper.findMethodExactIfExists(baseFragmentCls, methodName);
-        if (bm != null) {
-            HMethod.hookMethod(bm, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (settingsCls.isInstance(param.thisObject)) {
-                        recoverSettingsSpoiler(param.thisObject);
-                    }
-                }
-            });
-        }
+        FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+            if (settingsCls.isInstance(frag)) {
+                recoverSettingsSpoiler(frag);
+            }
+        });
+        FragmentLifecyclePipeline.registerOnPauseAfter(frag -> {
+            if (settingsCls.isInstance(frag)) {
+                recoverSettingsSpoiler(frag);
+            }
+        });
     }
 
     private static void recoverSettingsSpoiler(Object settingsActivity) {

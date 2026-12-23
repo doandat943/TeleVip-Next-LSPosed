@@ -754,17 +754,39 @@ public final class ChatScreenHooks {
 
     public static boolean shouldProtectStickerFileDelete(String path, String threadName) {
         if (path == null || path.isEmpty() || threadName == null || threadName.isEmpty()) return false;
-        String lowerPath = path.toLowerCase(Locale.US);
-        if (lowerPath.endsWith(".tmp") || lowerPath.contains("televipnext")) return false;
-        boolean isStickerFile = lowerPath.endsWith(".tgs")
-                || lowerPath.contains("/stickers/")
-                || (lowerPath.endsWith(".webp") && lowerPath.contains("sticker"));
+        boolean isStickerFile = endsWithIgnoreCaseAscii(path, ".tgs")
+                || containsIgnoreCaseAscii(path, "/stickers/")
+                || (endsWithIgnoreCaseAscii(path, ".webp") && containsIgnoreCaseAscii(path, "sticker"));
         if (!isStickerFile) return false;
-        String lowerThread = threadName.toLowerCase(Locale.US);
-        return lowerThread.contains("globalqueue")
-                || lowerThread.contains("stagequeue")
-                || lowerThread.contains("cache")
-                || lowerThread.contains("clean");
+        if (endsWithIgnoreCaseAscii(path, ".tmp") || containsIgnoreCaseAscii(path, "televipnext")) return false;
+        return containsIgnoreCaseAscii(threadName, "globalqueue")
+                || containsIgnoreCaseAscii(threadName, "stagequeue")
+                || containsIgnoreCaseAscii(threadName, "cache")
+                || containsIgnoreCaseAscii(threadName, "clean");
+    }
+
+    private static boolean endsWithIgnoreCaseAscii(String haystack, String suffixLower) {
+        int hLen = haystack.length();
+        int sLen = suffixLower.length();
+        if (sLen > hLen) return false;
+        return haystack.regionMatches(true, hLen - sLen, suffixLower, 0, sLen);
+    }
+
+    private static boolean containsIgnoreCaseAscii(String haystack, String needleLower) {
+        int hLen = haystack.length();
+        int nLen = needleLower.length();
+        if (nLen == 0) return true;
+        if (nLen > hLen) return false;
+        char first = needleLower.charAt(0);
+        int max = hLen - nLen;
+        for (int i = 0; i <= max; i++) {
+            char c = haystack.charAt(i);
+            if (c >= 'A' && c <= 'Z') c = (char) (c + 32);
+            if (c == first && haystack.regionMatches(true, i, needleLower, 0, nLen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ImageReceiverAccess getImageReceiverAccess(Class<?> cls) {

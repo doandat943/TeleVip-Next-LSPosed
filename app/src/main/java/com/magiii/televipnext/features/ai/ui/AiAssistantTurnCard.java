@@ -331,6 +331,8 @@ final class AiAssistantTurnCard {
         }
     }
 
+    private String lastThinkingRendered = "";
+
     void renderStreaming(String text, String thinking) {
         if (finished) return;
         currentText = text != null ? text : "";
@@ -339,7 +341,10 @@ final class AiAssistantTurnCard {
             if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
             statusTv.setVisibility(View.GONE);
             thinkingToggleTv.setVisibility(View.VISIBLE);
-            thinkingBodyTv.setText(currentThinking);
+            if (!currentThinking.equals(lastThinkingRendered)) {
+                lastThinkingRendered = currentThinking;
+                thinkingBodyTv.setText(currentThinking);
+            }
             if (currentText.isEmpty() && !userToggledThinking && !thinkingExpanded) {
                 thinkingExpanded = true;
                 thinkingBodyWrap.setVisibility(View.VISIBLE);
@@ -507,7 +512,10 @@ final class AiAssistantTurnCard {
             thinkingBodyWrap.setVisibility(View.GONE);
         }
         thinkingToggleTv.setVisibility(View.VISIBLE);
-        thinkingBodyTv.setText(currentThinking);
+        if (!currentThinking.equals(lastThinkingRendered)) {
+            lastThinkingRendered = currentThinking;
+            thinkingBodyTv.setText(currentThinking);
+        }
         updateThinkingToggleLabel();
     }
 
@@ -517,7 +525,7 @@ final class AiAssistantTurnCard {
      * trailing segments update in place, eliminating end-of-stream layout jumps.
      */
     private void syncSegments(String markdown) {
-        List<AiMarkdownFormatter.Segment> segs = AiMarkdownFormatter.splitSegments(markdown);
+        List<AiMarkdownFormatter.Segment> segs = AiMarkdownFormatter.splitStreamingSegments(markdown);
         if (segs.isEmpty()) {
             segmentsContainer.setVisibility(View.GONE);
             return;
@@ -674,39 +682,70 @@ final class AiAssistantTurnCard {
 
     private void populateTableLayout(
             TableLayout table, List<List<String>> rows, IntConsumer citCb) {
-        table.removeAllViews();
-        if (rows == null || rows.isEmpty()) return;
+        if (rows == null || rows.isEmpty()) {
+            table.removeAllViews();
+            return;
+        }
 
         int headerBg = ContrastGuard.withAlpha(host.p.tokens.accentBlue, host.p.light ? 20 : 34);
         int zebraBg = ContrastGuard.withAlpha(host.p.textPrimary, host.p.light ? 8 : 14);
         int cellPadH = host.dp(10);
         int cellPadV = host.dp(7);
 
+        int desiredChildCount = rows.size() * 2 - 1;
+        // Trim excess trailing divider/row views only when shrinking
+        while (table.getChildCount() > desiredChildCount) {
+            table.removeViewAt(table.getChildCount() - 1);
+        }
+
         for (int r = 0; r < rows.size(); r++) {
             if (r > 0) {
-                View div = new View(host.activity);
-                div.setBackgroundColor(host.p.divider);
-                table.addView(div, new TableLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(0.75f))));
+                int divIdx = r * 2 - 1;
+                if (divIdx >= table.getChildCount() || (table.getChildAt(divIdx) instanceof TableRow)) {
+                    View div = new View(host.activity);
+                    div.setBackgroundColor(host.p.divider);
+                    table.addView(div, Math.min(divIdx, table.getChildCount()), new TableLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(0.75f))));
+                }
             }
-            TableRow tr = new TableRow(host.activity);
-            if (r == 0) tr.setBackgroundColor(headerBg);
-            else if (r % 2 == 0) tr.setBackgroundColor(zebraBg);
+            int rowIdx = r * 2;
+            TableRow tr;
+            if (rowIdx < table.getChildCount() && table.getChildAt(rowIdx) instanceof TableRow) {
+                tr = (TableRow) table.getChildAt(rowIdx);
+            } else {
+                tr = new TableRow(host.activity);
+                if (r == 0) tr.setBackgroundColor(headerBg);
+                else if (r % 2 == 0) tr.setBackgroundColor(zebraBg);
+                table.addView(tr, Math.min(rowIdx, table.getChildCount()), new TableLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             List<String> cells = rows.get(r);
-            for (int c = 0; c < cells.size(); c++) {
-                TextView cellTv = new TextView(host.activity);
-                cellTv.setTextColor(host.p.textPrimary);
-                cellTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, r == 0 ? 12.5f : 13f);
-                if (r == 0) cellTv.setTypeface(host.mediumTf);
-                cellTv.setPadding(cellPadH, cellPadV, cellPadH, cellPadV);
-                AiSettingsSheet.applyRtlGravity(cellTv, host.rtl);
-                cellTv.setTextIsSelectable(true);
-                cellTv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
-                cellTv.setText(AiMarkdownFormatter.formatInline(cells.get(c), host.p, citCb));
-                tr.addView(cellTv);
+            while (tr.getChildCount() > cells.size()) {
+                tr.removeViewAt(tr.getChildCount() - 1);
             }
-            table.addView(tr, new TableLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            for (int c = 0; c < cells.size(); c++) {
+                String rawCell = cells.get(c);
+                TextView cellTv;
+                if (c < tr.getChildCount() && tr.getChildAt(c) instanceof TextView) {
+                    cellTv = (TextView) tr.getChildAt(c);
+                    Object prevRaw = cellTv.getTag();
+                    if (rawCell.equals(prevRaw)) {
+                        continue;
+                    }
+                } else {
+                    cellTv = new TextView(host.activity);
+                    cellTv.setTextColor(host.p.textPrimary);
+                    cellTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, r == 0 ? 12.5f : 13f);
+                    if (r == 0) cellTv.setTypeface(host.mediumTf);
+                    cellTv.setPadding(cellPadH, cellPadV, cellPadH, cellPadV);
+                    AiSettingsSheet.applyRtlGravity(cellTv, host.rtl);
+                    cellTv.setTextIsSelectable(true);
+                    cellTv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
+                    tr.addView(cellTv);
+                }
+                cellTv.setTag(rawCell);
+                cellTv.setText(AiMarkdownFormatter.formatInline(rawCell, host.p, citCb));
+            }
         }
     }
 

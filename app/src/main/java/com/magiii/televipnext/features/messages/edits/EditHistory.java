@@ -9,6 +9,7 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -163,54 +164,41 @@ public class EditHistory {
             if (isEnable) return;
             isEnable = true;
 
-            Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-            if (mcClass != null) {
-                String processUpdatesMethod = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-                XposedCompat.hookAllMethods(mcClass, processUpdatesMethod, new BaseMethodHook() {
-                    @Override
-                    @SuppressWarnings("unchecked")
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
-                                return;
-                            }
-                            if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof ArrayList)) {
-                                return;
-                            }
-                            ArrayList<Object> updates = (ArrayList<Object>) param.args[0];
-                            if (updates == null || updates.isEmpty()) return;
+            UpdateArrayPipeline.registerBefore("edit_history", UpdateArrayPipeline.PRIORITY_EDIT_HISTORY, ctx -> {
+                try {
+                    if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
+                        return;
+                    }
+                    ArrayList<Object> updates = ctx.getUpdates();
+                    if (updates == null || updates.isEmpty()) return;
 
-                            MessagesStorage ms = param.thisObject != null
-                                    ? new MessagesController(param.thisObject).getMessagesStorage() : null;
-                            int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
-                            for (Object update : updates) {
-                                if (update == null) continue;
-                                Object rawNewMsg = extractEditUpdateMessage(update);
-                                if (rawNewMsg == null) continue;
+                    int account = ctx.getAccount();
+                    for (Object update : updates) {
+                        if (update == null) continue;
+                        Object rawNewMsg = extractEditUpdateMessage(update);
+                        if (rawNewMsg == null) continue;
 
-                                int msgId = getMsgId(rawNewMsg);
-                                long dialogId = resolveDialogId(rawNewMsg);
-                                String newText = getMsgText(rawNewMsg);
-                                String newMediaSummary = DeletedMessageStorage.describeMessageMedia(rawNewMsg);
-                                String newMediaFp = computeMediaFingerprint(rawNewMsg, newMediaSummary);
-                                long senderId = resolveSenderId(account, rawNewMsg, dialogId);
-                                if (msgId > 0 && dialogId != 0L && (newText != null || !newMediaFp.isEmpty())) {
-                                    if (isSyntheticEditSuppressed(account, dialogId, msgId)) {
-                                        continue;
-                                    }
-                                    capturePreviousMessageVersion(
-                                            account, dialogId, msgId, senderId,
-                                            newText != null ? newText : "",
-                                            newMediaSummary, newMediaFp,
-                                            isChannelMessage(rawNewMsg), false);
-                                }
+                        int msgId = getMsgId(rawNewMsg);
+                        long dialogId = resolveDialogId(rawNewMsg);
+                        String newText = getMsgText(rawNewMsg);
+                        String newMediaSummary = DeletedMessageStorage.describeMessageMedia(rawNewMsg);
+                        String newMediaFp = computeMediaFingerprint(rawNewMsg, newMediaSummary);
+                        long senderId = resolveSenderId(account, rawNewMsg, dialogId);
+                        if (msgId > 0 && dialogId != 0L && (newText != null || !newMediaFp.isEmpty())) {
+                            if (isSyntheticEditSuppressed(account, dialogId, msgId)) {
+                                continue;
                             }
-                        } catch (Throwable t) {
-                            Logger.e(t);
+                            capturePreviousMessageVersion(
+                                    account, dialogId, msgId, senderId,
+                                    newText != null ? newText : "",
+                                    newMediaSummary, newMediaFp,
+                                    isChannelMessage(rawNewMsg), false);
                         }
                     }
-                });
-            }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            });
 
             Class<?> storageClass = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
             if (storageClass != null) {

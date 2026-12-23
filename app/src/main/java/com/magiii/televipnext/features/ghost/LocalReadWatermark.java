@@ -16,6 +16,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -610,6 +611,10 @@ public final class LocalReadWatermark {
         return map;
     }
 
+    private static final long SAVE_DEBOUNCE_MS = 400L;
+    private static final java.util.Set<Integer> DIRTY_ACCOUNTS = new java.util.HashSet<>();
+    private static boolean saveScheduled = false;
+
     private static void trimAndSaveLocked(int account, Map<Long, WatermarkEntry> map) {
         if (map.size() > MAX_ENTRIES_PER_ACCOUNT) {
             List<Map.Entry<Long, WatermarkEntry>> list = new ArrayList<>(map.entrySet());
@@ -619,8 +624,38 @@ public final class LocalReadWatermark {
                 map.remove(list.get(i).getKey());
             }
         }
-        if (ConfigPreferences.isInitialized()) {
+        if (!ConfigPreferences.isInitialized()) return;
+        android.os.Handler h = null;
+        try {
+            h = com.magiii.televipnext.core.utils.ModuleStorage.getStorage();
+        } catch (Throwable ignored) {}
+        if (h == null) {
             ConfigPreferences.putString(PREF_KEY_PREFIX + account, serializeEntries(map));
+            return;
+        }
+        DIRTY_ACCOUNTS.add(account);
+        if (!saveScheduled) {
+            saveScheduled = true;
+            h.postDelayed(LocalReadWatermark::flushDirtyAccounts, SAVE_DEBOUNCE_MS);
+        }
+    }
+
+    private static void flushDirtyAccounts() {
+        List<Map.Entry<Integer, String>> payloads = new ArrayList<>();
+        synchronized (LOCK) {
+            saveScheduled = false;
+            if (DIRTY_ACCOUNTS.isEmpty()) return;
+            for (Integer acc : DIRTY_ACCOUNTS) {
+                Map<Long, WatermarkEntry> m = CACHE.get(acc);
+                if (m != null) {
+                    payloads.add(new java.util.AbstractMap.SimpleEntry<>(acc, serializeEntries(m)));
+                }
+            }
+            DIRTY_ACCOUNTS.clear();
+        }
+        if (!ConfigPreferences.isInitialized()) return;
+        for (Map.Entry<Integer, String> e : payloads) {
+            ConfigPreferences.putString(PREF_KEY_PREFIX + e.getKey(), e.getValue());
         }
     }
 
@@ -1016,32 +1051,16 @@ public final class LocalReadWatermark {
     }
 
     private static void hookProcessUpdateArray() {
-        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return;
-        String methodName = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-        if (methodName == null) return;
-        HMethod.hookMethod(
-                mcCls,
-                methodName,
-                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
-                new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length == 0) {
-                            return;
-                        }
-                        Object updatesObj = param.args[0];
-                        if (!(updatesObj instanceof List<?>)) return;
-                        List<?> updates = (List<?>) updatesObj;
-                        if (updates.isEmpty()) return;
-                        try {
-                            int account = resolveAccount(param.thisObject);
-                            reconcileIncomingReadUpdates(account, param.thisObject, updates);
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
+        UpdateArrayPipeline.registerBefore("local_read_watermark", UpdateArrayPipeline.PRIORITY_LOCAL_READ_WATERMARK, ctx -> {
+            if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+            List<?> updates = ctx.getUpdatesAsList();
+            if (updates == null || updates.isEmpty()) return;
+            try {
+                reconcileIncomingReadUpdates(ctx.getAccount(), ctx.messagesController, updates);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 
     private static void reconcileIncomingReadUpdates(int account, Object mcObj, List<?> updates) {

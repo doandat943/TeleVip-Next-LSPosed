@@ -786,12 +786,9 @@ public final class FullAccountHistoryExporter {
                         limitHolder[0], windowHolder[0], formatHolder[0], includeHidden[0]);
                 final Context appCtx = activity.getApplicationContext();
 
-                Thread worker = new Thread(() -> runFullExportWorker(
+                com.magiii.televipnext.core.utils.ModuleStorage.heavyIo().execute(() -> runFullExportWorker(
                         activity, appCtx, sheet, statusTv, startBtn, cancelBtn,
-                        running, cancelled, chosenAccounts, catalogRef.get(), options),
-                        "TeleVipNext-FullExport");
-                worker.setDaemon(true);
-                worker.start();
+                        running, cancelled, chosenAccounts, catalogRef.get(), options));
             };
 
             startBtn.setOnClickListener(v -> {
@@ -822,15 +819,13 @@ public final class FullAccountHistoryExporter {
             }
             syncPreview.run();
 
-            Thread preloader = new Thread(() -> {
+            com.magiii.televipnext.core.utils.ModuleStorage.ioPool().execute(() -> {
                 List<CatalogDialog> loaded = collectAccountCatalog(activeAccounts);
                 catalogRef.set(loaded);
                 MainThread.post(() -> {
                     if (!activity.isFinishing()) syncPreview.run();
                 });
-            }, "TeleVipNext-FullExportScan");
-            preloader.setDaemon(true);
-            preloader.start();
+            });
 
             sheet.present(p.light);
         } catch (Throwable t) {
@@ -1199,7 +1194,7 @@ public final class FullAccountHistoryExporter {
                         if (zip == null) {
                             File baseDir = appCtx.getCacheDir();
                             if (baseDir == null) baseDir = appCtx.getFilesDir();
-                            tmpZip = File.createTempFile("televip_full_export_", ".zip", baseDir);
+                            tmpZip = File.createTempFile("televipnext_full_export_", ".zip", baseDir);
                             zip = new StreamingZipSession(
                                     new BufferedOutputStream(new FileOutputStream(tmpZip)), cfg, nowMs, tz);
                         }

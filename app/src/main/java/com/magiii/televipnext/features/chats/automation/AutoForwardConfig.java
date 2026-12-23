@@ -40,6 +40,51 @@ public final class AutoForwardConfig {
         public boolean hideSenderName = false;
         public boolean hideCaption = false;
 
+        private transient String cachedKeywordRaw;
+        private transient String[] cachedInclusions = EMPTY_STRINGS;
+        private transient String[] cachedExclusions = EMPTY_STRINGS;
+
+        private static final String[] EMPTY_STRINGS = new String[0];
+
+        void ensureKeywordsCompiled() {
+            String cur = this.keywordFilter != null ? this.keywordFilter : "";
+            if (cur.equals(cachedKeywordRaw)) return;
+            cachedKeywordRaw = cur;
+            if (cur.trim().isEmpty()) {
+                cachedInclusions = EMPTY_STRINGS;
+                cachedExclusions = EMPTY_STRINGS;
+                return;
+            }
+            List<String> inc = new ArrayList<>();
+            List<String> exc = new ArrayList<>();
+            for (String p : cur.split(",")) {
+                String tok = p.trim().toLowerCase(Locale.ROOT);
+                if (tok.isEmpty()) continue;
+                if (tok.startsWith("-") && tok.length() > 1) {
+                    String ex = tok.substring(1).trim();
+                    if (!ex.isEmpty()) exc.add(ex);
+                } else if (!"-".equals(tok)) {
+                    inc.add(tok);
+                }
+            }
+            cachedInclusions = inc.isEmpty() ? EMPTY_STRINGS : inc.toArray(EMPTY_STRINGS);
+            cachedExclusions = exc.isEmpty() ? EMPTY_STRINGS : exc.toArray(EMPTY_STRINGS);
+        }
+
+        boolean matchesKeywordLower(String lowerText) {
+            ensureKeywordsCompiled();
+            String safeLower = lowerText != null ? lowerText : "";
+            for (String ex : cachedExclusions) {
+                if (safeLower.contains(ex)) return false;
+            }
+            if (cachedInclusions.length == 0) return true;
+            if (safeLower.isEmpty()) return false;
+            for (String inc : cachedInclusions) {
+                if (safeLower.contains(inc)) return true;
+            }
+            return false;
+        }
+
         public Rule() {
             this.id = UUID.randomUUID().toString();
         }
@@ -197,7 +242,7 @@ public final class AutoForwardConfig {
             if (r.sourceDialogId != sourceDialogId) continue;
             if (r.targetDialogId == 0L || r.targetDialogId == sourceDialogId) continue;
             if (r.mediaOnly && !hasMedia) continue;
-            if (!matchesKeywordFilterLower(lowerText, r.keywordFilter)) continue;
+            if (!r.matchesKeywordLower(lowerText)) continue;
             matched.add(r);
         }
         return matched;

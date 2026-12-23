@@ -20,6 +20,7 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
@@ -157,6 +158,77 @@ public final class PrivacyShieldHooks {
         return RpcVerdict.ALLOW;
     }
 
+    private static final int MASK_READ_HISTORY = 1;
+    private static final int MASK_READ_ENCRYPTED = 1 << 1;
+    private static final int MASK_ANALYTICS = 1 << 2;
+    private static final int MASK_CALL_DEBUG = 1 << 3;
+    private static final int MASK_SCREENSHOT = 1 << 4;
+    private static final int MASK_DRAFT = 1 << 5;
+    private static final int MASK_PREVIEW = 1 << 6;
+    private static final int MASK_CONTACTS_SEARCH = 1 << 7;
+    private static final int MASK_OTHER_SEARCH = 1 << 8;
+    private static final int MASK_ACCEPT_ENC = 1 << 9;
+    private static final int MASK_RECEIVE_ONLY = 1 << 10;
+
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Integer> RPC_MASK_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile Object rpcMaskEpoch;
+
+    private static int resolveRpcMask(Object req) {
+        if (req == null) return 0;
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != rpcMaskEpoch) {
+            synchronized (RPC_MASK_CACHE) {
+                if (cur != rpcMaskEpoch) {
+                    RPC_MASK_CACHE.clear();
+                    rpcMaskEpoch = cur;
+                }
+            }
+        }
+        Class<?> cls = req.getClass();
+        Integer cached = RPC_MASK_CACHE.get(cls);
+        if (cached != null) return cached;
+        int mask = 0;
+        if (matches(req, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory")
+                || matches(req, ClassNames.TL_CHANNELS_READ_HISTORY, "TL_channels_readHistory")) {
+            mask |= MASK_READ_HISTORY;
+        }
+        if (matches(req, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY, "TL_messages_readEncryptedHistory")) {
+            mask |= MASK_READ_ENCRYPTED;
+        }
+        if (matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog")) {
+            mask |= MASK_ANALYTICS;
+        }
+        if (matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
+                || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog")) {
+            mask |= MASK_CALL_DEBUG;
+        }
+        if (matches(req, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION, "TL_messages_sendScreenshotNotification")) {
+            mask |= MASK_SCREENSHOT;
+        }
+        if (matches(req, ClassNames.TL_MESSAGES_SAVE_DRAFT, "TL_messages_saveDraft")) {
+            mask |= MASK_DRAFT;
+        }
+        if (matches(req, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW, "getWebPagePreview")) {
+            mask |= MASK_PREVIEW;
+        }
+        if (matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search")) {
+            mask |= MASK_CONTACTS_SEARCH;
+        }
+        if (matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
+                || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts")) {
+            mask |= MASK_OTHER_SEARCH;
+        }
+        if (matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption")) {
+            mask |= MASK_ACCEPT_ENC;
+        }
+        if (isReceiveOnlyMutatingRpc(req)) {
+            mask |= MASK_RECEIVE_ONLY;
+        }
+        RPC_MASK_CACHE.putIfAbsent(cls, mask);
+        return mask;
+    }
+
     private static void hookConnectionsManager() {
         OutgoingRpcPipeline.register("privacy_shield", OutgoingRpcPipeline.PRIORITY_PRIVACY_SHIELD, ctx -> {
             Object req = ctx.request;
@@ -170,31 +242,30 @@ public final class PrivacyShieldHooks {
                 return;
             }
 
+            int mask = resolveRpcMask(req);
+            if (mask == 0) return;
+
             if (duressActive) {
-                if (matches(req, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory")
-                        || matches(req, ClassNames.TL_CHANNELS_READ_HISTORY, "TL_channels_readHistory")) {
+                if ((mask & MASK_READ_HISTORY) != 0) {
                     HideSeen.sendFakeReadResponse(req, ctx.getDelegate());
                     ctx.cancelVoid();
                     return;
                 }
-                if (matches(req, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY, "TL_messages_readEncryptedHistory")) {
+                if ((mask & MASK_READ_ENCRYPTED) != 0) {
                     deliverSyntheticBoolTrue(ctx.getDelegate());
                     ctx.cancelVoid();
                     return;
                 }
             }
 
-            boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
-            boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
-                    || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
-            boolean isScreenshot = matches(req, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION, "TL_messages_sendScreenshotNotification");
-            boolean isDraft = matches(req, ClassNames.TL_MESSAGES_SAVE_DRAFT, "TL_messages_saveDraft");
-            boolean isPreview = matches(req, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW, "getWebPagePreview");
-            boolean isSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search")
-                    || matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
-                    || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts");
-            boolean isAcceptEnc = matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption");
-            boolean isReceiveOnlyAct = isReceiveOnlyMutatingRpc(req);
+            boolean isAnalytics = (mask & MASK_ANALYTICS) != 0;
+            boolean isCallDebug = (mask & MASK_CALL_DEBUG) != 0;
+            boolean isScreenshot = (mask & MASK_SCREENSHOT) != 0;
+            boolean isDraft = (mask & MASK_DRAFT) != 0;
+            boolean isPreview = (mask & MASK_PREVIEW) != 0;
+            boolean isSearch = (mask & (MASK_CONTACTS_SEARCH | MASK_OTHER_SEARCH)) != 0;
+            boolean isAcceptEnc = (mask & MASK_ACCEPT_ENC) != 0;
+            boolean isReceiveOnlyAct = (mask & MASK_RECEIVE_ONLY) != 0;
 
             RpcVerdict verdict = evaluateRpcPolicy(
                     cfg, isAnalytics, isCallDebug, isScreenshot, isDraft,
@@ -211,7 +282,8 @@ public final class PrivacyShieldHooks {
             if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
                 deliverSyntheticBoolTrue(ctx.getDelegate());
             } else if (verdict == RpcVerdict.DROP_SILENT && isSearch) {
-                deliverSyntheticEmptySearch(req, ctx.getDelegate());
+                boolean isContactsSearch = (mask & MASK_CONTACTS_SEARCH) != 0;
+                deliverSyntheticResponse(ctx.getDelegate(), resolveEmptySearchResponseClassKey(isContactsSearch));
                 ctx.cancelWithSyntheticId();
                 return;
             } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY && !duressActive) {
@@ -267,11 +339,6 @@ public final class PrivacyShieldHooks {
         return isContactsSearch
                 ? ClassNames.TL_CONTACTS_FOUND
                 : ClassNames.TL_MESSAGES_MESSAGES_CONCRETE;
-    }
-
-    private static void deliverSyntheticEmptySearch(Object req, Object requestDelegate) {
-        boolean isContactsSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search");
-        deliverSyntheticResponse(requestDelegate, resolveEmptySearchResponseClassKey(isContactsSearch));
     }
 
     private static void deliverSyntheticResponse(Object requestDelegate, String responseClassKey) {

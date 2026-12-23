@@ -15,7 +15,9 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.AppConfigIntPipeline;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -68,8 +70,6 @@ public final class LocalUnlimitedFolders {
     private static final Object LOCK = new Object();
     private static final Map<Integer, Set<Integer>> KNOWN_CLOUD_IDS = new ConcurrentHashMap<>();
     private static final Map<Integer, List<Integer>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
-    private static final Map<Object, Integer> APP_CONFIG_LIMIT_CACHE =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> LEGACY_ORIGINAL_LIMITS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -391,54 +391,12 @@ public final class LocalUnlimitedFolders {
     }
 
     private static void hookFolderLimits() {
-        Class<?> intCfgCls = ClassLoad.getClass(ClassNames.APP_CONFIG_INT, Utils.classLoader, false);
-        String getMeth = Obfuscate.getMethodName("AppConfigInt", "get");
-        String getKeyMeth = Obfuscate.getMethodName("AppConfigInt", "getKey");
-        if (intCfgCls != null && getMeth != null) {
-            Method m = findZeroArgIntMethod(intCfgCls, getMeth);
-            if (m != null) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isEnabled() || param.thisObject == null) return;
-                        int unlocked = resolveConfigUnlockedLimit(param.thisObject, getKeyMeth);
-                        if (unlocked > 0) {
-                            param.setResult(unlocked);
-                        }
-                    }
-                });
-            }
-        }
+        AppConfigIntPipeline.registerKeyResolver("local_unlimited_folders", key ->
+                isEnabled() ? unlockedLimitForConfigKey(key) : -1);
 
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
         if (mcCls == null || !hasAnyLegacyLimitField(mcCls)) return;
-
-        for (Constructor<?> ctor : mcCls.getDeclaredConstructors()) {
-            HMethod.hookConstructor(ctor, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    applyLimitFieldsToInstance(param.thisObject);
-                }
-            });
-        }
-        String applyAppCfg = Obfuscate.getMethodName("MessagesController", "applyAppConfig");
-        if (applyAppCfg != null && !applyAppCfg.isEmpty()) {
-            for (Method m : mcCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class
-                        || !applyAppCfg.equals(m.getName())) {
-                    continue;
-                }
-                int pc = m.getParameterCount();
-                if (pc == 0 || (pc == 1 && !m.getParameterTypes()[0].isPrimitive())) {
-                    HMethod.hookMethod(m, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            applyLimitFieldsToInstance(param.thisObject);
-                        }
-                    });
-                }
-            }
-        }
+        AppConfigIntPipeline.registerLegacyControllerRefresh(LocalUnlimitedFolders::applyLimitFieldsToInstance);
     }
 
     private static void applyLiveLimits() {
@@ -498,56 +456,6 @@ public final class LocalUnlimitedFolders {
                 }
             }
         }
-    }
-
-    private static int resolveConfigUnlockedLimit(Object instance, String getKeyMeth) {
-        Integer cached = APP_CONFIG_LIMIT_CACHE.get(instance);
-        if (cached != null) return cached;
-
-        int limit = 0;
-        boolean keyResolved = false;
-        try {
-            if (getKeyMeth != null) {
-                Object keyObj = ReflectHelper.callMethod(instance, getKeyMeth);
-                if (keyObj instanceof String) {
-                    keyResolved = true;
-                    limit = unlockedLimitForConfigKey((String) keyObj);
-                }
-            }
-            if (!keyResolved) {
-                for (Class<?> c = instance.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (Field f : c.getDeclaredFields()) {
-                        if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
-                            f.setAccessible(true);
-                            Object val = f.get(instance);
-                            if (val instanceof String) {
-                                int candidate = unlockedLimitForConfigKey((String) val);
-                                if (candidate > 0) {
-                                    limit = candidate;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (limit > 0) break;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        APP_CONFIG_LIMIT_CACHE.put(instance, limit);
-        return limit;
-    }
-
-    private static Method findZeroArgIntMethod(Class<?> cls, String name) {
-        for (Method m : cls.getDeclaredMethods()) {
-            int mods = m.getModifiers();
-            if (!Modifier.isStatic(mods) && !Modifier.isAbstract(mods) && name.equals(m.getName())
-                    && m.getParameterCount() == 0 && m.getReturnType() == int.class) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
     }
 
     private static void registerRpcInterceptor() {
@@ -762,72 +670,51 @@ public final class LocalUnlimitedFolders {
 
     private static void hookProcessUpdateArray() {
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return;
-        String mapped = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-        Method target = mapped != null
-                ? ReflectHelper.findMethodExactIfExists(
-                        mcCls, mapped, ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class)
-                : null;
-        if (target == null && !"processUpdateArray".equals(mapped)) {
-            target = ReflectHelper.findMethodExactIfExists(
-                    mcCls, "processUpdateArray",
-                    ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class);
-        }
-        if (target == null) return;
+        UpdateArrayPipeline.registerBefore("local_unlimited_folders", UpdateArrayPipeline.PRIORITY_LOCAL_UNLIMITED_FOLDERS, ctx -> {
+            try {
+                if (!isEnabled()) return;
+                List<?> updates = ctx.getUpdatesAsList();
+                if (updates == null || updates.isEmpty()) return;
+                int account = ctx.getAccount();
 
-        HMethod.hookMethod(target, new BaseMethodHook() {
-            @Override
-            @SuppressWarnings("unchecked")
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (!isEnabled() || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof List<?>)) {
-                        return;
-                    }
-                    int account = param.thisObject != null
-                            ? MappedReflect.getInt(
-                                    param.thisObject, "BaseController", "currentAccount",
-                                    UserConfig.getSelectedAccount())
-                            : UserConfig.getSelectedAccount();
-
-                    for (Object upd : (List<?>) param.args[0]) {
-                        if (matchesTl(upd, ClassNames.TL_UPDATE_DIALOG_FILTER)) {
-                            int id = MappedReflect.getInt(upd, "TLRPC$TL_updateDialogFilter", "id", 0);
-                            Object tlFilter = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilter", "filter");
-                            if (id <= 0) continue;
-                            String overflowEncoded = null;
-                            synchronized (LOCK) {
-                                Set<Integer> knownCloud = KNOWN_CLOUD_IDS.computeIfAbsent(account, k -> new HashSet<>());
-                                if (tlFilter == null) {
-                                    knownCloud.remove(id);
-                                    removePeerOverflowLocked(account, id);
-                                } else {
-                                    knownCloud.add(id);
-                                    overflowEncoded = loadPeerOverflowLocked(account).get(id);
-                                }
-                            }
-                            if (tlFilter != null && overflowEncoded != null) {
-                                applyPeerOverflowToFilter(tlFilter, overflowEncoded);
-                            }
-                        } else if (matchesTl(upd, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
-                            Object orderObj = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilterOrder", "order");
-                            if (!(orderObj instanceof List<?>)) continue;
-                            List<Integer> orderList = (List<Integer>) orderObj;
-                            synchronized (LOCK) {
-                                Map<Integer, String> localFolders = loadLocalFoldersLocked(account);
-                                if (localFolders.isEmpty()) continue;
-                                LAST_CLOUD_ORDER.put(account, new ArrayList<>(orderList));
-                                List<Integer> visualOrder = loadVisualOrderLocked(account);
-                                List<Integer> merged = mergeLocalIdsIntoOrder(
-                                        orderList, visualOrder, localFolders.keySet());
-                                orderList.clear();
-                                orderList.addAll(merged);
+                for (Object upd : updates) {
+                    if (matchesTl(upd, ClassNames.TL_UPDATE_DIALOG_FILTER)) {
+                        int id = MappedReflect.getInt(upd, "TLRPC$TL_updateDialogFilter", "id", 0);
+                        Object tlFilter = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilter", "filter");
+                        if (id <= 0) continue;
+                        String overflowEncoded = null;
+                        synchronized (LOCK) {
+                            Set<Integer> knownCloud = KNOWN_CLOUD_IDS.computeIfAbsent(account, k -> new HashSet<>());
+                            if (tlFilter == null) {
+                                knownCloud.remove(id);
+                                removePeerOverflowLocked(account, id);
+                            } else {
+                                knownCloud.add(id);
+                                overflowEncoded = loadPeerOverflowLocked(account).get(id);
                             }
                         }
+                        if (tlFilter != null && overflowEncoded != null) {
+                            applyPeerOverflowToFilter(tlFilter, overflowEncoded);
+                        }
+                    } else if (matchesTl(upd, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
+                        Object orderObj = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilterOrder", "order");
+                        if (!(orderObj instanceof List<?>)) continue;
+                        @SuppressWarnings("unchecked")
+                        List<Integer> orderList = (List<Integer>) orderObj;
+                        synchronized (LOCK) {
+                            Map<Integer, String> localFolders = loadLocalFoldersLocked(account);
+                            if (localFolders.isEmpty()) continue;
+                            LAST_CLOUD_ORDER.put(account, new ArrayList<>(orderList));
+                            List<Integer> visualOrder = loadVisualOrderLocked(account);
+                            List<Integer> merged = mergeLocalIdsIntoOrder(
+                                    orderList, visualOrder, localFolders.keySet());
+                            orderList.clear();
+                            orderList.addAll(merged);
+                        }
                     }
-                } catch (Throwable t) {
-                    Logger.e(t);
                 }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }

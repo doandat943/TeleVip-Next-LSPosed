@@ -180,9 +180,12 @@ public final class GhostPolicy {
      * force-hide per-chat rule is enabled.
      */
     public static boolean isAnyGhostActive() {
-        GhostConfig.Snapshot cfg = GhostConfig.loadSnapshot();
-        if (cfg.masterPaused) return false;
-        return cfg.isAnyGlobalActive() || GhostConfig.hasAnyForceGhost();
+        if (GhostConfig.isMasterPaused()) return false;
+        return GhostConfig.isAnyGlobalActiveFast() || GhostConfig.hasAnyForceGhostFast();
+    }
+
+    public static boolean isAnyGhostActiveFast() {
+        return isAnyGhostActive();
     }
 
     /**
@@ -190,7 +193,7 @@ public final class GhostPolicy {
      * (regardless of Master Pause), so quick-toggle & chat-menu controls remain reachable to unpause.
      */
     public static boolean isAnyGhostConfigured() {
-        return GhostConfig.loadSnapshot().isAnyGlobalActive() || GhostConfig.getTotalOverrideCount() > 0;
+        return GhostConfig.isAnyGlobalActiveFast() || GhostConfig.getTotalOverrideCountFast() > 0;
     }
 
     /**

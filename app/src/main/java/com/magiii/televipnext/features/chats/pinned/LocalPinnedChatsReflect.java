@@ -42,6 +42,7 @@ final class LocalPinnedChatsReflect {
 
     static boolean isCalledFromMessagesController(Class<?> mcCls, String pinMethodName) {
         if (mcCls == null || pinMethodName == null) return false;
+        if (Boolean.TRUE.equals(LocalPinnedChats.IN_INTERNAL_SORT.get())) return true;
         String mcName = mcCls.getName();
         String selfPrefix = LocalPinnedChats.class.getName();
         StackTraceElement[] stack = Thread.currentThread().getStackTrace();

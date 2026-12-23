@@ -29,9 +29,17 @@ public final class BubbleLangDetector {
      * Normalizes raw message text into a bounded cache/detection key (URLs removed, whitespace
      * collapsed, truncated to {@value #MAX_DETECT_SAMPLE_CHARS} chars).
      */
+    static String stripUrls(String rawText) {
+        if (rawText == null || rawText.isEmpty()) return "";
+        if (rawText.indexOf("http") < 0 && rawText.indexOf("HTTP") < 0) {
+            return rawText;
+        }
+        return URL_STRIP_RE.matcher(rawText).replaceAll(" ");
+    }
+
     public static String normalizeForDetectionKey(String rawText) {
         if (rawText == null || rawText.isEmpty()) return "";
-        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ").trim();
+        String stripped = stripUrls(rawText).trim();
         if (stripped.isEmpty()) return "";
         String collapsed = WHITESPACE_RE.matcher(stripped).replaceAll(" ");
         if (collapsed.length() > MAX_DETECT_SAMPLE_CHARS) {
@@ -60,7 +68,8 @@ public final class BubbleLangDetector {
         if (TranslatorEngine.shouldSkipTranslation(rawText)) {
             return OfferDecision.HIDE;
         }
-        if (isNonTranslatableIdentifier(rawText)) {
+        String stripped = stripUrls(rawText);
+        if (isNonTranslatableIdentifierStripped(stripped)) {
             return OfferDecision.HIDE;
         }
         if (state.alwaysShowTranslate) {
@@ -81,7 +90,7 @@ public final class BubbleLangDetector {
 
         // Multilingual posts (e.g. English + Chinese + Arabic) carry a single Telegram originalLanguage;
         // if substantial text in a foreign Unicode script is present, always offer translation immediately.
-        if (containsSubstantialForeignScript(rawText, targetBase)) {
+        if (containsSubstantialForeignScriptStripped(stripped, targetBase)) {
             return OfferDecision.OFFER;
         }
 
@@ -92,7 +101,7 @@ public final class BubbleLangDetector {
         }
 
         // 2. Synchronous fast path for unambiguous single-language Unicode scripts (ja/ko/zh/th/he/el)
-        String scriptLang = detectUnambiguousScript(rawText);
+        String scriptLang = detectUnambiguousScriptStripped(stripped);
         if (!scriptLang.isEmpty()) {
             return scriptLang.equals(targetBase) ? OfferDecision.HIDE : OfferDecision.OFFER;
         }
@@ -128,7 +137,11 @@ public final class BubbleLangDetector {
         if (rawText == null || rawText.trim().isEmpty()) {
             return "";
         }
-        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ").trim();
+        return detectUnambiguousScriptStripped(stripUrls(rawText));
+    }
+
+    private static String detectUnambiguousScriptStripped(String urlStripped) {
+        String stripped = urlStripped != null ? urlStripped.trim() : "";
         if (stripped.isEmpty()) {
             return "";
         }
@@ -188,7 +201,11 @@ public final class BubbleLangDetector {
      */
     static boolean isNonTranslatableIdentifier(String rawText) {
         if (rawText == null) return true;
-        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ").trim();
+        return isNonTranslatableIdentifierStripped(stripUrls(rawText));
+    }
+
+    private static boolean isNonTranslatableIdentifierStripped(String urlStripped) {
+        String stripped = urlStripped != null ? urlStripped.trim() : "";
         if (stripped.isEmpty()) return true;
         int len = stripped.length();
         int i = 0;
@@ -227,7 +244,12 @@ public final class BubbleLangDetector {
      */
     static boolean containsSubstantialForeignScript(String rawText, String targetBase) {
         if (rawText == null || targetBase == null || targetBase.isEmpty()) return false;
-        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ");
+        return containsSubstantialForeignScriptStripped(stripUrls(rawText), targetBase);
+    }
+
+    private static boolean containsSubstantialForeignScriptStripped(String urlStripped, String targetBase) {
+        String stripped = urlStripped != null ? urlStripped : "";
+        if (stripped.isEmpty() || targetBase == null || targetBase.isEmpty()) return false;
         int latin = 0, han = 0, kana = 0, hangul = 0, cyrillic = 0;
         int arabic = 0, thai = 0, devanagari = 0, hebrew = 0, greek = 0;
         for (int i = 0; i < stripped.length(); ) {

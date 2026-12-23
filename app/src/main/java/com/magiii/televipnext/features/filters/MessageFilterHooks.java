@@ -18,6 +18,7 @@ import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -64,6 +65,15 @@ public final class MessageFilterHooks {
     private static volatile boolean coreRuntimeHooksInstalled = false;
     private static volatile boolean dialogCellHookInstalled = false;
     private static volatile boolean downloadHookInstalled = false;
+
+    private static final int TAG_DIALOG_CELL_REGISTERED = 0x54564644;
+    private static final int TAG_DIALOG_DECISION = 0x54564645;
+
+    private static final class DialogDecisionCache {
+        Object msgObj;
+        int cfgVer;
+        boolean matched;
+    }
 
     // Live weak registry for instant DialogCell refresh when rules change
     private static final Map<View, Boolean> LIVE_DIALOG_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -321,18 +331,35 @@ public final class MessageFilterHooks {
             protected void beforeMethod(MethodHookParam param) {
                 try {
                     View cell = (View) param.thisObject;
-                    LIVE_DIALOG_CELLS.put(cell, Boolean.TRUE);
+                    if (!Boolean.TRUE.equals(cell.getTag(TAG_DIALOG_CELL_REGISTERED))) {
+                        cell.setTag(TAG_DIALOG_CELL_REGISTERED, Boolean.TRUE);
+                        LIVE_DIALOG_CELLS.put(cell, Boolean.TRUE);
+                    }
                     State st = MessageFilterConfig.getState();
                     if (!isRuntimeActive(st) || !st.maskChatListPreview) return;
 
                     Object msgObj = cachedDialogCellMsgField.get(cell);
                     if (msgObj == null) return;
 
-                    MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(msgObj, null);
-                    if (snap == null) return;
-
-                    MatchResult res = MessageFilterEngine.evaluateCached(snap);
-                    if (!res.isMatched()) return;
+                    int cfgVer = MessageFilterConfig.getVersion();
+                    Object tag = cell.getTag(TAG_DIALOG_DECISION);
+                    DialogDecisionCache dc = tag instanceof DialogDecisionCache ? (DialogDecisionCache) tag : null;
+                    boolean matched;
+                    if (dc != null && dc.msgObj == msgObj && dc.cfgVer == cfgVer) {
+                        matched = dc.matched;
+                    } else {
+                        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(msgObj, null);
+                        if (snap == null) return;
+                        matched = MessageFilterEngine.evaluateCached(snap).isMatched();
+                        if (dc == null) {
+                            dc = new DialogDecisionCache();
+                            cell.setTag(TAG_DIALOG_DECISION, dc);
+                        }
+                        dc.msgObj = msgObj;
+                        dc.cfgVer = cfgVer;
+                        dc.matched = matched;
+                    }
+                    if (!matched) return;
 
                     SpannableString masked = new SpannableString(Translator.get(Keys.FilterMaskedPreview));
                     masked.setSpan(new StyleSpan(Typeface.ITALIC), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -491,23 +518,13 @@ public final class MessageFilterHooks {
     }
 
     private static void hookChatActivityMenus() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-        if (createViewMethod != null) {
-            HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        if (param.thisObject != null) {
-                            MessageFilterFeedController.registerChatActivity(param.thisObject);
-                        }
-                    } catch (Throwable ignored) {}
+        ActiveChatTracker.registerCreateViewAnyListener((chatFrag, account, dialogId) -> {
+            try {
+                if (chatFrag != null) {
+                    MessageFilterFeedController.registerChatActivity(chatFrag);
                 }
-            });
-        }
+            } catch (Throwable ignored) {}
+        });
     }
 
     // -------------------------------------------------------------------------
@@ -537,48 +554,100 @@ public final class MessageFilterHooks {
         }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Field> CHAT_DIALOG_ID_FIELD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> CHAT_GET_DIALOG_ID_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Field[]> CHAT_BUNDLE_FIELDS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Field MISSING_FIELD_MARKER;
+    private static final Method MISSING_METHOD_MARKER;
+
+    static {
+        Field mf = null;
+        Method mm = null;
+        try {
+            mf = MessageFilterHooks.class.getDeclaredField("MISSING_FIELD_MARKER");
+            mm = MessageFilterHooks.class.getDeclaredMethod("extractChatActivityDialogId", Object.class);
+        } catch (Throwable ignored) {}
+        MISSING_FIELD_MARKER = mf;
+        MISSING_METHOD_MARKER = mm;
+    }
+
     static long extractChatActivityDialogId(Object chatActivity) {
         if (chatActivity == null) return 0L;
         try {
             long mappedDid = MappedReflect.getLong(chatActivity, "ChatActivity", "dialog_id", 0L);
             if (mappedDid != 0L) return mappedDid;
 
+            Class<?> cls = chatActivity.getClass();
+
             // 1. Unobfuscated forks: getDialogId() / dialog_id
-            Method getDialogId = ReflectHelper.findMethodInHierarchy(chatActivity.getClass(), "getDialogId");
-            if (getDialogId != null && getDialogId.getReturnType() == long.class) {
-                getDialogId.setAccessible(true);
+            Method getDialogId = CHAT_GET_DIALOG_ID_CACHE.get(cls);
+            if (getDialogId == null) {
+                Method resolved = ReflectHelper.findMethodInHierarchy(cls, "getDialogId");
+                if (resolved != null && resolved.getReturnType() == long.class) {
+                    resolved.setAccessible(true);
+                    getDialogId = resolved;
+                } else {
+                    getDialogId = MISSING_METHOD_MARKER;
+                }
+                if (getDialogId != null) {
+                    CHAT_GET_DIALOG_ID_CACHE.put(cls, getDialogId);
+                }
+            }
+            if (getDialogId != null && getDialogId != MISSING_METHOD_MARKER) {
                 Object r = getDialogId.invoke(chatActivity);
                 if (r instanceof Long && (Long) r != 0L) return (Long) r;
             }
-            Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), "dialog_id");
-            if (f != null && f.getType() == long.class) {
-                f.setAccessible(true);
+            Field f = CHAT_DIALOG_ID_FIELD_CACHE.get(cls);
+            if (f == null) {
+                Field resolved = ReflectHelper.findFieldIfExists(cls, "dialog_id");
+                if (resolved != null && resolved.getType() == long.class) {
+                    resolved.setAccessible(true);
+                    f = resolved;
+                } else {
+                    f = MISSING_FIELD_MARKER;
+                }
+                if (f != null) {
+                    CHAT_DIALOG_ID_FIELD_CACHE.put(cls, f);
+                }
+            }
+            if (f != null && f != MISSING_FIELD_MARKER) {
                 long v = f.getLong(chatActivity);
                 if (v != 0L) return v;
             }
 
             // 2. R8-safe: BaseFragment#arguments is always android.os.Bundle with stable String keys
             Field cached = cachedFragmentArgsBundleField;
-            if (cached != null) {
+            if (cached != null && cached.getDeclaringClass().isAssignableFrom(cls)) {
                 Object bObj = cached.get(chatActivity);
                 long did = extractDialogIdFromBundle(bObj);
                 if (did != 0L) return did;
             }
-            for (Class<?> c = chatActivity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field cand : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(cand.getModifiers()) || cand.getType() != Bundle.class) {
-                        continue;
-                    }
-                    cand.setAccessible(true);
-                    Object bObj = cand.get(chatActivity);
-                    long did = extractDialogIdFromBundle(bObj);
-                    if (did != 0L) {
-                        if (!fragmentArgsScanned) {
-                            fragmentArgsScanned = true;
-                            cachedFragmentArgsBundleField = cand;
+            Field[] bundleFields = CHAT_BUNDLE_FIELDS_CACHE.get(cls);
+            if (bundleFields == null) {
+                java.util.List<Field> found = new java.util.ArrayList<>();
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field cand : c.getDeclaredFields()) {
+                        if (!Modifier.isStatic(cand.getModifiers()) && cand.getType() == Bundle.class) {
+                            cand.setAccessible(true);
+                            found.add(cand);
                         }
-                        return did;
                     }
+                }
+                bundleFields = found.toArray(new Field[0]);
+                CHAT_BUNDLE_FIELDS_CACHE.put(cls, bundleFields);
+            }
+            for (Field cand : bundleFields) {
+                Object bObj = cand.get(chatActivity);
+                long did = extractDialogIdFromBundle(bObj);
+                if (did != 0L) {
+                    if (!fragmentArgsScanned) {
+                        fragmentArgsScanned = true;
+                        cachedFragmentArgsBundleField = cand;
+                    }
+                    return did;
                 }
             }
         } catch (Throwable ignored) {}

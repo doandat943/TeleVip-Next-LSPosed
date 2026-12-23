@@ -258,23 +258,38 @@ public final class ClearUrlsRuleEngine {
         return paramKey != null ? decodeSafeHttpUrl(paramKey) : null;
     }
 
-    /**
-     * Checks whether a query parameter key should be stripped by any active custom ClearURLs provider.
-     */
-    public static boolean shouldStripByCustomRules(String url, String paramKeyLower) {
+    public static List<ProviderRule> matchRuleProviders(String url) {
         RuleSet rs = activeCustomRuleSet;
-        if (rs == null || rs.isEmpty() || url == null || paramKeyLower == null) return false;
+        if (rs == null || rs.isEmpty() || url == null) return Collections.emptyList();
+        List<ProviderRule> matched = null;
         for (ProviderRule pr : rs.providers) {
             if (pr.rules.isEmpty()) continue;
             if (!pr.urlPattern.matcher(url).find()) continue;
             if (matchesAny(pr.exceptions, url)) continue;
-            for (Pattern rp : pr.rules) {
-                if (rp.matcher(paramKeyLower).matches()) {
+            if (matched == null) matched = new ArrayList<>(4);
+            matched.add(pr);
+        }
+        return matched != null ? matched : Collections.emptyList();
+    }
+
+    public static boolean shouldStripByMatchedProviders(List<ProviderRule> matched, String paramKeyLower) {
+        if (matched == null || matched.isEmpty() || paramKeyLower == null) return false;
+        for (int i = 0, n = matched.size(); i < n; i++) {
+            List<Pattern> rules = matched.get(i).rules;
+            for (int j = 0, m = rules.size(); j < m; j++) {
+                if (rules.get(j).matcher(paramKeyLower).matches()) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Checks whether a query parameter key should be stripped by any active custom ClearURLs provider.
+     */
+    public static boolean shouldStripByCustomRules(String url, String paramKeyLower) {
+        return shouldStripByMatchedProviders(matchRuleProviders(url), paramKeyLower);
     }
 
     /**

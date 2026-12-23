@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 import com.magiii.televipnext.core.utils.MainThread;
@@ -78,6 +79,9 @@ public final class ChatListHooks {
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
     private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
     private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
+    private static final Object MISSING_MEMBER = new Object();
+    private static final ConcurrentHashMap<String, Object> IS_DEFAULT_FILTER_METHOD_CACHE =
+            new ConcurrentHashMap<>();
     /** Telegram {@code DialogsActivity.SWIPE_ACTION_NONE} (checked as {@code == 5} in {@code SwipeController#getMovementFlags}). */
     static final int SWIPE_ACTION_NONE = 5;
 
@@ -660,12 +664,26 @@ public final class ChatListHooks {
         if (item == null) return false;
         if (filterCls != null && !filterCls.isInstance(item)) return false;
         try {
-            Method m = ReflectHelper.findMethodExactIfExists(item.getClass(), isDefaultName);
-            if (m == null && !"isDefault".equals(isDefaultName)) {
-                m = ReflectHelper.findMethodExactIfExists(item.getClass(), "isDefault");
+            Class<?> itemCls = item.getClass();
+            String cacheKey = itemCls.getName() + "|" + isDefaultName;
+            Object cached = IS_DEFAULT_FILTER_METHOD_CACHE.get(cacheKey);
+            Method m;
+            if (cached == null) {
+                m = ReflectHelper.findMethodExactIfExists(itemCls, isDefaultName);
+                if (m == null && !"isDefault".equals(isDefaultName)) {
+                    m = ReflectHelper.findMethodExactIfExists(itemCls, "isDefault");
+                }
+                if (m != null && m.getReturnType() == boolean.class) {
+                    m.setAccessible(true);
+                    IS_DEFAULT_FILTER_METHOD_CACHE.put(cacheKey, m);
+                } else {
+                    m = null;
+                    IS_DEFAULT_FILTER_METHOD_CACHE.put(cacheKey, MISSING_MEMBER);
+                }
+            } else {
+                m = cached instanceof Method ? (Method) cached : null;
             }
-            if (m != null && m.getReturnType() == boolean.class) {
-                m.setAccessible(true);
+            if (m != null) {
                 return Boolean.TRUE.equals(m.invoke(item));
             }
         } catch (Throwable ignored) {}

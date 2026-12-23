@@ -300,6 +300,9 @@ public final class VaultSheet {
             final LinearLayout secretContainer = tabs.pages[2];
             final LinearLayout manageContainer = tabs.pages[3];
 
+            final boolean[] tabLoaded = new boolean[4];
+            tabLoaded[initialTab] = true;
+
             buildDeletedTab(
                     activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
                     pendingDeletedSearch,
@@ -307,7 +310,7 @@ public final class VaultSheet {
                     deletedContainer, reloadDeleted, resetDeletedFilters, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
                         if (onChanged != null) onChanged.run();
-                    }, ui);
+                    }, ui, initialTab == 0);
 
             buildEditedTab(
                     activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
@@ -316,7 +319,7 @@ public final class VaultSheet {
                     editedContainer, reloadEdited, resetEditedFilters, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
                         if (onChanged != null) onChanged.run();
-                    });
+                    }, initialTab == 1);
 
             buildSecretTab(
                     activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
@@ -325,13 +328,16 @@ public final class VaultSheet {
                     secretContainer, reloadSecret, resetSecretFilters, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
                         if (onChanged != null) onChanged.run();
-                    });
+                    }, initialTab == 2);
 
             VaultManageTabPage.build(
                     activity, sheet, ui, p, mediumTf, rtl, activeAccount, dismissed,
-                    manageContainer, reloadManage, notifyAllChanged);
+                    manageContainer, reloadManage, notifyAllChanged, initialTab == 3);
 
             tabs.setOnTabChangedListener(index -> {
+                if (index >= 0 && index < tabLoaded.length) {
+                    tabLoaded[index] = true;
+                }
                 if (index == 0 && reloadDeleted[0] != null) reloadDeleted[0].run();
                 else if (index == 1 && reloadEdited[0] != null) reloadEdited[0].run();
                 else if (index == 2 && reloadSecret[0] != null) reloadSecret[0].run();
@@ -418,7 +424,8 @@ public final class VaultSheet {
             final Runnable[] reloadHolder,
             final Runnable[] resetHolder,
             final Runnable onDataChanged,
-            final UiSheetScope ui) {
+            final UiSheetScope ui,
+            final boolean loadImmediately) {
 
         final long[] selectedDialogId = {initialDialogId};
         final int[] selectedMediaFilter = {VaultDatabase.MEDIA_FILTER_ALL};
@@ -525,10 +532,15 @@ public final class VaultSheet {
                         : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
                 final List<VaultModels.DialogSummary> dialogs = db != null
                         ? db.listDeletedDialogs(acc, concealed) : new ArrayList<>();
-                final List<VaultModels.DeletedEntry> entries = db != null
+                final List<VaultModels.DeletedEntry> rawEntries = db != null
                         ? db.listDeletedEntries(acc, selectedDialogId[0], searchQuery[0], mediaFilter,
                                 currentLimit[0], 0, concealed)
                         : new ArrayList<>();
+                final List<VaultModels.DeletedEntry> entries = new ArrayList<>(rawEntries.size());
+                for (VaultModels.DeletedEntry e : rawEntries) {
+                    entries.add(e.withHasSavedFile(
+                            com.magiii.televipnext.features.vault.VaultMediaStore.hasSavedFile(e.mediaPath)));
+                }
 
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
@@ -677,7 +689,9 @@ public final class VaultSheet {
         });
         ui.bind(restoreBtn, OPT_RESTORE_CHAT);
 
-        reload.run();
+        if (loadImmediately) {
+            reload.run();
+        }
     }
 
     private static void renderDeletedMediaFilterChips(
@@ -758,7 +772,8 @@ public final class VaultSheet {
             final LinearLayout parent,
             final Runnable[] reloadHolder,
             final Runnable[] resetHolder,
-            final Runnable onDataChanged) {
+            final Runnable onDataChanged,
+            final boolean loadImmediately) {
 
         final long[] selectedDialogId = {initialDialogId};
         final String[] searchQuery = {""};
@@ -964,7 +979,9 @@ public final class VaultSheet {
                     .show();
         });
 
-        reload.run();
+        if (loadImmediately) {
+            reload.run();
+        }
     }
 
     // =========================================================================
@@ -986,7 +1003,8 @@ public final class VaultSheet {
             final LinearLayout parent,
             final Runnable[] reloadHolder,
             final Runnable[] resetHolder,
-            final Runnable onDataChanged) {
+            final Runnable onDataChanged,
+            final boolean loadImmediately) {
 
         final long[] selectedDialogId = {initialDialogId};
         final String[] searchQuery = {""};
@@ -1061,9 +1079,14 @@ public final class VaultSheet {
                         : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
                 final List<VaultModels.DialogSummary> dialogs = db != null
                         ? db.listSecretMediaDialogs(acc, concealed) : new ArrayList<>();
-                final List<VaultModels.SecretMediaEntry> items = db != null
+                final List<VaultModels.SecretMediaEntry> rawItems = db != null
                         ? db.listSecretMedia(acc, selectedDialogId[0], searchQuery[0], currentLimit[0], 0, concealed)
                         : new ArrayList<>();
+                final List<VaultModels.SecretMediaEntry> items = new ArrayList<>(rawItems.size());
+                for (VaultModels.SecretMediaEntry e : rawItems) {
+                    items.add(e.withHasSavedFile(
+                            com.magiii.televipnext.features.vault.VaultMediaStore.hasSavedFile(e.mediaPath)));
+                }
 
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
@@ -1186,7 +1209,9 @@ public final class VaultSheet {
                     .show();
         });
 
-        reload.run();
+        if (loadImmediately) {
+            reload.run();
+        }
     }
 
     // =========================================================================

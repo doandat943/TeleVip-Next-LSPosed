@@ -52,6 +52,75 @@ public final class ForwardedMessageDateFormatter {
         return cleanBase + suffix;
     }
 
+    private static final class ThreadFormatterCache {
+        SimpleDateFormat timeFmt;
+        String timePattern;
+        Locale timeLocale;
+        TimeZone timeTz;
+        SimpleDateFormat dateFmt;
+        String datePattern;
+        Locale dateLocale;
+        TimeZone dateTz;
+        Date reusableDate;
+        Calendar msgCal;
+        Calendar nowCal;
+        Calendar tmpMsg;
+        Calendar tmpNow;
+        Locale calLocale;
+        TimeZone calTz;
+
+        Date reuseDate(long millis) {
+            if (reusableDate == null) {
+                reusableDate = new Date(millis);
+            } else {
+                reusableDate.setTime(millis);
+            }
+            return reusableDate;
+        }
+
+        SimpleDateFormat getTimeFormat(String pattern, Locale locale, TimeZone tz) {
+            if (timeFmt == null
+                    || !pattern.equals(timePattern)
+                    || !locale.equals(timeLocale)
+                    || !tz.equals(timeTz)) {
+                timeFmt = new SimpleDateFormat(pattern, locale);
+                timeFmt.setTimeZone(tz);
+                timePattern = pattern;
+                timeLocale = locale;
+                timeTz = tz;
+            }
+            return timeFmt;
+        }
+
+        SimpleDateFormat getDateFormat(String pattern, Locale locale, TimeZone tz) {
+            if (dateFmt == null
+                    || !pattern.equals(datePattern)
+                    || !locale.equals(dateLocale)
+                    || !tz.equals(dateTz)) {
+                dateFmt = new SimpleDateFormat(pattern, locale);
+                dateFmt.setTimeZone(tz);
+                datePattern = pattern;
+                dateLocale = locale;
+                dateTz = tz;
+            }
+            return dateFmt;
+        }
+
+        void ensureCalendars(TimeZone tz, Locale locale) {
+            if (msgCal == null || !tz.equals(calTz) || !locale.equals(calLocale)) {
+                msgCal = Calendar.getInstance(tz, locale);
+                nowCal = Calendar.getInstance(tz, locale);
+                tmpMsg = Calendar.getInstance(tz, locale);
+                tmpNow = Calendar.getInstance(tz, locale);
+                calTz = tz;
+                calLocale = locale;
+            }
+        }
+    }
+
+    private static final ThreadLocal<ThreadFormatterCache> FORMAT_CACHE =
+            ThreadLocal.withInitial(ThreadFormatterCache::new);
+
     /**
      * Formats an original forward epoch timestamp (seconds) relative to {@code nowMillis}.
      */
@@ -71,19 +140,18 @@ public final class ForwardedMessageDateFormatter {
         Locale safeLocale = locale != null ? locale : Locale.getDefault();
         TimeZone safeTz = timeZone != null ? timeZone : TimeZone.getDefault();
         long msgMillis = epochSec * 1000L;
-        Date msgDate = new Date(msgMillis);
+
+        ThreadFormatterCache cache = FORMAT_CACHE.get();
+        Date msgDate = cache.reuseDate(msgMillis);
 
         String timePattern = is24Hour ? "HH:mm" : "h:mm a";
-        SimpleDateFormat timeFmt = new SimpleDateFormat(timePattern, safeLocale);
-        timeFmt.setTimeZone(safeTz);
-        String timeStr = timeFmt.format(msgDate);
+        String timeStr = cache.getTimeFormat(timePattern, safeLocale, safeTz).format(msgDate);
 
-        Calendar msgCal = Calendar.getInstance(safeTz, safeLocale);
-        msgCal.setTimeInMillis(msgMillis);
-        Calendar nowCal = Calendar.getInstance(safeTz, safeLocale);
-        nowCal.setTimeInMillis(nowMillis);
+        cache.ensureCalendars(safeTz, safeLocale);
+        cache.msgCal.setTimeInMillis(msgMillis);
+        cache.nowCal.setTimeInMillis(nowMillis);
 
-        int dayDelta = calendarDayDelta(nowCal, msgCal);
+        int dayDelta = calendarDayDelta(cache.nowCal, cache.msgCal, cache.tmpNow, cache.tmpMsg);
         if (dayDelta == 0) {
             return timeStr;
         }
@@ -104,17 +172,15 @@ public final class ForwardedMessageDateFormatter {
             return datePart + ", " + timeStr;
         }
 
-        boolean sameYear = msgCal.get(Calendar.ERA) == nowCal.get(Calendar.ERA)
-                && msgCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR);
+        boolean sameYear = cache.msgCal.get(Calendar.ERA) == cache.nowCal.get(Calendar.ERA)
+                && cache.msgCal.get(Calendar.YEAR) == cache.nowCal.get(Calendar.YEAR);
         String datePattern = sameYear ? "d MMM" : "d MMM yyyy";
-        SimpleDateFormat dateFmt = new SimpleDateFormat(datePattern, safeLocale);
-        dateFmt.setTimeZone(safeTz);
-        return dateFmt.format(msgDate) + ", " + timeStr;
+        return cache.getDateFormat(datePattern, safeLocale, safeTz).format(msgDate) + ", " + timeStr;
     }
 
-    private static int calendarDayDelta(Calendar nowCal, Calendar targetCal) {
-        Calendar nowStart = (Calendar) nowCal.clone();
-        Calendar targetStart = (Calendar) targetCal.clone();
+    private static int calendarDayDelta(Calendar nowCal, Calendar targetCal, Calendar nowStart, Calendar targetStart) {
+        nowStart.setTimeInMillis(nowCal.getTimeInMillis());
+        targetStart.setTimeInMillis(targetCal.getTimeInMillis());
         resetToNoon(nowStart);
         resetToNoon(targetStart);
         long diffMs = nowStart.getTimeInMillis() - targetStart.getTimeInMillis();

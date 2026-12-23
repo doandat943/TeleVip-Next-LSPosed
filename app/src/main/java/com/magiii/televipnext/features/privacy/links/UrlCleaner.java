@@ -227,6 +227,7 @@ public final class UrlCleaner {
         String[] parts = query.split("&", -1);
         List<String> kept = new ArrayList<>(parts.length);
         int queryRemoved = 0;
+        List<ClearUrlsRuleEngine.ProviderRule> matchedProviders = ClearUrlsRuleEngine.matchRuleProviders(working);
 
         for (String part : parts) {
             if (part.isEmpty()) {
@@ -236,7 +237,8 @@ public final class UrlCleaner {
             int eq = part.indexOf('=');
             String rawKey = eq >= 0 ? part.substring(0, eq) : part;
             String keyLower = rawKey.toLowerCase(Locale.ROOT);
-            if (shouldStripParam(host, keyLower) || ClearUrlsRuleEngine.shouldStripByCustomRules(working, keyLower)) {
+            if (shouldStripParam(host, keyLower)
+                    || ClearUrlsRuleEngine.shouldStripByMatchedProviders(matchedProviders, keyLower)) {
                 queryRemoved++;
             } else {
                 kept.add(part);

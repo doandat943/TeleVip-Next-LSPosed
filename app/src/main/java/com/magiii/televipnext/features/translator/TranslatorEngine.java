@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.core.net.CoreHttpClient;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
@@ -30,7 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,7 +81,7 @@ public final class TranslatorEngine {
     private static final Pattern THINK_BLOCK_RE = Pattern.compile("(?is)<think>.*?</think>");
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-    private static final OkHttpClient HTTP = new OkHttpClient.Builder()
+    private static final OkHttpClient HTTP = CoreHttpClient.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
@@ -645,6 +647,9 @@ public final class TranslatorEngine {
         String apply(T item) throws Exception;
     }
 
+    private static final ExecutorService BATCH_POOL =
+            ModuleStorage.newTimeoutDaemonPool(4, 45L, "tv-tr-batch-");
+
     static <T> List<String> executeBoundedBatch(
             List<T> items, int maxParallel, BatchItemWorker<T> worker) throws Exception {
         if (items == null || items.isEmpty()) {
@@ -657,16 +662,18 @@ public final class TranslatorEngine {
             }
             return out;
         }
-        int threads = Math.min(maxParallel, items.size());
-        ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
-            Thread t = new Thread(r, "TeleVip-TranslateBatch");
-            t.setDaemon(true);
-            return t;
-        });
+        final Semaphore gate = maxParallel < 4 ? new Semaphore(maxParallel) : null;
         List<Future<String>> futures = new ArrayList<>(items.size());
         try {
             for (T item : items) {
-                futures.add(pool.submit(() -> worker.apply(item)));
+                futures.add(BATCH_POOL.submit(() -> {
+                    if (gate != null) gate.acquire();
+                    try {
+                        return worker.apply(item);
+                    } finally {
+                        if (gate != null) gate.release();
+                    }
+                }));
             }
             List<String> results = new ArrayList<>(items.size());
             for (Future<String> future : futures) {
@@ -688,8 +695,6 @@ public final class TranslatorEngine {
             }
             Thread.currentThread().interrupt();
             throw e;
-        } finally {
-            pool.shutdownNow();
         }
     }
 

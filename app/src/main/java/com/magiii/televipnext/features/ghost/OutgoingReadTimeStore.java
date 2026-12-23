@@ -336,9 +336,44 @@ public final class OutgoingReadTimeStore {
         return map;
     }
 
+    private static final long SAVE_DEBOUNCE_MS = 400L;
+    private static final java.util.Set<Integer> DIRTY_ACCOUNTS = new java.util.HashSet<>();
+    private static boolean saveScheduled = false;
+
     private static void saveAccountLocked(int account, LinkedHashMap<Long, DialogReadHistory> map) {
         if (!ConfigPreferences.isInitialized()) return;
-        ConfigPreferences.putString(PREF_KEY_PREFIX + account, serializeAccount(map));
+        android.os.Handler h = null;
+        try {
+            h = com.magiii.televipnext.core.utils.ModuleStorage.getStorage();
+        } catch (Throwable ignored) {}
+        if (h == null) {
+            ConfigPreferences.putString(PREF_KEY_PREFIX + account, serializeAccount(map));
+            return;
+        }
+        DIRTY_ACCOUNTS.add(account);
+        if (!saveScheduled) {
+            saveScheduled = true;
+            h.postDelayed(OutgoingReadTimeStore::flushDirtyAccounts, SAVE_DEBOUNCE_MS);
+        }
+    }
+
+    private static void flushDirtyAccounts() {
+        List<Map.Entry<Integer, String>> payloads = new ArrayList<>();
+        synchronized (LOCK) {
+            saveScheduled = false;
+            if (DIRTY_ACCOUNTS.isEmpty()) return;
+            for (Integer acc : DIRTY_ACCOUNTS) {
+                LinkedHashMap<Long, DialogReadHistory> m = ACCOUNTS.get(acc);
+                if (m != null) {
+                    payloads.add(new java.util.AbstractMap.SimpleEntry<>(acc, serializeAccount(m)));
+                }
+            }
+            DIRTY_ACCOUNTS.clear();
+        }
+        if (!ConfigPreferences.isInitialized()) return;
+        for (Map.Entry<Integer, String> e : payloads) {
+            ConfigPreferences.putString(PREF_KEY_PREFIX + e.getKey(), e.getValue());
+        }
     }
 
     private static void trimRangesLocked(DialogReadHistory h) {

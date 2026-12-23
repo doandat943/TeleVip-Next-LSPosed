@@ -14,6 +14,7 @@ import com.magiii.televipnext.features.vault.VaultMediaHooks;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
@@ -602,56 +603,55 @@ public class ShowDeletedMessages {
     }
 
     public static void initProcessUpdateArray() {
-        try {
-            HMethod.hookMethod(
-                    ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER),
-                    Obfuscate.getMethodName("MessagesController", "processUpdateArray"),
-                    ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
-                    new BaseMethodHook() {
-                                @Override
-                                protected void beforeMethod(MethodHookParam param) {
-                                    if (!isAnyScopeEnabled()) return;
-                                    try {
-                                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof ArrayList)) {
-                                            return;
-                                        }
-                                        @SuppressWarnings("unchecked")
-                                        ArrayList<Object> updates = (ArrayList<Object>) param.args[0];
-                                        if (updates == null || updates.isEmpty()) {
-                                            return;
-                                        }
-                                        MessagesController messagesController = new MessagesController(param.thisObject);
-                                        ArrayList<Object> result = new ArrayList<>();
+        UpdateArrayPipeline.registerBefore("show_deleted_messages", UpdateArrayPipeline.PRIORITY_SHOW_DELETED, ctx -> {
+            if (!isAnyScopeEnabled()) return;
+            try {
+                ArrayList<Object> updates = ctx.getUpdates();
+                if (updates == null || updates.isEmpty()) {
+                    return;
+                }
+                MessagesController messagesController = null;
+                ArrayList<Object> result = null;
 
-                                        for (Object update : updates) {
-                                            if (update == null) {
-                                                result.add(null);
-                                                continue;
-                                            }
-                                            boolean updateDeleteChannelMessages = ClassLoad.isTlInstance(
-                                                    update, ClassNames.TL_UPDATE_DELETE_CHANNEL_MESSAGES, "TL_updateDeleteChannelMessages");
-                                            boolean updateDeleteMessages = ClassLoad.isTlInstance(
-                                                    update, ClassNames.TL_UPDATE_DELETE_MESSAGES, "TL_updateDeleteMessages");
+                for (int i = 0, n = updates.size(); i < n; i++) {
+                    Object update = updates.get(i);
+                    boolean drop = false;
+                    if (update != null) {
+                        boolean updateDeleteChannelMessages = ClassLoad.isTlInstance(
+                                update, ClassNames.TL_UPDATE_DELETE_CHANNEL_MESSAGES, "TL_updateDeleteChannelMessages");
+                        boolean updateDeleteMessages = !updateDeleteChannelMessages && ClassLoad.isTlInstance(
+                                update, ClassNames.TL_UPDATE_DELETE_MESSAGES, "TL_updateDeleteMessages");
 
-                                            if (updateDeleteChannelMessages || updateDeleteMessages) {
-                                                if (processDeletedMessage(messagesController, update,
-                                                        updateDeleteChannelMessages, updateDeleteMessages)) {
-                                                    continue;
-                                                }
-                                            }
+                        if (updateDeleteChannelMessages || updateDeleteMessages) {
+                            if (messagesController == null) {
+                                messagesController = new MessagesController(ctx.messagesController);
+                            }
+                            if (processDeletedMessage(messagesController, update,
+                                    updateDeleteChannelMessages, updateDeleteMessages)) {
+                                drop = true;
+                            }
+                        }
+                    }
 
-                                            result.add(update);
-                                        }
+                    if (drop) {
+                        if (result == null) {
+                            result = new ArrayList<>(n);
+                            for (int j = 0; j < i; j++) {
+                                result.add(updates.get(j));
+                            }
+                        }
+                    } else if (result != null) {
+                        result.add(update);
+                    }
+                }
 
-                                        param.args[0] = result;
-                                    } catch (Throwable e) {
-                                        Logger.e(e);
-                                    }
-                                }
-                            });
-        } catch (Throwable e) {
-            Logger.e(e);
-        }
+                if (result != null) {
+                    ctx.setUpdates(result);
+                }
+            } catch (Throwable e) {
+                Logger.e(e);
+            }
+        });
     }
 
     public static void init() {

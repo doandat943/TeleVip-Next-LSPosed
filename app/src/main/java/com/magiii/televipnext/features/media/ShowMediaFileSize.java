@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
@@ -65,15 +65,13 @@ public class ShowMediaFileSize {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, DurationPatch> PATCHED_DURATIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final ExecutorService MEDIA_IO_EXEC = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "TeleVip-MediaSizeIO");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService MEDIA_IO_EXEC = ModuleStorage.ioPool();
 
     private static final Paint BG_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint TEXT_PAINT = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private static final RectF PILL_RECT = new RectF();
+    private static final Paint.FontMetrics CACHED_FM = new Paint.FontMetrics();
+    private static float cachedFmTextSize = -1f;
 
     static {
         BG_PAINT.setColor(Color.argb(122, 0, 0, 0));
@@ -150,6 +148,9 @@ public class ShowMediaFileSize {
         final int kind;
         final boolean hasThumb;
         final long retryAfterMs;
+        String measuredLabel;
+        float measuredTextSize = -1f;
+        float measuredTextWidth = -1f;
 
         CachedMediaInfo(String label, int kind, boolean hasThumb) {
             this(label, null, kind, hasThumb, 0L);
@@ -474,7 +475,7 @@ public class ShowMediaFileSize {
         float padH = basePadH;
         float pillH = basePillH;
         TEXT_PAINT.setTextSize(textSize);
-        float textW = TEXT_PAINT.measureText(drawLabel);
+        float textW = measureLabelCached(info, drawLabel, textSize);
         float pillW = textW + padH * 2f;
 
         if (margin + pillW + rightClearance > imageW) {
@@ -482,7 +483,7 @@ public class ShowMediaFileSize {
             padH = compactPadH;
             pillH = compactPillH;
             TEXT_PAINT.setTextSize(textSize);
-            textW = TEXT_PAINT.measureText(drawLabel);
+            textW = measureLabelCached(info, drawLabel, textSize);
             pillW = textW + padH * 2f;
 
             if (margin + pillW + rightClearance > imageW && !primaryLabel.equals(info.label)) {
@@ -491,14 +492,14 @@ public class ShowMediaFileSize {
                 padH = basePadH;
                 pillH = basePillH;
                 TEXT_PAINT.setTextSize(textSize);
-                textW = TEXT_PAINT.measureText(drawLabel);
+                textW = measureLabelCached(info, drawLabel, textSize);
                 pillW = textW + padH * 2f;
                 if (margin + pillW + rightClearance > imageW) {
                     textSize = compactTextSize;
                     padH = compactPadH;
                     pillH = compactPillH;
                     TEXT_PAINT.setTextSize(textSize);
-                    textW = TEXT_PAINT.measureText(drawLabel);
+                    textW = measureLabelCached(info, drawLabel, textSize);
                     pillW = textW + padH * 2f;
                 }
             }
@@ -517,14 +518,28 @@ public class ShowMediaFileSize {
         PILL_RECT.set(left, top, left + pillW, top + pillH);
         float radius = pillH * 0.5f;
 
-        Paint.FontMetrics fm = TEXT_PAINT.getFontMetrics();
-        float textBaseline = PILL_RECT.centerY() - (fm.ascent + fm.descent) * 0.5f;
+        if (cachedFmTextSize != textSize) {
+            TEXT_PAINT.getFontMetrics(CACHED_FM);
+            cachedFmTextSize = textSize;
+        }
+        float textBaseline = PILL_RECT.centerY() - (CACHED_FM.ascent + CACHED_FM.descent) * 0.5f;
 
         canvas.save();
         canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
         canvas.drawRoundRect(PILL_RECT, radius, radius, BG_PAINT);
         canvas.drawText(drawLabel, left + padH, textBaseline, TEXT_PAINT);
         canvas.restore();
+    }
+
+    private static float measureLabelCached(CachedMediaInfo info, String label, float textSize) {
+        if (info.measuredTextWidth >= 0f && info.measuredTextSize == textSize && label.equals(info.measuredLabel)) {
+            return info.measuredTextWidth;
+        }
+        float w = TEXT_PAINT.measureText(label);
+        info.measuredLabel = label;
+        info.measuredTextSize = textSize;
+        info.measuredTextWidth = w;
+        return w;
     }
 
     private static CachedMediaInfo getOrResolveMediaInfo(Object msgObj, View invalidateTarget) {
@@ -924,16 +939,37 @@ public class ShowMediaFileSize {
         return -1;
     }
 
+    private static final java.util.WeakHashMap<Object, CachedCaptionFlag> ALBUM_CAPTION_CACHE =
+            new java.util.WeakHashMap<>();
+
+    private static final class CachedCaptionFlag {
+        int listSize;
+        boolean captionBelow;
+    }
+
     private static boolean albumHasCaptionBelow(Object group, Object fallbackMsgObj) {
         if (group != null && fallbackMsgObj != null) {
             List<?> messages = readGroupMessages(group, fallbackMsgObj.getClass());
             if (messages != null && !messages.isEmpty()) {
-                for (int i = 0; i < messages.size(); i++) {
+                int sz = messages.size();
+                CachedCaptionFlag cached = ALBUM_CAPTION_CACHE.get(group);
+                if (cached != null && cached.listSize == sz) {
+                    return cached.captionBelow;
+                }
+                boolean found = false;
+                for (int i = 0; i < sz; i++) {
                     if (hasCaptionBelow(messages.get(i))) {
-                        return true;
+                        found = true;
+                        break;
                     }
                 }
-                return false;
+                if (cached == null) {
+                    cached = new CachedCaptionFlag();
+                    ALBUM_CAPTION_CACHE.put(group, cached);
+                }
+                cached.listSize = sz;
+                cached.captionBelow = found;
+                return found;
             }
         }
         return hasCaptionBelow(fallbackMsgObj);

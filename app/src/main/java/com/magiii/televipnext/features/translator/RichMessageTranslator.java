@@ -25,6 +25,32 @@ final class RichMessageTranslator {
 
     private static final int FLAG_RTL = 1;
     private static final int FLAG_PART = 2;
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Field[]> NODE_FIELDS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Field[] getClonableFields(Class<?> cls) {
+        Field[] cached = NODE_FIELDS_CACHE.get(cls);
+        if (cached != null) return cached;
+        List<Class<?>> hierarchy = new ArrayList<>(4);
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            hierarchy.add(c);
+        }
+        Collections.reverse(hierarchy);
+        List<Field> fields = new ArrayList<>();
+        for (Class<?> c : hierarchy) {
+            for (Field f : c.getDeclaredFields()) {
+                int mods = f.getModifiers();
+                if (Modifier.isStatic(mods) || Modifier.isFinal(mods)) continue;
+                try {
+                    f.setAccessible(true);
+                    fields.add(f);
+                } catch (Throwable ignored) {}
+            }
+        }
+        Field[] arr = fields.toArray(new Field[0]);
+        NODE_FIELDS_CACHE.put(cls, arr);
+        return arr;
+    }
 
     private static final Set<String> NON_TRANSLATABLE_NODE_NAMES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
@@ -204,48 +230,37 @@ final class RichMessageTranslator {
         boolean childSkip = skipTranslate || NON_TRANSLATABLE_NODE_NAMES.contains(simpleName);
         boolean isTextPlain = "textPlain".equals(simpleName);
 
-        List<Class<?>> hierarchy = new ArrayList<>(4);
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            hierarchy.add(c);
-        }
-        Collections.reverse(hierarchy);
-
-        for (Class<?> c : hierarchy) {
-            for (Field f : c.getDeclaredFields()) {
-                int mods = f.getModifiers();
-                if (Modifier.isStatic(mods) || Modifier.isFinal(mods)) continue;
-                try {
-                    f.setAccessible(true);
-                    String fname = f.getName();
-                    if (f.getType() == int.class
-                            && ("cachedWidth".equals(fname) || "cachedHeight".equals(fname))) {
-                        f.setInt(copy, 0);
-                        continue;
-                    }
-                    Object val = f.get(node);
-                    if (val == null) {
-                        f.set(copy, null);
-                    } else if (isTextPlain && !childSkip
-                            && f.getType() == String.class && "text".equals(fname)) {
-                        String raw = (String) val;
-                        f.set(copy, raw);
-                        recordTranslatableSlot(copy, f, raw, coreTexts, slots);
-                    } else if (val instanceof List) {
-                        List<?> srcList = (List<?>) val;
-                        ArrayList<Object> clonedList = new ArrayList<>(srcList.size());
-                        for (Object el : srcList) {
-                            clonedList.add(cloneNode(el, visited, clonablePrefix, childSkip, coreTexts, slots));
-                        }
-                        f.set(copy, clonedList);
-                    } else if (isClonableIvClass(val.getClass(), clonablePrefix)) {
-                        boolean fieldSkip = "parentRichText".equals(fname) ? skipTranslate : childSkip;
-                        f.set(copy, cloneNode(val, visited, clonablePrefix, fieldSkip, coreTexts, slots));
-                    } else {
-                        f.set(copy, val);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
+        for (Field f : getClonableFields(cls)) {
+            try {
+                String fname = f.getName();
+                if (f.getType() == int.class
+                        && ("cachedWidth".equals(fname) || "cachedHeight".equals(fname))) {
+                    f.setInt(copy, 0);
+                    continue;
                 }
+                Object val = f.get(node);
+                if (val == null) {
+                    f.set(copy, null);
+                } else if (isTextPlain && !childSkip
+                        && f.getType() == String.class && "text".equals(fname)) {
+                    String raw = (String) val;
+                    f.set(copy, raw);
+                    recordTranslatableSlot(copy, f, raw, coreTexts, slots);
+                } else if (val instanceof List) {
+                    List<?> srcList = (List<?>) val;
+                    ArrayList<Object> clonedList = new ArrayList<>(srcList.size());
+                    for (Object el : srcList) {
+                        clonedList.add(cloneNode(el, visited, clonablePrefix, childSkip, coreTexts, slots));
+                    }
+                    f.set(copy, clonedList);
+                } else if (isClonableIvClass(val.getClass(), clonablePrefix)) {
+                    boolean fieldSkip = "parentRichText".equals(fname) ? skipTranslate : childSkip;
+                    f.set(copy, cloneNode(val, visited, clonablePrefix, fieldSkip, coreTexts, slots));
+                } else {
+                    f.set(copy, val);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         }
         return copy;

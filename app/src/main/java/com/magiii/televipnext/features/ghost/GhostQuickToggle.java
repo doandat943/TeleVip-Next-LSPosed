@@ -23,6 +23,7 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.FragmentLifecyclePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -183,21 +184,15 @@ public final class GhostQuickToggle {
             });
         }
 
-        String onResumeName = Obfuscate.getMethodName("BaseFragment", "onResume");
-        Method onResumeMethod = ReflectHelper.findMethodInHierarchy(dialogsCls, onResumeName);
-        if (onResumeMethod != null) {
-            HMethod.hookMethod(onResumeMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    GhostConfig.checkAndAutoResumeMasterPause();
-                    ActiveDialogsTracker.recordDialogs(param.thisObject);
-                    if (shouldShowTopBarButton()) {
-                        ensureTopBarButton(param.thisObject, null);
-                    }
-                    syncTopBarState(param.thisObject);
-                }
-            });
-        }
+        FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+            if (!dialogsCls.isInstance(frag)) return;
+            GhostConfig.checkAndAutoResumeMasterPause();
+            ActiveDialogsTracker.recordDialogs(frag);
+            if (shouldShowTopBarButton()) {
+                ensureTopBarButton(frag, null);
+            }
+            syncTopBarState(frag);
+        });
     }
 
     private static boolean shouldShowTopBarButton() {

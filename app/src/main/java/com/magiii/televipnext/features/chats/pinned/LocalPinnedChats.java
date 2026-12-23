@@ -16,6 +16,7 @@ import com.magiii.televipnext.telegram.virtuals.sqlite.SQLitePreparedStatement;
 import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.AppConfigIntPipeline;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -63,9 +64,8 @@ public final class LocalPinnedChats {
     private static final ThreadLocal<Boolean> IN_USER_PIN_DIALOG = new ThreadLocal<>();
 
     static final Map<Long, List<Long>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
+    private static final Map<Long, List<Long>> LOCAL_EXTRA_PINS_CACHE = new HashMap<>();
     private static final Set<Long> CLOUD_DIRTY_SCOPES = ConcurrentHashMap.newKeySet();
-    private static final Map<Object, Boolean> APP_CONFIG_MATCH_CACHE =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> LEGACY_ORIGINAL_LIMITS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -403,58 +403,13 @@ public final class LocalPinnedChats {
     // -------------------------------------------------------------------------
 
     private static void hookPinLimits() {
-        // Telegram 13.4+ R8 IntConfig wrapper
-        Class<?> intCfgCls = ClassLoad.getClass(ClassNames.APP_CONFIG_INT, Utils.classLoader, false);
-        String getMeth = Obfuscate.getMethodName("AppConfigInt", "get");
-        String getKeyMeth = Obfuscate.getMethodName("AppConfigInt", "getKey");
-        if (intCfgCls != null && getMeth != null) {
-            Method m = LocalPinnedChatsReflect.findZeroArgIntMethod(intCfgCls, getMeth);
-            if (m != null) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isEnabled() || param.thisObject == null) return;
-                        if (isMainPinConfigInstance(param.thisObject, getKeyMeth)) {
-                            param.setResult(UNLOCKED_PIN_LIMIT);
-                        }
-                    }
-                });
-            }
-        }
+        AppConfigIntPipeline.registerKeyResolver("local_pinned_chats", key ->
+                (isEnabled() && isMainPinLimitKey(key)) ? UNLOCKED_PIN_LIMIT : -1);
 
         // Legacy MessagesController int fields (Telegram <= 13.3 & forks)
         Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
-        if (mcCls == null) return;
-        if (hasAnyLegacyLimitField(mcCls)) {
-            for (Constructor<?> ctor : mcCls.getDeclaredConstructors()) {
-                HMethod.hookConstructor(ctor, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        applyLimitFieldsToInstance(param.thisObject);
-                    }
-                });
-            }
-            String applyAppCfg = Obfuscate.getMethodName("MessagesController", "applyAppConfig");
-            for (Method m : findApplyAppConfigMethods(mcCls, applyAppCfg)) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        applyLimitFieldsToInstance(param.thisObject);
-                    }
-                });
-            }
-            String updateCfg = Obfuscate.getMethodName("MessagesController", "updateConfig");
-            if (updateCfg != null && !updateCfg.equals(applyAppCfg)) {
-                for (Method m : findApplyAppConfigMethods(mcCls, updateCfg)) {
-                    HMethod.hookMethod(m, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            applyLimitFieldsToInstance(param.thisObject);
-                        }
-                    });
-                }
-            }
-        }
+        if (mcCls == null || !hasAnyLegacyLimitField(mcCls)) return;
+        AppConfigIntPipeline.registerLegacyControllerRefresh(LocalPinnedChats::applyLimitFieldsToInstance);
     }
 
     private static void applyLiveLimits() {
@@ -553,40 +508,6 @@ public final class LocalPinnedChats {
                 }
             }
         }
-    }
-
-    private static boolean isMainPinConfigInstance(Object instance, String getKeyMeth) {
-        Boolean cached = APP_CONFIG_MATCH_CACHE.get(instance);
-        if (cached != null) return cached;
-
-        boolean match = false;
-        boolean keyResolved = false;
-        try {
-            if (getKeyMeth != null) {
-                Object keyObj = ReflectHelper.callMethod(instance, getKeyMeth);
-                if (keyObj instanceof String) {
-                    keyResolved = true;
-                    match = isMainPinLimitKey((String) keyObj);
-                }
-            }
-            if (!keyResolved) {
-                for (Class<?> c = instance.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (Field f : c.getDeclaredFields()) {
-                        if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
-                            f.setAccessible(true);
-                            Object val = f.get(instance);
-                            if (val instanceof String && isMainPinLimitKey((String) val)) {
-                                match = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (match) break;
-                }
-            }
-        } catch (Throwable ignored) {}
-        APP_CONFIG_MATCH_CACHE.put(instance, match);
-        return match;
     }
 
     // -------------------------------------------------------------------------
@@ -1143,10 +1064,13 @@ public final class LocalPinnedChats {
             if (msWrap == null) return;
             DispatchQueue q = msWrap.getStorageQueue();
             Runnable task = () -> {
+                SQLiteDatabase db = null;
                 SQLitePreparedStatement stmt = null;
+                boolean inTx = false;
                 try {
-                    SQLiteDatabase db = msWrap.getDatabase();
+                    db = msWrap.getDatabase();
                     if (db == null) return;
+                    inTx = db.beginTransaction();
                     stmt = db.executeFast("UPDATE dialogs SET pinned = ? WHERE did = ?");
                     if (stmt == null) return;
                     for (int i = 0; i < dids.size(); i++) {
@@ -1155,11 +1079,16 @@ public final class LocalPinnedChats {
                         stmt.bindLong(2, dids.get(i));
                         stmt.step();
                     }
+                    db.commitTransaction();
+                    inTx = false;
                 } catch (Throwable t) {
                     Logger.e(t);
                 } finally {
                     if (stmt != null) {
                         try { stmt.dispose(); } catch (Throwable ignored) {}
+                    }
+                    if (inTx && db != null) {
+                        try { db.commitTransaction(); } catch (Throwable ignored) {}
                     }
                 }
             };
@@ -1186,14 +1115,21 @@ public final class LocalPinnedChats {
     }
 
     static List<Long> loadLocalExtraPinsLocked(int account, int folderId) {
+        long scope = folderScopeKey(account, folderId);
+        List<Long> cached = LOCAL_EXTRA_PINS_CACHE.get(scope);
+        if (cached != null) return new ArrayList<>(cached);
         if (!ConfigPreferences.isInitialized()) return new ArrayList<>();
-        return parseDialogIdList(ConfigPreferences.getString(prefKeyForFolder(account, folderId)));
+        List<Long> parsed = parseDialogIdList(ConfigPreferences.getString(prefKeyForFolder(account, folderId)));
+        LOCAL_EXTRA_PINS_CACHE.put(scope, new ArrayList<>(parsed));
+        return parsed;
     }
 
     static void saveLocalExtraPinsLocked(int account, int folderId, List<Long> ids) {
+        List<Long> copy = ids != null ? new ArrayList<>(ids) : new ArrayList<>();
+        LOCAL_EXTRA_PINS_CACHE.put(folderScopeKey(account, folderId), copy);
         if (!ConfigPreferences.isInitialized()) return;
         String key = prefKeyForFolder(account, folderId);
-        String serialized = serializeDialogIdList(ids);
+        String serialized = serializeDialogIdList(copy);
         if (serialized.isEmpty()) {
             ConfigPreferences.remove(key);
         } else {

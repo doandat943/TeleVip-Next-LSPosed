@@ -14,6 +14,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.AppConfigIntPipeline;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 
 import java.lang.reflect.Constructor;
@@ -52,10 +53,10 @@ public final class LocalFavedStickers {
 
     private static final Object LOCK = new Object();
     private static final Set<Integer> SYNCED_THIS_SESSION = ConcurrentHashMap.newKeySet();
-    private static final Map<Object, Boolean> APP_CONFIG_MATCH_CACHE =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> ORIGINAL_LIMITS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Integer, LinkedHashMap<Long, String>> LOCAL_FAVES_CACHE = new HashMap<>();
+    private static final Map<Integer, Set<Long>> LAST_CLOUD_IDS_CACHE = new HashMap<>();
 
     private static volatile boolean loaded = false;
 
@@ -251,57 +252,12 @@ public final class LocalFavedStickers {
     }
 
     private static void hookFaveLimits() {
-        Class<?> intCfgCls = ClassLoad.getClass(ClassNames.APP_CONFIG_INT, Utils.classLoader, false);
-        String getMeth = Obfuscate.getMethodName("AppConfigInt", "get");
-        String getKeyMeth = Obfuscate.getMethodName("AppConfigInt", "getKey");
-        if (intCfgCls != null && getMeth != null) {
-            Method m = findZeroArgIntMethod(intCfgCls, getMeth);
-            if (m != null) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isEnabled() || param.thisObject == null) return;
-                        if (isFavedLimitConfigInstance(param.thisObject, getKeyMeth)) {
-                            param.setResult(UNLOCKED_FAVED_STICKERS_LIMIT);
-                        }
-                    }
-                });
-            }
-        }
+        AppConfigIntPipeline.registerKeyResolver("local_faved_stickers", key ->
+                (isEnabled() && isFavedStickersLimitKey(key)) ? UNLOCKED_FAVED_STICKERS_LIMIT : -1);
 
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
         if (mcCls == null || !hasAnyLimitField(mcCls)) return;
-
-        for (Constructor<?> ctor : mcCls.getDeclaredConstructors()) {
-            HMethod.hookConstructor(ctor, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    applyLimitFieldsToInstance(param.thisObject);
-                }
-            });
-        }
-
-        hookVoidConfigRefreshMethod(mcCls, Obfuscate.getMethodName("MessagesController", "applyAppConfig"));
-        hookVoidConfigRefreshMethod(mcCls, Obfuscate.getMethodName("MessagesController", "updateConfig"));
-    }
-
-    private static void hookVoidConfigRefreshMethod(Class<?> mcCls, String methodName) {
-        if (mcCls == null || methodName == null || methodName.isEmpty()) return;
-        for (Method m : mcCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class
-                    || !methodName.equals(m.getName())) {
-                continue;
-            }
-            int pc = m.getParameterCount();
-            if (pc == 0 || (pc == 1 && !m.getParameterTypes()[0].isPrimitive())) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        applyLimitFieldsToInstance(param.thisObject);
-                    }
-                });
-            }
-        }
+        AppConfigIntPipeline.registerLegacyControllerRefresh(LocalFavedStickers::applyLimitFieldsToInstance);
     }
 
     private static void applyLiveLimits() {
@@ -406,53 +362,6 @@ public final class LocalFavedStickers {
         }
     }
 
-    private static boolean isFavedLimitConfigInstance(Object instance, String getKeyMeth) {
-        Boolean cached = APP_CONFIG_MATCH_CACHE.get(instance);
-        if (cached != null) return cached;
-
-        boolean matched = false;
-        boolean keyResolved = false;
-        try {
-            if (getKeyMeth != null) {
-                Object keyObj = ReflectHelper.callMethod(instance, getKeyMeth);
-                if (keyObj instanceof String) {
-                    keyResolved = true;
-                    matched = isFavedStickersLimitKey((String) keyObj);
-                }
-            }
-            if (!keyResolved) {
-                for (Class<?> c = instance.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (Field f : c.getDeclaredFields()) {
-                        if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
-                            f.setAccessible(true);
-                            Object val = f.get(instance);
-                            if (val instanceof String && isFavedStickersLimitKey((String) val)) {
-                                matched = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (matched) break;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        APP_CONFIG_MATCH_CACHE.put(instance, matched);
-        return matched;
-    }
-
-    private static Method findZeroArgIntMethod(Class<?> cls, String name) {
-        for (Method m : cls.getDeclaredMethods()) {
-            int mods = m.getModifiers();
-            if (!Modifier.isStatic(mods) && !Modifier.isAbstract(mods) && name.equals(m.getName())
-                    && m.getParameterCount() == 0 && m.getReturnType() == int.class) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
-    }
-
     private static void hookAddRecentSticker() {
         Class<?> mdcCls = ClassLoad.getClass(ClassNames.MEDIA_DATA_CONTROLLER, Utils.classLoader, false);
         Class<?> docCls = ClassLoad.getClass(ClassNames.TLRPC_DOCUMENT, Utils.classLoader, false);
@@ -495,13 +404,16 @@ public final class LocalFavedStickers {
                         return;
                     }
 
-                    List<Map.Entry<Long, String>> liveSeed = snapshotLiveFavedStickers(param.thisObject);
-                    if (!liveSeed.isEmpty()) {
-                        localMap = appendMissingTail(localMap, liveSeed, UNLOCKED_FAVED_STICKERS_LIMIT);
-                    }
+                    List<Object> liveSnapshot = snapshotLiveFavedDocs(param.thisObject);
                     byte[] raw = TlBinaryCodec.serialize(doc);
                     String b64 = TlBinaryCodec.encodeBase64(raw);
                     if (!b64.isEmpty()) {
+                        if (!liveSnapshot.isEmpty()) {
+                            List<Map.Entry<Long, String>> liveSeed = serializeLiveFavedDocs(liveSnapshot);
+                            if (!liveSeed.isEmpty()) {
+                                localMap = appendMissingTail(localMap, liveSeed, UNLOCKED_FAVED_STICKERS_LIMIT);
+                            }
+                        }
                         localMap = upsertFront(localMap, docId, b64, UNLOCKED_FAVED_STICKERS_LIMIT);
                         saveLocalFavesLocked(account, localMap);
                     }
@@ -608,15 +520,19 @@ public final class LocalFavedStickers {
         }
     }
 
-    private static List<Map.Entry<Long, String>> snapshotLiveFavedStickers(Object mdc) {
-        List<Map.Entry<Long, String>> seed = new ArrayList<>();
-        if (mdc == null) return seed;
+    private static List<Object> snapshotLiveFavedDocs(Object mdc) {
+        if (mdc == null) return Collections.emptyList();
         Object arrObj = MappedReflect.getObject(mdc, "MediaDataController", "recentStickers");
-        if (!(arrObj instanceof Object[])) return seed;
+        if (!(arrObj instanceof Object[])) return Collections.emptyList();
         Object[] buckets = (Object[]) arrObj;
-        if (buckets.length <= TYPE_FAVE || !(buckets[TYPE_FAVE] instanceof List<?>)) return seed;
+        if (buckets.length <= TYPE_FAVE || !(buckets[TYPE_FAVE] instanceof List<?>)) {
+            return Collections.emptyList();
+        }
+        return new ArrayList<>((List<?>) buckets[TYPE_FAVE]);
+    }
 
-        List<?> faves = (List<?>) buckets[TYPE_FAVE];
+    private static List<Map.Entry<Long, String>> serializeLiveFavedDocs(List<Object> faves) {
+        List<Map.Entry<Long, String>> seed = new ArrayList<>(faves.size());
         for (Object doc : faves) {
             if (doc == null) continue;
             long id = extractDocumentId(doc);
@@ -703,34 +619,61 @@ public final class LocalFavedStickers {
     }
 
     private static LinkedHashMap<Long, String> loadLocalFavesLocked(int account) {
+        LinkedHashMap<Long, String> cached = LOCAL_FAVES_CACHE.get(account);
+        if (cached != null) return new LinkedHashMap<>(cached);
         if (!ConfigPreferences.isInitialized()) return new LinkedHashMap<>();
-        return parseOrderedStickerMap(ConfigPreferences.getString(PREF_LOCAL_FAVES_PREFIX + account));
+        LinkedHashMap<Long, String> parsed = parseOrderedStickerMap(
+                ConfigPreferences.getString(PREF_LOCAL_FAVES_PREFIX + account));
+        LOCAL_FAVES_CACHE.put(account, new LinkedHashMap<>(parsed));
+        return parsed;
     }
 
     private static void saveLocalFavesLocked(int account, LinkedHashMap<Long, String> map) {
+        LinkedHashMap<Long, String> snapshot = map != null ? new LinkedHashMap<>(map) : new LinkedHashMap<>();
+        LOCAL_FAVES_CACHE.put(account, snapshot);
         if (!ConfigPreferences.isInitialized()) return;
-        String key = PREF_LOCAL_FAVES_PREFIX + account;
-        String encoded = serializeOrderedStickerMap(map);
-        if (encoded.isEmpty()) {
-            ConfigPreferences.remove(key);
-        } else {
-            ConfigPreferences.putString(key, encoded);
+        final String key = PREF_LOCAL_FAVES_PREFIX + account;
+        Runnable persist = () -> {
+            String encoded = serializeOrderedStickerMap(snapshot);
+            if (encoded.isEmpty()) {
+                ConfigPreferences.remove(key);
+            } else {
+                ConfigPreferences.putString(key, encoded);
+            }
+        };
+        try {
+            com.magiii.televipnext.core.utils.ModuleStorage.getStorage().post(persist);
+        } catch (Throwable ignored) {
+            persist.run();
         }
     }
 
     private static Set<Long> loadLastCloudIdsLocked(int account) {
+        Set<Long> cached = LAST_CLOUD_IDS_CACHE.get(account);
+        if (cached != null) return new LinkedHashSet<>(cached);
         if (!ConfigPreferences.isInitialized()) return new LinkedHashSet<>();
-        return parseIdSet(ConfigPreferences.getString(PREF_LAST_CLOUD_IDS_PREFIX + account));
+        Set<Long> parsed = parseIdSet(ConfigPreferences.getString(PREF_LAST_CLOUD_IDS_PREFIX + account));
+        LAST_CLOUD_IDS_CACHE.put(account, new LinkedHashSet<>(parsed));
+        return parsed;
     }
 
     private static void saveLastCloudIdsLocked(int account, Set<Long> ids) {
+        Set<Long> snapshot = ids != null ? new LinkedHashSet<>(ids) : new LinkedHashSet<>();
+        LAST_CLOUD_IDS_CACHE.put(account, snapshot);
         if (!ConfigPreferences.isInitialized()) return;
-        String key = PREF_LAST_CLOUD_IDS_PREFIX + account;
-        String encoded = serializeIdSet(ids);
-        if (encoded.isEmpty()) {
-            ConfigPreferences.remove(key);
-        } else {
-            ConfigPreferences.putString(key, encoded);
+        final String key = PREF_LAST_CLOUD_IDS_PREFIX + account;
+        Runnable persist = () -> {
+            String encoded = serializeIdSet(snapshot);
+            if (encoded.isEmpty()) {
+                ConfigPreferences.remove(key);
+            } else {
+                ConfigPreferences.putString(key, encoded);
+            }
+        };
+        try {
+            com.magiii.televipnext.core.utils.ModuleStorage.getStorage().post(persist);
+        } catch (Throwable ignored) {
+            persist.run();
         }
     }
 }

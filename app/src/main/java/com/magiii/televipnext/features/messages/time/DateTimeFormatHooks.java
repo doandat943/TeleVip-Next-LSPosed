@@ -37,7 +37,8 @@ public final class DateTimeFormatHooks {
     private static volatile long lastLocaleCheckNs = 0L;
     private static volatile Locale cachedLocale = null;
 
-    private static final ThreadLocal<Integer> FORMAT_DEPTH = new ThreadLocal<>();
+    private static final String EXTRA_EFFECTIVE_STATE = "tv_dtf_state";
+    private static final ThreadLocal<int[]> FORMAT_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
 
     private static final Pattern NUMERIC_DATE_PATTERN =
             Pattern.compile("[\\d\\u0660-\\u0669\\u06F0-\\u06F9]{1,4}[./][\\d\\u0660-\\u0669\\u06F0-\\u06F9]{1,2}[./][\\d\\u0660-\\u0669\\u06F0-\\u06F9]{1,4}");
@@ -61,18 +62,17 @@ public final class DateTimeFormatHooks {
     private DateTimeFormatHooks() {}
 
     private static void enterFormat() {
-        Integer cur = FORMAT_DEPTH.get();
-        FORMAT_DEPTH.set(cur != null ? cur + 1 : 1);
+        FORMAT_DEPTH.get()[0]++;
     }
 
     private static boolean exitAndCheckOutermost() {
-        Integer cur = FORMAT_DEPTH.get();
-        int next = cur != null ? cur - 1 : 0;
+        int[] cell = FORMAT_DEPTH.get();
+        int next = cell[0] - 1;
         if (next <= 0) {
-            FORMAT_DEPTH.remove();
+            cell[0] = 0;
             return true;
         }
-        FORMAT_DEPTH.set(next);
+        cell[0] = next;
         return false;
     }
 
@@ -106,15 +106,19 @@ public final class DateTimeFormatHooks {
                     BaseMethodHook formatHook = new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
+                            MessageTimeConfig.State st = MessageTimeConfig.load();
+                            if (st == null || !st.isEffective()) return;
+                            param.setObjectExtra(EXTRA_EFFECTIVE_STATE, st);
                             enterFormat();
                         }
 
                         @Override
                         protected void afterMethod(MethodHookParam param) {
+                            Object extra = param.getObjectExtra(EXTRA_EFFECTIVE_STATE);
+                            if (!(extra instanceof MessageTimeConfig.State)) return;
                             boolean outermost = exitAndCheckOutermost();
                             if (!outermost || param.hasThrowable()) return;
-                            MessageTimeConfig.State st = MessageTimeConfig.load();
-                            if (st == null || !st.isEffective()) return;
+                            MessageTimeConfig.State st = (MessageTimeConfig.State) extra;
                             Object res = param.getResult();
                             if (!(res instanceof String)) return;
                             long millis = extractMillis(param.args != null && param.args.length > 0 ? param.args[0] : null);
@@ -165,7 +169,7 @@ public final class DateTimeFormatHooks {
         }
     }
 
-    private static Locale resolveFormattingLocale() {
+    static Locale resolveFormattingLocale() {
         long nowNs = System.nanoTime();
         Locale prev = cachedLocale;
         if (prev != null && (nowNs - lastLocaleCheckNs) < SYSTEM_PREF_CACHE_TTL_NS) {

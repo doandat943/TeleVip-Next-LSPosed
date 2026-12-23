@@ -213,7 +213,7 @@ public final class AiSttEngine {
         long startNs = System.nanoTime();
         try {
             if (isVideoContainerFile(sourceFile)) {
-                tempExtracted = extractAudioTrackToTempM4a(sourceFile, tempCacheDir);
+                tempExtracted = extractAudioTrackToTempM4a(sourceFile, tempCacheDir, handle);
                 if (tempExtracted != null) {
                     audioToUpload = tempExtracted;
                 }
@@ -362,6 +362,10 @@ public final class AiSttEngine {
      * without re-encoding, reducing upload payload size by ~90%.
      */
     public static File extractAudioTrackToTempM4a(File videoFile, File cacheDir) {
+        return extractAudioTrackToTempM4a(videoFile, cacheDir, null);
+    }
+
+    public static File extractAudioTrackToTempM4a(File videoFile, File cacheDir, AiCallHandle handle) {
         if (videoFile == null || !videoFile.isFile()) return null;
         MediaExtractor extractor = null;
         MediaMuxer muxer = null;
@@ -394,6 +398,13 @@ public final class AiSttEngine {
             ByteBuffer buf = ByteBuffer.allocate(256 * 1024);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             while (true) {
+                if (handle != null && handle.isCancelled()) {
+                    if (outFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        outFile.delete();
+                    }
+                    return null;
+                }
                 int sampleSize = extractor.readSampleData(buf, 0);
                 if (sampleSize < 0) break;
                 info.offset = 0;

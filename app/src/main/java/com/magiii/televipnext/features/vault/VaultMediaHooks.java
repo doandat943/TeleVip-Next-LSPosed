@@ -24,6 +24,44 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class VaultMediaHooks {
 
     private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
+    private static final int FILE_CACHE_MAX = 256;
+    private static final long FILE_CACHE_TTL_NS = 15_000_000_000L;
+
+    private static final class FileCheckEntry {
+        final boolean exists;
+        final long expiresAtNs;
+
+        FileCheckEntry(boolean exists, long expiresAtNs) {
+            this.exists = exists;
+            this.expiresAtNs = expiresAtNs;
+        }
+    }
+
+    private static final java.util.Map<String, FileCheckEntry> VAULT_FILE_EXISTS_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, FileCheckEntry>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, FileCheckEntry> eldest) {
+                    return size() > FILE_CACHE_MAX;
+                }
+            });
+
+    static void invalidatePathCache(String path) {
+        if (path != null && !path.isEmpty()) {
+            VAULT_FILE_EXISTS_CACHE.remove(path);
+        }
+    }
+
+    private static boolean vaultFileExistsCached(String path) {
+        long nowNs = System.nanoTime();
+        FileCheckEntry entry = VAULT_FILE_EXISTS_CACHE.get(path);
+        if (entry != null && (nowNs - entry.expiresAtNs) < 0L) {
+            return entry.exists;
+        }
+        File f = new File(path);
+        boolean exists = f.isFile() && f.length() > 0L;
+        VAULT_FILE_EXISTS_CACHE.put(path, new FileCheckEntry(exists, nowNs + FILE_CACHE_TTL_NS));
+        return exists;
+    }
 
     private VaultMediaHooks() {}
 
@@ -74,9 +112,8 @@ public final class VaultMediaHooks {
                             if (existing.isFile() && existing.length() > 0L) return;
                         }
 
-                        File vaultFile = new File(cachedPath);
-                        if (vaultFile.isFile() && vaultFile.length() > 0L) {
-                            param.setResult(vaultFile);
+                        if (vaultFileExistsCached(cachedPath)) {
+                            param.setResult(new File(cachedPath));
                         }
                     } catch (Throwable t) {
                         Logger.e(t);

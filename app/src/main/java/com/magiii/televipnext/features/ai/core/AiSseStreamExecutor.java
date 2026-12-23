@@ -129,7 +129,7 @@ final class AiSseStreamExecutor {
                 return new RoundOutcome(parseJsonObjectOrThrow(nonSse, resolved), "", "", 0, 0);
             }
 
-            JsonObject unwrapped = AiSseParser.unwrapSseEventsToJsonObject(acc.rawEvents, proto);
+            JsonObject unwrapped = acc.buildFinalJsonObject();
             return new RoundOutcome(
                     unwrapped,
                     acc.contentAcc.toString(),

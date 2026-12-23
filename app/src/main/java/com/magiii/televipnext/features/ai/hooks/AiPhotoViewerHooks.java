@@ -74,6 +74,8 @@ public final class AiPhotoViewerHooks {
     private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";
 
     private static final Map<Class<?>, List<Field>> POPUP_CANDIDATE_FIELDS = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Field[]> MSG_OBJ_FIELDS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Field[]> STRING_FIELDS_CACHE = new ConcurrentHashMap<>();
     private static volatile boolean initialized = false;
 
     private AiPhotoViewerHooks() {}
@@ -459,14 +461,24 @@ public final class AiPhotoViewerHooks {
             return mapped;
         }
         try {
-            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (f.getType() == msgObjCls) {
-                        f.setAccessible(true);
-                        Object v = f.get(rawPhotoViewer);
-                        if (v != null) return v;
+            Class<?> cls = rawPhotoViewer.getClass();
+            Field[] fields = MSG_OBJ_FIELDS_CACHE.get(cls);
+            if (fields == null) {
+                List<Field> found = new ArrayList<>();
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (f.getType() == msgObjCls) {
+                            f.setAccessible(true);
+                            found.add(f);
+                        }
                     }
                 }
+                fields = found.toArray(new Field[0]);
+                MSG_OBJ_FIELDS_CACHE.put(cls, fields);
+            }
+            for (Field f : fields) {
+                Object v = f.get(rawPhotoViewer);
+                if (v != null) return v;
             }
         } catch (Throwable t) {
             Logger.w("AiPhotoViewerHooks: findCurrentMessageObject failed: " + t.getMessage());
@@ -476,15 +488,25 @@ public final class AiPhotoViewerHooks {
 
     private static String findCurrentLocalImagePathString(Object rawPhotoViewer) {
         try {
-            for (Field f : rawPhotoViewer.getClass().getDeclaredFields()) {
-                if (f.getType() == String.class) {
-                    f.setAccessible(true);
-                    Object v = f.get(rawPhotoViewer);
-                    if (v instanceof String) {
-                        String s = (String) v;
-                        if (s.startsWith("/") && AiMediaResolver.isSupportedImagePath(s)) {
-                            return s;
-                        }
+            Class<?> cls = rawPhotoViewer.getClass();
+            Field[] fields = STRING_FIELDS_CACHE.get(cls);
+            if (fields == null) {
+                List<Field> found = new ArrayList<>();
+                for (Field f : cls.getDeclaredFields()) {
+                    if (f.getType() == String.class) {
+                        f.setAccessible(true);
+                        found.add(f);
+                    }
+                }
+                fields = found.toArray(new Field[0]);
+                STRING_FIELDS_CACHE.put(cls, fields);
+            }
+            for (Field f : fields) {
+                Object v = f.get(rawPhotoViewer);
+                if (v instanceof String) {
+                    String s = (String) v;
+                    if (s.startsWith("/") && AiMediaResolver.isSupportedImagePath(s)) {
+                        return s;
                     }
                 }
             }

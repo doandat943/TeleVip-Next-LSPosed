@@ -212,7 +212,7 @@ public final class ChatHistoryExporter {
 
         Toast.makeText(activity, Translator.get(Keys.ExportChatHistoryWorking), Toast.LENGTH_SHORT).show();
 
-        Thread exportThread = new Thread(() -> {
+        com.magiii.televipnext.core.utils.ModuleStorage.heavyIo().execute(() -> {
             try {
                 long nowMs = System.currentTimeMillis();
                 List<ExportedMessage> messages = readLocalDialogMessages(
@@ -234,9 +234,7 @@ public final class ChatHistoryExporter {
                 Logger.e(t);
                 showExportToast(activityRef, appCtx, Translator.get(Keys.ExportChatHistoryFailed), Toast.LENGTH_SHORT);
             }
-        }, "tv-chat-export");
-        exportThread.setDaemon(true);
-        exportThread.start();
+        });
     }
 
     private static void showExportToast(
@@ -342,6 +340,7 @@ public final class ChatHistoryExporter {
         final int minDateSec = cfg.resolveMinDateSec(nowSec);
         final int maxDateSec = cfg.resolveMaxDateSec();
         final Set<Integer> seenMids = new HashSet<>();
+        final java.util.Map<Long, String> senderNameCache = new java.util.HashMap<>();
         final List<ExportedMessage> out = new ArrayList<>();
         String[] tables = topicId > 0L
                 ? new String[]{"messages_topics", "messages_v2"}
@@ -414,7 +413,7 @@ public final class ChatHistoryExporter {
                                 }
                                 String text = MappedReflect.getString(raw, "TLRPC$Message", "message");
                                 long senderId = extractSenderId(raw);
-                                String senderName = resolveSenderName(mc, senderId, isOut);
+                                String senderName = resolveSenderNameCached(mc, senderId, isOut, senderNameCache);
                                 boolean deleted = (msg.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
                                 String mediaLabel = extractMediaLabel(raw);
                                 if ((text == null || text.isEmpty()) && mediaLabel.isEmpty()) {
@@ -517,6 +516,17 @@ public final class ChatHistoryExporter {
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    private static String resolveSenderNameCached(
+            MessagesController mc, long senderId, boolean isOut, java.util.Map<Long, String> cache) {
+        if (isOut) return "You";
+        if (mc == null || senderId == 0L) return "";
+        String cached = cache.get(senderId);
+        if (cached != null) return cached;
+        String resolved = resolveSenderName(mc, senderId, false);
+        cache.put(senderId, resolved);
+        return resolved;
     }
 
     private static String resolveSenderName(MessagesController mc, long senderId, boolean isOut) {

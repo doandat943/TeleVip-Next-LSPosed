@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -23,6 +24,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Suppresses Telegram's recurring "Choose your language" suggestion popup ({@code suggested_lang_code})
@@ -34,6 +37,7 @@ public final class SuppressLanguagePopup {
     private static final String KEY_SUGGESTED_LANG = "suggestedLangCode";
 
     private static volatile boolean loaded = false;
+    private static final AtomicBoolean CLEARED_THIS_PROCESS = new AtomicBoolean(false);
 
     private SuppressLanguagePopup() {}
 
@@ -44,7 +48,7 @@ public final class SuppressLanguagePopup {
 
     public static synchronized void init() {
         if (isEnabled()) {
-            clearPersistedSuggestedLanguage();
+            clearPersistedSuggestedLanguage(false);
         }
         if (loaded) {
             return;
@@ -102,7 +106,7 @@ public final class SuppressLanguagePopup {
                             try {
                                 targetField.set(param.thisObject, null);
                             } catch (Throwable ignored) {}
-                            clearPersistedSuggestedLanguage();
+                            clearPersistedSuggestedLanguage(true);
                         }
                     };
                     for (Method m : targets) {
@@ -129,7 +133,7 @@ public final class SuppressLanguagePopup {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (isEnabled()) {
-                                clearPersistedSuggestedLanguage();
+                                clearPersistedSuggestedLanguage(false);
                             }
                         }
                     });
@@ -210,17 +214,42 @@ public final class SuppressLanguagePopup {
         return names;
     }
 
-    private static void clearPersistedSuggestedLanguage() {
-        try {
-            Context ctx = HostApplicationContext.getApplicationContext();
-            if (ctx == null) return;
-            for (String prefName : buildMainConfigPrefNames(UserConfig.getMaxAccountCount())) {
-                SharedPreferences sp = ctx.getSharedPreferences(prefName, Context.MODE_PRIVATE);
-                if (sp != null && sp.contains(KEY_SUGGESTED_LANG)) {
-                    sp.edit().remove(KEY_SUGGESTED_LANG).apply();
+    private static void clearPersistedSuggestedLanguage(boolean force) {
+        if (!force && !CLEARED_THIS_PROCESS.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable task = () -> {
+            try {
+                Context ctx = HostApplicationContext.getApplicationContext();
+                if (ctx == null) return;
+                int maxAccounts = Math.max(1, Math.min(16, UserConfig.getMaxAccountCount()));
+                for (int i = 0; i < maxAccounts; i++) {
+                    if (i > 0) {
+                        if (!UserConfig.isAccountSlotAllocated(i)) {
+                            continue;
+                        }
+                        UserConfig uc = UserConfig.getInstance(i);
+                        if (uc != null && uc.getClientUserId() <= 0L) {
+                            continue;
+                        }
+                    }
+                    String prefName = i == 0 ? PREF_MAINCONFIG : PREF_MAINCONFIG + i;
+                    SharedPreferences sp = ctx.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+                    if (sp != null && sp.contains(KEY_SUGGESTED_LANG)) {
+                        sp.edit().remove(KEY_SUGGESTED_LANG).apply();
+                    }
                 }
+            } catch (Throwable ignored) {
+            }
+        };
+        try {
+            ExecutorService pool = ModuleStorage.ioPool();
+            if (pool != null) {
+                pool.execute(task);
+                return;
             }
         } catch (Throwable ignored) {
         }
+        task.run();
     }
 }

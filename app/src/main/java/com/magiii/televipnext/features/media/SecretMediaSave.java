@@ -48,6 +48,9 @@ public class SecretMediaSave {
 
     public static volatile boolean isEnable = false;
     private static final Object INIT_LOCK = new Object();
+    private static final Object MISSING_FIELD = new Object();
+    private static final Map<String, Object> CLASS_FIELD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final Map<String, File> cachedSecretPaths = Collections.synchronizedMap(
             new LinkedHashMap<String, File>(MAX_CACHED_PATHS, 0.75f, true) {
@@ -540,26 +543,36 @@ public class SecretMediaSave {
     }
 
     private static Field findIntField(Class<?> cls, String preferred, String fallback) {
+        String key = cls.getName() + "|I|" + preferred + "|" + fallback;
+        Object cached = CLASS_FIELD_CACHE.get(key);
+        if (cached != null) return cached instanceof Field ? (Field) cached : null;
         Field f = preferred != null ? ReflectHelper.findFieldIfExists(cls, preferred) : null;
         if (f == null && fallback != null && !fallback.equals(preferred)) {
             f = ReflectHelper.findFieldIfExists(cls, fallback);
         }
         if (f != null && f.getType() == int.class) {
             f.setAccessible(true);
+            CLASS_FIELD_CACHE.put(key, f);
             return f;
         }
+        CLASS_FIELD_CACHE.put(key, MISSING_FIELD);
         return null;
     }
 
     private static Field findObjectField(Class<?> cls, String preferred, String fallback) {
+        String key = cls.getName() + "|O|" + preferred + "|" + fallback;
+        Object cached = CLASS_FIELD_CACHE.get(key);
+        if (cached != null) return cached instanceof Field ? (Field) cached : null;
         Field f = preferred != null ? ReflectHelper.findFieldIfExists(cls, preferred) : null;
         if (f == null && fallback != null && !fallback.equals(preferred)) {
             f = ReflectHelper.findFieldIfExists(cls, fallback);
         }
         if (f != null && !f.getType().isPrimitive()) {
             f.setAccessible(true);
+            CLASS_FIELD_CACHE.put(key, f);
             return f;
         }
+        CLASS_FIELD_CACHE.put(key, MISSING_FIELD);
         return null;
     }
 

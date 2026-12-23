@@ -33,6 +33,15 @@ public final class CallAudioMixer {
     private long droppedMicSamples = 0L;
     private final Resampler micResampler = new Resampler();
     private final Resampler speakerResampler = new Resampler();
+    private short[] scratchMic = new short[0];
+    private short[] scratchMonoOut = new short[0];
+    private short[] scratchStereoOut = new short[0];
+
+    private static short[] ensureCapacity(short[] buf, int needed) {
+        if (buf.length >= needed) return buf;
+        int next = Math.max(needed, buf.length * 2);
+        return new short[next];
+    }
 
     public CallAudioMixer(Sink sink, int mixMode) {
         this.sink = sink;
@@ -60,9 +69,9 @@ public final class CallAudioMixer {
         }
         if (held > ALONE_THRESHOLD) {
             int alone = held - PRIME_SAMPLES;
-            short[] micAlone = new short[alone];
-            takeMic(micAlone, alone);
-            emitFrames(micAlone, null, alone);
+            scratchMic = ensureCapacity(scratchMic, alone);
+            takeMic(scratchMic, alone);
+            emitFrames(scratchMic, alone, null, 0, alone);
         }
     }
 
@@ -71,25 +80,28 @@ public final class CallAudioMixer {
         short[] spk = speakerResampler.resample(pcm16LeToMono(pcm, length, channels), rate);
         if (spk.length == 0) return;
         short[] micSlice = null;
+        int micCount = 0;
         if (primed) {
             int takeCount = Math.min(spk.length, held);
             if (takeCount > 0) {
-                micSlice = new short[takeCount];
-                takeMic(micSlice, takeCount);
+                scratchMic = ensureCapacity(scratchMic, takeCount);
+                takeMic(scratchMic, takeCount);
+                micSlice = scratchMic;
+                micCount = takeCount;
             }
             if (takeCount < spk.length) {
                 primed = false;
             }
         }
-        emitFrames(micSlice, spk, spk.length);
+        emitFrames(micSlice, micCount, spk, spk.length, spk.length);
     }
 
     public void flush() throws IOException {
         if (held <= 0) return;
-        short[] rem = new short[held];
         int count = held;
-        takeMic(rem, count);
-        emitFrames(rem, null, count);
+        scratchMic = ensureCapacity(scratchMic, count);
+        takeMic(scratchMic, count);
+        emitFrames(scratchMic, count, null, 0, count);
     }
 
     public long getWrittenFrames() {
@@ -100,23 +112,24 @@ public final class CallAudioMixer {
         return droppedMicSamples;
     }
 
-    private void emitFrames(short[] mic, short[] speaker, int frames) throws IOException {
+    private void emitFrames(short[] mic, int micLen, short[] speaker, int speakerLen, int frames) throws IOException {
         if (frames <= 0 || sink == null) return;
         if (!stereoSplit) {
-            short[] mono = new short[frames];
+            scratchMonoOut = ensureCapacity(scratchMonoOut, frames);
             for (int i = 0; i < frames; i++) {
-                int m = (mic != null && i < mic.length) ? mic[i] : 0;
-                int s = (speaker != null && i < speaker.length) ? speaker[i] : 0;
-                mono[i] = clampShort(m + s);
+                int m = (mic != null && i < micLen) ? mic[i] : 0;
+                int s = (speaker != null && i < speakerLen) ? speaker[i] : 0;
+                scratchMonoOut[i] = clampShort(m + s);
             }
-            sink.write(mono, frames);
+            sink.write(scratchMonoOut, frames);
         } else {
-            short[] stereo = new short[frames * 2];
+            int outCount = frames * 2;
+            scratchStereoOut = ensureCapacity(scratchStereoOut, outCount);
             for (int i = 0; i < frames; i++) {
-                stereo[i * 2] = (mic != null && i < mic.length) ? mic[i] : 0;
-                stereo[i * 2 + 1] = (speaker != null && i < speaker.length) ? speaker[i] : 0;
+                scratchStereoOut[i * 2] = (mic != null && i < micLen) ? mic[i] : 0;
+                scratchStereoOut[i * 2 + 1] = (speaker != null && i < speakerLen) ? speaker[i] : 0;
             }
-            sink.write(stereo, frames * 2);
+            sink.write(scratchStereoOut, outCount);
         }
         writtenFrames += frames;
     }

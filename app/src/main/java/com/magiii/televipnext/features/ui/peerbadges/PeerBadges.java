@@ -66,11 +66,13 @@ public final class PeerBadges {
     static final int BIND_UPDATE = 1;
     static final int BIND_REMOVE = -1;
 
-    private static final long AVATAR_BADGE_CACHE_TTL_MS = 1500L;
+    private static final long AVATAR_BADGE_CACHE_TTL_MS = 15_000L;
     private static final int MAX_AVATAR_BADGE_CACHE = 128;
 
     private static volatile boolean initialized = false;
     private static volatile int badgeCacheGen = 1;
+    private static volatile int profileHeaderGen = 1;
+    private static volatile boolean hasOffMainPeerWrites = false;
     private static volatile Class<?> cachedAvatarDrawableClass;
     private static volatile boolean avatarDrawableClassChecked = false;
     private static volatile boolean hasProfileHeaderContainers = false;
@@ -81,6 +83,57 @@ public final class PeerBadges {
     /** Maps bound ImageReceiver instances to their signed Telegram dialogId (+userId / -chatId). */
     private static final Map<Object, Long> IMAGE_RECEIVER_PEER_ID =
             Collections.synchronizedMap(new WeakHashMap<>());
+    /** Lock-free UI-thread mirror of bound ImageReceiver peer IDs when no off-main writes occurred. */
+    private static final WeakHashMap<Object, Long> MAIN_IMAGE_RECEIVER_PEER_ID = new WeakHashMap<>();
+
+    private static final class CachedHostFlag {
+        final WeakReference<ViewParent> parentRef;
+        final int profileHeaderGen;
+        final boolean excluded;
+
+        CachedHostFlag(ViewParent parent, int profileHeaderGen, boolean excluded) {
+            this.parentRef = parent != null ? new WeakReference<>(parent) : null;
+            this.profileHeaderGen = profileHeaderGen;
+            this.excluded = excluded;
+        }
+    }
+
+    /** UI-thread cache for isExcludedAvatarHost keyed by (View, ViewParent, profileHeaderGen). */
+    private static final WeakHashMap<View, CachedHostFlag> MAIN_EXCLUDED_HOST_CACHE = new WeakHashMap<>();
+
+    private static void putPeerId(Object ir, long dialogId) {
+        if (MainThread.isMainThread()) {
+            MAIN_IMAGE_RECEIVER_PEER_ID.put(ir, dialogId);
+            if (hasOffMainPeerWrites) {
+                IMAGE_RECEIVER_PEER_ID.put(ir, dialogId);
+            }
+        } else {
+            hasOffMainPeerWrites = true;
+            IMAGE_RECEIVER_PEER_ID.put(ir, dialogId);
+        }
+    }
+
+    private static void removePeerId(Object ir) {
+        if (MainThread.isMainThread()) {
+            MAIN_IMAGE_RECEIVER_PEER_ID.remove(ir);
+            if (hasOffMainPeerWrites) {
+                IMAGE_RECEIVER_PEER_ID.remove(ir);
+            }
+        } else {
+            hasOffMainPeerWrites = true;
+            IMAGE_RECEIVER_PEER_ID.remove(ir);
+        }
+    }
+
+    private static Long getPeerId(Object ir) {
+        if (MainThread.isMainThread()) {
+            Long mainHit = MAIN_IMAGE_RECEIVER_PEER_ID.get(ir);
+            if (mainHit != null || !hasOffMainPeerWrites) {
+                return mainHit;
+            }
+        }
+        return IMAGE_RECEIVER_PEER_ID.get(ir);
+    }
     /** Weakly tracks recently badged avatar views for instant invalidation on Settings toggles. */
     private static final Map<View, Boolean> LIVE_AVATAR_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -177,6 +230,7 @@ public final class PeerBadges {
             MainThread.post(() -> {
                 AVATAR_BADGE_CACHE.clear();
                 RECENT_AVATAR_VIEW_GEN.clear();
+                MAIN_EXCLUDED_HOST_CACHE.clear();
                 List<Object> profiles;
                 synchronized (LIVE_PROFILES) {
                     profiles = new ArrayList<>(LIVE_PROFILES.keySet());
@@ -355,9 +409,9 @@ public final class PeerBadges {
                 if (param.thisObject == null || param.args == null || param.args.length < 2) return;
                 long dialogId = PeerBadgeSnapshotExtractor.extractDialogIdFromEntity(param.args[0]);
                 if (dialogId != 0L) {
-                    IMAGE_RECEIVER_PEER_ID.put(param.thisObject, dialogId);
+                    putPeerId(param.thisObject, dialogId);
                 } else {
-                    IMAGE_RECEIVER_PEER_ID.remove(param.thisObject);
+                    removePeerId(param.thisObject);
                 }
             }
 
@@ -382,6 +436,19 @@ public final class PeerBadges {
                     Integer depth = SET_USER_OR_CHAT_DEPTH.get();
                     if (depth != null && depth > 0) return;
 
+                    Object parentObj = (param.args != null && param.args.length > 9) ? param.args[9] : null;
+                    Config cfg = PeerBadgesConfig.getCached();
+                    boolean avatarEnabled = cfg.hasAnyActiveWork() && cfg.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR);
+                    if (!avatarEnabled) {
+                        if (getPeerId(ir) != null) {
+                            removePeerId(ir);
+                        }
+                        return;
+                    }
+                    if (parentObj == null && getPeerId(ir) == null) {
+                        return;
+                    }
+
                     PeerBadgeSnapshotExtractor.ensureImageReceiverReflection(ir);
                     View parentView = PeerBadgeSnapshotExtractor.readImageReceiverParentView(ir);
                     if (parentView != null) {
@@ -395,7 +462,6 @@ public final class PeerBadges {
                     Object thumbLoc = (param.args != null && param.args.length > 2) ? param.args[2] : null;
                     Object mediaLoc = (param.args != null && param.args.length > 4) ? param.args[4] : null;
                     Object thumb = (param.args != null && param.args.length > 6) ? param.args[6] : null;
-                    Object parentObj = (param.args != null && param.args.length > 9) ? param.args[9] : null;
 
                     long parentDialogId = PeerBadgeSnapshotExtractor.extractDialogIdFromEntity(parentObj);
                     int action = decideMasterSetImageBinding(
@@ -408,9 +474,9 @@ public final class PeerBadges {
                         // Covers direct avatar loads (setImage(..., thumb, userOrChat)) and
                         // ImageReceiver#setBackupImage() attach reloads where thumb is strippedBitmap
                         // (BitmapDrawable) rather than AvatarDrawable.
-                        IMAGE_RECEIVER_PEER_ID.put(ir, parentDialogId);
+                        putPeerId(ir, parentDialogId);
                     } else if (action == BIND_REMOVE) {
-                        IMAGE_RECEIVER_PEER_ID.remove(ir);
+                        removePeerId(ir);
                     }
                 }
             });
@@ -440,7 +506,7 @@ public final class PeerBadges {
                     }
                 }
 
-                Long dialogIdObj = IMAGE_RECEIVER_PEER_ID.get(ir);
+                Long dialogIdObj = getPeerId(ir);
                 if (dialogIdObj == null) return;
                 long dialogId = dialogIdObj;
                 if (dialogId == 0L) return;
@@ -546,6 +612,26 @@ public final class PeerBadges {
 
     private static boolean isExcludedAvatarHost(View parentView) {
         if (parentView == null) return false;
+        boolean onMain = MainThread.isMainThread();
+        ViewParent curParent = parentView.getParent();
+        int curHeaderGen = profileHeaderGen;
+        if (onMain) {
+            CachedHostFlag cached = MAIN_EXCLUDED_HOST_CACHE.get(parentView);
+            if (cached != null && cached.profileHeaderGen == curHeaderGen) {
+                ViewParent cachedParent = cached.parentRef != null ? cached.parentRef.get() : null;
+                if (cachedParent == curParent) {
+                    return cached.excluded;
+                }
+            }
+        }
+        boolean excluded = computeExcludedAvatarHost(parentView, curParent);
+        if (onMain) {
+            MAIN_EXCLUDED_HOST_CACHE.put(parentView, new CachedHostFlag(curParent, curHeaderGen, excluded));
+        }
+        return excluded;
+    }
+
+    private static boolean computeExcludedAvatarHost(View parentView, ViewParent vp) {
         Class<?> cls = parentView.getClass();
 
         // Exclude inline message/media/quote/forwarded ImageReceivers hosted by ChatMessageCell;
@@ -564,7 +650,6 @@ public final class PeerBadges {
             return true;
         }
         if (hasProfileHeaderContainers) {
-            ViewParent vp = parentView.getParent();
             if (vp instanceof ViewGroup && PROFILE_HEADER_CONTAINERS.containsKey(vp)) {
                 return true;
             }
@@ -861,7 +946,9 @@ public final class PeerBadges {
                 return;
             }
             ViewGroup contentView = (ViewGroup) anchorParentCandidate.getParent();
-            PROFILE_HEADER_CONTAINERS.put(contentView, Boolean.TRUE);
+            if (PROFILE_HEADER_CONTAINERS.put(contentView, Boolean.TRUE) == null) {
+                profileHeaderGen++;
+            }
             hasProfileHeaderContainers = true;
 
             Config cfg = PeerBadgesConfig.getCached();

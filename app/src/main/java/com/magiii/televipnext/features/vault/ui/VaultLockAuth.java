@@ -21,6 +21,8 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.features.vault.VaultLockConfig;
@@ -28,6 +30,7 @@ import com.magiii.televipnext.features.vault.VaultLockSession;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Self-contained PIN pad &amp; Biometric authentication dialogs for optional Vault Lock.
@@ -207,7 +210,9 @@ public final class VaultLockAuth {
             }
         };
 
+        final AtomicBoolean verifying = new AtomicBoolean(false);
         Runnable submit = () -> {
+            if (verifying.get()) return;
             String pin = entered.toString();
             if (!VaultLockConfig.isValidPinFormat(pin)) {
                 statusTv.setTextColor(Color.rgb(229, 72, 77));
@@ -219,33 +224,56 @@ public final class VaultLockAuth {
                 if (onCreated != null) onCreated.onPinCreated(pin);
                 return;
             }
+            if (!verifying.compareAndSet(false, true)) return;
+            final VaultLockConfig.State st = VaultLockConfig.load(activity).copy();
+            final long now = System.currentTimeMillis();
+            statusTv.setTextColor(p.textSecondary);
+            statusTv.setText("\u2026");
 
-            VaultLockConfig.State st = VaultLockConfig.load(activity).copy();
-            long now = System.currentTimeMillis();
-            int res = VaultLockConfig.evaluatePinAttempt(st, pin, now);
-            VaultLockConfig.save(activity, st);
-
-            if (res == VaultLockConfig.AUTH_OK) {
-                if (dlgRef[0] != null) dlgRef[0].dismiss();
-                if (onVerified != null) onVerified.run();
-            } else if (res == VaultLockConfig.AUTH_LOCKED_OUT) {
-                long secs = Math.max(1L, (VaultLockConfig.getRemainingLockoutMs(st, now) + 999L) / 1000L);
-                entered.setLength(0);
-                refreshDots.run();
-                statusTv.setTextColor(Color.rgb(229, 72, 77));
-                statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
-            } else {
-                entered.setLength(0);
-                refreshDots.run();
-                statusTv.setTextColor(Color.rgb(229, 72, 77));
-                long rem = VaultLockConfig.getRemainingLockoutMs(st, now);
-                if (rem > 0L) {
-                    long secs = Math.max(1L, (rem + 999L) / 1000L);
-                    statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
-                } else {
-                    statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
+            ModuleStorage.ioPool().execute(() -> {
+                final int res;
+                try {
+                    res = VaultLockConfig.evaluatePinAttempt(st, pin, now);
+                    VaultLockConfig.save(activity, st);
+                } catch (Throwable t) {
+                    Logger.e(t);
+                    verifying.set(false);
+                    MainThread.post(() -> {
+                        if (!activity.isFinishing()) {
+                            entered.setLength(0);
+                            refreshDots.run();
+                            statusTv.setTextColor(Color.rgb(229, 72, 77));
+                            statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
+                        }
+                    });
+                    return;
                 }
-            }
+                MainThread.post(() -> {
+                    verifying.set(false);
+                    if (activity.isFinishing()) return;
+                    if (res == VaultLockConfig.AUTH_OK) {
+                        if (dlgRef[0] != null) dlgRef[0].dismiss();
+                        if (onVerified != null) onVerified.run();
+                    } else if (res == VaultLockConfig.AUTH_LOCKED_OUT) {
+                        long secs = Math.max(1L, (VaultLockConfig.getRemainingLockoutMs(st, now) + 999L) / 1000L);
+                        entered.setLength(0);
+                        refreshDots.run();
+                        statusTv.setTextColor(Color.rgb(229, 72, 77));
+                        statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
+                    } else {
+                        entered.setLength(0);
+                        refreshDots.run();
+                        statusTv.setTextColor(Color.rgb(229, 72, 77));
+                        long rem = VaultLockConfig.getRemainingLockoutMs(st, now);
+                        if (rem > 0L) {
+                            long secs = Math.max(1L, (rem + 999L) / 1000L);
+                            statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
+                        } else {
+                            statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
+                        }
+                    }
+                });
+            });
         };
 
         String[][] rows = {

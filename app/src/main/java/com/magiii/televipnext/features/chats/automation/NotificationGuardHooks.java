@@ -34,6 +34,55 @@ import com.magiii.televipnext.core.utils.MainThread;
 public final class NotificationGuardHooks {
 
     private static volatile boolean initialized = false;
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, MutedMethodPlan> MUTED_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final class MutedMethodPlan {
+        final Method m3;
+        final Method m2;
+        final Method m1;
+
+        MutedMethodPlan(Method m3, Method m2, Method m1) {
+            this.m3 = m3;
+            this.m2 = m2;
+            this.m1 = m1;
+        }
+    }
+
+    private static MutedMethodPlan resolveMutedMethodPlan(Class<?> mcCls) {
+        MutedMethodPlan cached = MUTED_METHOD_CACHE.get(mcCls);
+        if (cached != null) return cached;
+        Method m3 = null, m2 = null, m1 = null;
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
+        String mapped = Obfuscate.getMethodName("MessagesController", "isDialogMuted");
+        for (String name : new String[]{mapped, "isDialogMuted"}) {
+            if (name == null || name.isEmpty()) continue;
+            if (m3 == null && chatCls != null) {
+                Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class, long.class, chatCls);
+                if (cand != null && cand.getReturnType() == boolean.class) {
+                    cand.setAccessible(true);
+                    m3 = cand;
+                }
+            }
+            if (m2 == null) {
+                Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class, long.class);
+                if (cand != null && cand.getReturnType() == boolean.class) {
+                    cand.setAccessible(true);
+                    m2 = cand;
+                }
+            }
+            if (m1 == null) {
+                Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class);
+                if (cand != null && cand.getReturnType() == boolean.class) {
+                    cand.setAccessible(true);
+                    m1 = cand;
+                }
+            }
+        }
+        MutedMethodPlan plan = new MutedMethodPlan(m3, m2, m1);
+        MUTED_METHOD_CACHE.put(mcCls, plan);
+        return plan;
+    }
 
     private NotificationGuardHooks() {}
 
@@ -92,14 +141,15 @@ public final class NotificationGuardHooks {
                         MessagesController mc = MessagesController.getInstance(account);
                         if (mc == null) return;
 
-                        // Rule A: Ignore mentions/replies in muted groups/channels (keeps observer pipeline intact)
-                        if (cfg.ignoreMentionsInMuted) {
-                            ctx.suppressNotificationMatching(msgObj -> {
-                                if (msgObj == null) return false;
-                                Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
-                                if (owner == null) return false;
-                                long did = MessageObject.resolveDialogId(msgObj, owner);
-                                if (did >= 0L) return false;
+                        // Single-pass filter evaluating both muted-mention and non-contact DM rules
+                        final boolean checkMutedMentions = cfg.ignoreMentionsInMuted;
+                        final boolean checkNonContacts = cfg.silenceNonContacts;
+                        ctx.suppressNotificationMatching(msgObj -> {
+                            if (msgObj == null) return false;
+                            Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+                            if (owner == null) return false;
+                            long did = MessageObject.resolveDialogId(msgObj, owner);
+                            if (checkMutedMentions && did < 0L) {
                                 Object replyTo = MappedReflect.getObject(owner, "TLRPC$Message", "reply_to");
                                 boolean forumTopic = replyTo != null && MappedReflect.getBoolean(
                                         replyTo, "TLRPC$MessageReplyHeader", "forum_topic", false);
@@ -111,19 +161,12 @@ public final class NotificationGuardHooks {
                                         replyTo != null, forumTopic, replyToMsgId, replyToTopId);
                                 boolean muted = isDialogMuted(mc, did, rt.topicId);
                                 boolean mentioned = MappedReflect.getBoolean(owner, "TLRPC$Message", "mentioned", false);
-                                return NotificationGuardConfig.shouldSuppressMutedMention(
-                                        cfg, did, muted, mentioned || rt.isReply);
-                            });
-                        }
-
-                        // Rule B: Silence non-contact DMs (keeps bots, contacts, reminders, 777000 audible & observer intact)
-                        if (cfg.silenceNonContacts) {
-                            ctx.suppressNotificationMatching(msgObj -> {
-                                if (msgObj == null) return false;
-                                Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
-                                if (owner == null) return false;
-                                long did = MessageObject.resolveDialogId(msgObj, owner);
-                                if (did <= 0L) return false;
+                                if (NotificationGuardConfig.shouldSuppressMutedMention(
+                                        cfg, did, muted, mentioned || rt.isReply)) {
+                                    return true;
+                                }
+                            }
+                            if (checkNonContacts && did > 0L) {
                                 Object user = mc.getUser(did);
                                 boolean isContact = user != null && (MappedReflect.getBoolean(user, "TLRPC$User", "contact", false)
                                         || MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false));
@@ -131,8 +174,9 @@ public final class NotificationGuardHooks {
                                 boolean isSupport = user != null && MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
                                 return NotificationGuardConfig.shouldSilenceNonContact(
                                         cfg, did, selfId, isContact, isBot, isSupport);
-                            });
-                        }
+                            }
+                            return false;
+                        });
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
@@ -189,27 +233,15 @@ public final class NotificationGuardHooks {
         Object rawMc = mc != null ? mc.getMessagesController() : null;
         if (rawMc != null) {
             try {
-                Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
-                String mapped = Obfuscate.getMethodName("MessagesController", "isDialogMuted");
-                for (String name : new String[]{mapped, "isDialogMuted"}) {
-                    if (name == null || name.isEmpty()) continue;
-                    if (chatCls != null) {
-                        Method m3 = ReflectHelper.findMethodExactIfExists(
-                                rawMc.getClass(), name, long.class, long.class, chatCls);
-                        if (m3 != null && m3.getReturnType() == boolean.class) {
-                            return Boolean.TRUE.equals(m3.invoke(rawMc, dialogId, topicId, null));
-                        }
-                    }
-                    Method m2 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class, long.class);
-                    if (m2 != null && m2.getReturnType() == boolean.class) {
-                        return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, topicId));
-                    }
-                    if (topicId == 0L) {
-                        Method m1 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class);
-                        if (m1 != null && m1.getReturnType() == boolean.class) {
-                            return Boolean.TRUE.equals(m1.invoke(rawMc, dialogId));
-                        }
-                    }
+                MutedMethodPlan plan = resolveMutedMethodPlan(rawMc.getClass());
+                if (plan.m3 != null) {
+                    return Boolean.TRUE.equals(plan.m3.invoke(rawMc, dialogId, topicId, null));
+                }
+                if (plan.m2 != null) {
+                    return Boolean.TRUE.equals(plan.m2.invoke(rawMc, dialogId, topicId));
+                }
+                if (topicId == 0L && plan.m1 != null) {
+                    return Boolean.TRUE.equals(plan.m1.invoke(rawMc, dialogId));
                 }
             } catch (Throwable ignored) {}
         }

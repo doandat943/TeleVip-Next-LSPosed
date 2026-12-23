@@ -33,7 +33,10 @@ final class ProxyScraperReflect {
         Method notifyDataSetChanged;
     }
 
+    private static final Object MISSING_FIELD = new Object();
     private static final Map<Class<?>, AdapterMethods> ADAPTER_METHOD_CACHE =
+            Collections.synchronizedMap(new HashMap<>());
+    private static final Map<Class<?>, Object> VH_ITEM_VIEW_FIELD_CACHE =
             Collections.synchronizedMap(new HashMap<>());
 
     private ProxyScraperReflect() {}
@@ -341,16 +344,28 @@ final class ProxyScraperReflect {
 
     static View extractViewHolderItemView(Object holder) {
         if (holder == null) return null;
-        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == View.class) {
-                    try {
+        Class<?> cls = holder.getClass();
+        Object cached = VH_ITEM_VIEW_FIELD_CACHE.get(cls);
+        if (cached == null) {
+            Field found = null;
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == View.class) {
                         f.setAccessible(true);
-                        Object v = f.get(holder);
-                        if (v instanceof View) return (View) v;
-                    } catch (Throwable ignored) {}
+                        found = f;
+                        break;
+                    }
                 }
+                if (found != null) break;
             }
+            cached = found != null ? found : MISSING_FIELD;
+            VH_ITEM_VIEW_FIELD_CACHE.put(cls, cached);
+        }
+        if (cached instanceof Field) {
+            try {
+                Object v = ((Field) cached).get(holder);
+                if (v instanceof View) return (View) v;
+            } catch (Throwable ignored) {}
         }
         return null;
     }

@@ -23,7 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -60,7 +60,22 @@ final class OnDeviceLangDetector {
             });
 
     private static final Object INFLIGHT_LOCK = new Object();
-    private static final Map<String, List<Runnable>> INFLIGHT_WAITERS = new HashMap<>();
+    private static final long WAITER_TTL_NS = 15_000_000_000L;
+    private static final Map<String, WaiterBucket> INFLIGHT_WAITERS = new HashMap<>();
+
+    private static final class WaiterBucket {
+        final long createdAtNs;
+        final List<Runnable> callbacks = new ArrayList<>(2);
+
+        WaiterBucket(long createdAtNs) {
+            this.createdAtNs = createdAtNs;
+        }
+    }
+
+    private static void pruneStaleWaitersLocked(long nowNs) {
+        if (INFLIGHT_WAITERS.size() < 8) return;
+        INFLIGHT_WAITERS.values().removeIf(b -> (nowNs - b.createdAtNs) >= WAITER_TTL_NS);
+    }
 
     private static volatile ExecutorService executor;
     private static volatile Backend backendOverride;
@@ -104,18 +119,20 @@ final class OnDeviceLangDetector {
                 }
                 return;
             }
-            List<Runnable> waiters = INFLIGHT_WAITERS.get(textKey);
-            if (waiters != null) {
-                if (onResolved != null && waiters.size() < 16) {
-                    waiters.add(onResolved);
+            long nowNs = System.nanoTime();
+            pruneStaleWaitersLocked(nowNs);
+            WaiterBucket bucket = INFLIGHT_WAITERS.get(textKey);
+            if (bucket != null && (nowNs - bucket.createdAtNs) < WAITER_TTL_NS) {
+                if (onResolved != null && bucket.callbacks.size() < 16) {
+                    bucket.callbacks.add(onResolved);
                 }
                 shouldLaunch = false;
             } else {
-                waiters = new ArrayList<>(2);
+                bucket = new WaiterBucket(nowNs);
                 if (onResolved != null) {
-                    waiters.add(onResolved);
+                    bucket.callbacks.add(onResolved);
                 }
-                INFLIGHT_WAITERS.put(textKey, waiters);
+                INFLIGHT_WAITERS.put(textKey, bucket);
                 shouldLaunch = true;
             }
         }
@@ -141,12 +158,13 @@ final class OnDeviceLangDetector {
     static void complete(String textKey, String rawLang) {
         String base = BubbleLangDetector.toBaseLangCode(rawLang);
         String finalLang = (!base.isEmpty() && !"und".equals(base)) ? base : "und";
-        List<Runnable> waiters;
+        WaiterBucket bucket;
         synchronized (INFLIGHT_LOCK) {
             CACHE.put(textKey, finalLang);
-            waiters = INFLIGHT_WAITERS.remove(textKey);
+            bucket = INFLIGHT_WAITERS.remove(textKey);
         }
-        if (waiters == null || waiters.isEmpty()) return;
+        if (bucket == null || bucket.callbacks.isEmpty()) return;
+        List<Runnable> waiters = bucket.callbacks;
         if (dispatchDirectForTests) {
             for (int i = 0; i < waiters.size(); i++) {
                 try {
@@ -327,11 +345,7 @@ final class OnDeviceLangDetector {
         if (ex != null) return ex;
         synchronized (OnDeviceLangDetector.class) {
             if (executor == null) {
-                executor = Executors.newSingleThreadExecutor(r -> {
-                    Thread t = new Thread(r, "tv-langid");
-                    t.setDaemon(true);
-                    return t;
-                });
+                executor = ModuleStorage.newTimeoutDaemonPool(1, 45L, "tv-langid-");
             }
             return executor;
         }

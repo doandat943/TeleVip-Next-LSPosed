@@ -5,6 +5,7 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.classes.TlClassDispatch;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -23,7 +24,7 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
-import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -243,35 +244,49 @@ public class EditOnlineTextView {
         }
     }
 
+    private enum UpdateKind {
+        USER_STATUS,
+        USER_TYPING,
+        CHAT_USER_TYPING,
+        CHANNEL_USER_TYPING,
+        EDIT_MESSAGE,
+        EDIT_CHANNEL_MESSAGE,
+        NEW_MESSAGE,
+        NEW_CHANNEL_MESSAGE
+    }
+
+    private static final TlClassDispatch<UpdateKind> UPDATE_DISPATCH = TlClassDispatch.<UpdateKind>builder()
+            .add(ClassNames.TL_UPDATE_USER_STATUS, "TL_updateUserStatus", UpdateKind.USER_STATUS)
+            .add(ClassNames.TL_UPDATE_USER_TYPING, "TL_updateUserTyping", UpdateKind.USER_TYPING)
+            .add(ClassNames.TL_UPDATE_CHAT_USER_TYPING, "TL_updateChatUserTyping", UpdateKind.CHAT_USER_TYPING)
+            .add(ClassNames.TL_UPDATE_CHANNEL_USER_TYPING, "TL_updateChannelUserTyping", UpdateKind.CHANNEL_USER_TYPING)
+            .add(ClassNames.TL_UPDATE_EDIT_MESSAGE, "TL_updateEditMessage", UpdateKind.EDIT_MESSAGE)
+            .add(ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE, "TL_updateEditChannelMessage", UpdateKind.EDIT_CHANNEL_MESSAGE)
+            .add(ClassNames.TL_UPDATE_NEW_MESSAGE, "TL_updateNewMessage", UpdateKind.NEW_MESSAGE)
+            .add(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, "TL_updateNewChannelMessage", UpdateKind.NEW_CHANNEL_MESSAGE)
+            .build();
+
     private static void installProcessUpdatesObserver() {
-        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return;
-        String methodName = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-        if (methodName == null || methodName.isEmpty()) return;
+        UpdateArrayPipeline.registerAfter("observed_last_seen", UpdateArrayPipeline.PRIORITY_OBSERVED_LAST_SEEN, ctx -> {
+            if (!isObservedLastSeenEnabled()) return;
+            try {
+                int account = ctx.getAccount();
+                UserConfig uc = UserConfig.getInstance(account);
+                long selfId = uc != null ? uc.getClientUserId() : 0L;
+                MessagesController mc = ctx.messagesController != null
+                        ? new MessagesController(ctx.messagesController)
+                        : MessagesController.getInstance(account);
+                long nowSec = System.currentTimeMillis() / 1000L;
 
-        XposedCompat.hookAllMethods(mcCls, methodName, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (!isObservedLastSeenEnabled()) return;
-                if (param.args == null || param.args.length == 0) return;
-                try {
-                    int account = MessagesStorage.resolveAccountFromController(param.thisObject);
-                    if (account < 0) account = UserConfig.getSelectedAccount();
-                    UserConfig uc = UserConfig.getInstance(account);
-                    long selfId = uc != null ? uc.getClientUserId() : 0L;
-                    MessagesController mc = param.thisObject != null
-                            ? new MessagesController(param.thisObject)
-                            : MessagesController.getInstance(account);
-                    long nowSec = System.currentTimeMillis() / 1000L;
-
-                    if (param.args[0] instanceof List) {
-                        observeUpdates((List<?>) param.args[0], mc, selfId, nowSec);
-                    }
-                    if (param.args.length > 1 && param.args[1] instanceof List) {
-                        observeUsers((List<?>) param.args[1], selfId, nowSec);
-                    }
-                } catch (Throwable ignored) {
+                List<?> updates = ctx.getUpdatesAsList();
+                if (updates != null) {
+                    observeUpdates(updates, mc, selfId, nowSec);
                 }
+                List<?> users = ctx.getUsers();
+                if (users != null) {
+                    observeUsers(users, selfId, nowSec);
+                }
+            } catch (Throwable ignored) {
             }
         });
     }
@@ -279,57 +294,68 @@ public class EditOnlineTextView {
     private static void observeUpdates(List<?> updates, MessagesController mc, long selfId, long nowSec) {
         for (int i = 0, n = updates.size(); i < n; i++) {
             Object upd = updates.get(i);
-            if (upd == null) continue;
+            UpdateKind kind = UPDATE_DISPATCH.classify(upd);
+            if (kind == null) continue;
 
-            if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_USER_STATUS, "TL_updateUserStatus")) {
-                long uid = MappedReflect.getLong(upd, "TL_updateUserStatus", "user_id", 0L);
-                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
-                    Object st = MappedReflect.getObject(upd, "TL_updateUserStatus", "status");
-                    recordFromStatusObject(uid, st, nowSec);
-                }
-            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_USER_TYPING, "TL_updateUserTyping")) {
-                long uid = MappedReflect.getLong(upd, "TL_updateUserTyping", "user_id", 0L);
-                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
-                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
-                }
-            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_CHAT_USER_TYPING, "TL_updateChatUserTyping")) {
-                Object peer = MappedReflect.getObject(upd, "TL_updateChatUserTyping", "from_id");
-                long uid = extractPeerUserId(peer);
-                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
-                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
-                }
-            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_CHANNEL_USER_TYPING, "TL_updateChannelUserTyping")) {
-                Object peer = MappedReflect.getObject(upd, "TL_updateChannelUserTyping", "from_id");
-                long uid = extractPeerUserId(peer);
-                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
-                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
-                }
-            } else {
-                boolean isEdit = false;
-                Object msg = null;
-                if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_MESSAGE, "TL_updateEditMessage")) {
-                    isEdit = true;
-                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateEditMessage", "message");
-                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE, "TL_updateEditChannelMessage")) {
-                    isEdit = true;
-                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateEditChannelMessage", "message");
-                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_MESSAGE, "TL_updateNewMessage")) {
-                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateNewMessage", "message");
-                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, "TL_updateNewChannelMessage")) {
-                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateNewChannelMessage", "message");
-                }
-                if (msg != null && !MappedReflect.getBoolean(msg, "TLRPC$Message", "out", false)) {
-                    long senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "from_id"));
-                    if (senderUid <= 0L) {
-                        senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "peer_id"));
+            switch (kind) {
+                case USER_STATUS: {
+                    long uid = MappedReflect.getLong(upd, "TL_updateUserStatus", "user_id", 0L);
+                    if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                        Object st = MappedReflect.getObject(upd, "TL_updateUserStatus", "status");
+                        recordFromStatusObject(uid, st, nowSec);
                     }
-                    if (senderUid > 0L && senderUid != selfId && !isCachedUserExcluded(mc, senderUid)) {
-                        int msgDate = isEdit
-                                ? (int) nowSec
-                                : MappedReflect.getInt(msg, "TLRPC$Message", "date", (int) nowSec);
-                        int ts = msgDate > 0 ? (int) Math.min((long) msgDate, nowSec) : (int) nowSec;
-                        ObservedLastSeenStore.record(senderUid, ts, ObservedLastSeenStore.SOURCE_MESSAGE, nowSec);
+                    break;
+                }
+                case USER_TYPING: {
+                    long uid = MappedReflect.getLong(upd, "TL_updateUserTyping", "user_id", 0L);
+                    if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                        ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
                     }
+                    break;
+                }
+                case CHAT_USER_TYPING: {
+                    Object peer = MappedReflect.getObject(upd, "TL_updateChatUserTyping", "from_id");
+                    long uid = extractPeerUserId(peer);
+                    if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                        ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
+                    }
+                    break;
+                }
+                case CHANNEL_USER_TYPING: {
+                    Object peer = MappedReflect.getObject(upd, "TL_updateChannelUserTyping", "from_id");
+                    long uid = extractPeerUserId(peer);
+                    if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                        ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
+                    }
+                    break;
+                }
+                case EDIT_MESSAGE:
+                case EDIT_CHANNEL_MESSAGE:
+                case NEW_MESSAGE:
+                case NEW_CHANNEL_MESSAGE: {
+                    boolean isEdit = kind == UpdateKind.EDIT_MESSAGE || kind == UpdateKind.EDIT_CHANNEL_MESSAGE;
+                    String key = kind == UpdateKind.EDIT_MESSAGE
+                            ? "TL_update$TL_updateEditMessage"
+                            : kind == UpdateKind.EDIT_CHANNEL_MESSAGE
+                            ? "TL_update$TL_updateEditChannelMessage"
+                            : kind == UpdateKind.NEW_MESSAGE
+                            ? "TL_update$TL_updateNewMessage"
+                            : "TL_update$TL_updateNewChannelMessage";
+                    Object msg = MappedReflect.getObject(upd, key, "message");
+                    if (msg != null && !MappedReflect.getBoolean(msg, "TLRPC$Message", "out", false)) {
+                        long senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "from_id"));
+                        if (senderUid <= 0L) {
+                            senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "peer_id"));
+                        }
+                        if (senderUid > 0L && senderUid != selfId && !isCachedUserExcluded(mc, senderUid)) {
+                            int msgDate = isEdit
+                                    ? (int) nowSec
+                                    : MappedReflect.getInt(msg, "TLRPC$Message", "date", (int) nowSec);
+                            int ts = msgDate > 0 ? (int) Math.min((long) msgDate, nowSec) : (int) nowSec;
+                            ObservedLastSeenStore.record(senderUid, ts, ObservedLastSeenStore.SOURCE_MESSAGE, nowSec);
+                        }
+                    }
+                    break;
                 }
             }
         }

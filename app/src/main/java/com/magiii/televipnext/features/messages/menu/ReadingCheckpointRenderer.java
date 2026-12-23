@@ -27,6 +27,7 @@ import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -84,6 +85,27 @@ public final class ReadingCheckpointRenderer {
     private static Paint iconPaint;
     private static RectF pillRect;
     private static Path iconPath;
+    private static Typeface cachedMediumTf;
+    private static boolean cachedStyleInit;
+    private static boolean cachedLight;
+    private static UiDesign.Palette cachedPalette;
+    private static String cachedLangCode;
+    private static String cachedLabel;
+    private static float cachedDensity = -1f;
+    private static float cachedLabelWidth = -1f;
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> GET_MSG_OBJ_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> INVALIDATE_DECOR_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Method MISSING_METHOD_SENTINEL;
+
+    static {
+        Method mm = null;
+        try {
+            mm = ReadingCheckpointRenderer.class.getDeclaredMethod("ensurePaints");
+        } catch (Throwable ignored) {}
+        MISSING_METHOD_SENTINEL = mm;
+    }
 
     private static void ensurePaints() {
         if (linePaint != null) return;
@@ -96,6 +118,8 @@ public final class ReadingCheckpointRenderer {
         iconPaint.setStyle(Paint.Style.FILL);
         pillRect = new RectF();
         iconPath = new Path();
+        cachedMediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        textPaint.setTypeface(cachedMediumTf);
     }
 
     private ReadingCheckpointRenderer() {}
@@ -103,16 +127,9 @@ public final class ReadingCheckpointRenderer {
     public static synchronized void init() {
         if (initialized) return;
         try {
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            if (chatCls == null) return;
-            Method createView = findCreateViewMethod(chatCls);
-            if (createView == null) return;
-
-            HMethod.hookMethod(createView, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (param.thisObject == null) return;
-                    attachToChatActivity(param.thisObject);
+            ActiveChatTracker.registerCreateViewAnyListener((chatFrag, account, dialogId) -> {
+                if (chatFrag != null) {
+                    attachToChatActivity(chatFrag);
                 }
             });
             initialized = true;
@@ -334,16 +351,29 @@ public final class ReadingCheckpointRenderer {
 
         ensurePaints();
         boolean light = Theme.isLight();
-        UiDesign.Palette palette = UiDesign.Palette.of(light);
-        int accent = palette.accentBlue;
+        String langCode = Translator.getCurrentLangCode();
         float density = ctx.getResources().getDisplayMetrics().density;
-
-        String label = Translator.get(Keys.ReadingCheckpointDivider);
-        textPaint.setTextSize(12f * density);
-        textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        if (!cachedStyleInit || light != cachedLight || cachedPalette == null) {
+            cachedStyleInit = true;
+            cachedLight = light;
+            cachedPalette = UiDesign.Palette.of(light);
+        }
+        if (cachedLabel == null || langCode == null ? cachedLangCode != null : !langCode.equals(cachedLangCode)) {
+            cachedLangCode = langCode;
+            cachedLabel = Translator.get(Keys.ReadingCheckpointDivider);
+            cachedLabelWidth = -1f;
+        }
+        if (density != cachedDensity || cachedLabelWidth < 0f) {
+            cachedDensity = density;
+            textPaint.setTextSize(12f * density);
+            cachedLabelWidth = textPaint.measureText(cachedLabel);
+        }
+        UiDesign.Palette palette = cachedPalette;
+        int accent = palette.accentBlue;
+        String label = cachedLabel;
         textPaint.setColor(light ? 0xE61F2937 : 0xF2F3F4F6);
 
-        float textW = textPaint.measureText(label);
+        float textW = cachedLabelWidth;
         float iconW = 8.5f * density;
         float iconH = 11f * density;
         float iconGap = 5.5f * density;
@@ -393,15 +423,26 @@ public final class ReadingCheckpointRenderer {
 
     private static boolean invokeInvalidateItemDecorations(ViewGroup listView) {
         try {
-            String mapped = Obfuscate.getMethodName("RecyclerView", "invalidateItemDecorations");
-            for (String name : new String[]{mapped, "invalidateItemDecorations"}) {
-                if (name == null || name.isEmpty()) continue;
-                Method m = ReflectHelper.findMethodInHierarchy(listView.getClass(), name, false);
-                if (m != null && m.getReturnType() == void.class) {
-                    m.setAccessible(true);
-                    m.invoke(listView);
-                    return true;
+            Class<?> cls = listView.getClass();
+            Method m = INVALIDATE_DECOR_METHOD_CACHE.get(cls);
+            if (m == null) {
+                String mapped = Obfuscate.getMethodName("RecyclerView", "invalidateItemDecorations");
+                Method found = null;
+                for (String name : new String[]{mapped, "invalidateItemDecorations"}) {
+                    if (name == null || name.isEmpty()) continue;
+                    Method cand = ReflectHelper.findMethodInHierarchy(cls, name, false);
+                    if (cand != null && cand.getReturnType() == void.class) {
+                        cand.setAccessible(true);
+                        found = cand;
+                        break;
+                    }
                 }
+                m = found != null ? found : MISSING_METHOD_SENTINEL;
+                if (m != null) INVALIDATE_DECOR_METHOD_CACHE.put(cls, m);
+            }
+            if (m != null && m != MISSING_METHOD_SENTINEL) {
+                m.invoke(listView);
+                return true;
             }
         } catch (Throwable ignored) {}
         return false;
@@ -450,32 +491,30 @@ public final class ReadingCheckpointRenderer {
         return null;
     }
 
-    private static Method findCreateViewMethod(Class<?> chatCls) {
-        String mapped = Obfuscate.getMethodName("ChatActivity", "createView");
-        for (String name : new String[]{mapped, "createView"}) {
-            if (name == null || name.isEmpty()) continue;
-            Method m = ReflectHelper.findMethodInHierarchy(chatCls, name, false, Context.class);
-            if (m != null && View.class.isAssignableFrom(m.getReturnType())) {
-                return m;
-            }
-        }
-        return null;
-    }
-
     private static Object readCellMessageObject(View cell) {
         Object msgObj = MappedReflect.getObject(cell, "ChatMessageCell", "currentMessageObject");
         if (msgObj != null) return msgObj;
-        String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
-        for (String name : new String[]{mapped, "getMessageObject"}) {
-            if (name == null || name.isEmpty()) continue;
-            Method m = ReflectHelper.findMethodInHierarchy(cell.getClass(), name, false);
-            if (m != null) {
-                try {
-                    m.setAccessible(true);
-                    Object res = m.invoke(cell);
-                    if (res != null) return res;
-                } catch (Throwable ignored) {}
+        Class<?> cls = cell.getClass();
+        Method m = GET_MSG_OBJ_METHOD_CACHE.get(cls);
+        if (m == null) {
+            String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
+            Method found = null;
+            for (String name : new String[]{mapped, "getMessageObject"}) {
+                if (name == null || name.isEmpty()) continue;
+                Method cand = ReflectHelper.findMethodInHierarchy(cls, name, false);
+                if (cand != null) {
+                    cand.setAccessible(true);
+                    found = cand;
+                    break;
+                }
             }
+            m = found != null ? found : MISSING_METHOD_SENTINEL;
+            if (m != null) GET_MSG_OBJ_METHOD_CACHE.put(cls, m);
+        }
+        if (m != null && m != MISSING_METHOD_SENTINEL) {
+            try {
+                return m.invoke(cell);
+            } catch (Throwable ignored) {}
         }
         return null;
     }

@@ -519,13 +519,15 @@ public final class MessageFilterEngine {
             }
         }
 
+        HaystackCache hay = new HaystackCache(snap);
+
         // 4. Standalone whitelist-only rules exempt matching messages from keyword block rules
         List<CompiledRule> chatWhite = cs.chatWhitelist.get(dialogKey);
-        if (chatWhite != null && matchesAny(chatWhite, snap, dialogKey, snapScopeBit, false, st) != null) {
+        if (chatWhite != null && matchesAny(chatWhite, hay, snap, dialogKey, snapScopeBit, false, st) != null) {
             return MatchResult.NOT_MATCHED;
         }
         if (!cs.globalWhitelist.isEmpty()) {
-            if (matchesAny(cs.globalWhitelist, snap, dialogKey, snapScopeBit, true, st) != null) {
+            if (matchesAny(cs.globalWhitelist, hay, snap, dialogKey, snapScopeBit, true, st) != null) {
                 return MatchResult.NOT_MATCHED;
             }
         }
@@ -533,7 +535,7 @@ public final class MessageFilterEngine {
         // 5. Per-chat block rules (each rule also applies its own whitelist keywords)
         List<CompiledRule> chatRules = cs.chatBlock.get(dialogKey);
         if (chatRules != null) {
-            CompiledRule hit = matchesAny(chatRules, snap, dialogKey, snapScopeBit, false, st);
+            CompiledRule hit = matchesAny(chatRules, hay, snap, dialogKey, snapScopeBit, false, st);
             if (hit != null) {
                 return new MatchResult(MatchKind.CHAT_RULE, hit.rule.id, hit.rule.getDisplayLabel(),
                         Math.max(1L, (System.nanoTime() - start) / 1_000L));
@@ -542,7 +544,7 @@ public final class MessageFilterEngine {
 
         // 6. Global shared block rules (filtered by each rule's chatScopeMask: Channels / Groups / Private)
         if (!cs.globalBlock.isEmpty()) {
-            CompiledRule hit = matchesAny(cs.globalBlock, snap, dialogKey, snapScopeBit, true, st);
+            CompiledRule hit = matchesAny(cs.globalBlock, hay, snap, dialogKey, snapScopeBit, true, st);
             if (hit != null) {
                 return new MatchResult(MatchKind.GLOBAL_RULE, hit.rule.id, hit.rule.getDisplayLabel(),
                         Math.max(1L, (System.nanoTime() - start) / 1_000L));
@@ -552,8 +554,40 @@ public final class MessageFilterEngine {
         return MatchResult.NOT_MATCHED;
     }
 
+    private static final class HaystackCache {
+        final MessageSnapshot snap;
+        private boolean built;
+        private String raw;
+        private String lower;
+
+        HaystackCache(MessageSnapshot snap) {
+            this.snap = snap;
+        }
+
+        String getRaw() {
+            if (!built) {
+                built = true;
+                raw = buildHaystack(snap);
+            }
+            return raw;
+        }
+
+        String getLower() {
+            if (lower == null) {
+                String r = getRaw();
+                lower = r.isEmpty() ? "" : r.toLowerCase(Locale.US);
+            }
+            return lower;
+        }
+
+        String get(boolean caseSensitive) {
+            return caseSensitive ? getRaw() : getLower();
+        }
+    }
+
     private static CompiledRule matchesAny(
             List<CompiledRule> list,
+            HaystackCache hay,
             MessageSnapshot snap,
             long dialogKey,
             int snapScopeBit,
@@ -568,22 +602,21 @@ public final class MessageFilterEngine {
                     continue;
                 }
             }
-            if (matchesRule(cr, snap)) {
+            if (matchesRule(cr, hay, snap)) {
                 return cr;
             }
         }
         return null;
     }
 
-    private static boolean matchesRule(CompiledRule cr, MessageSnapshot snap) {
+    private static boolean matchesRule(CompiledRule cr, HaystackCache hay, MessageSnapshot snap) {
         FilterRule r = cr.rule;
 
         // Pure whitelist-only rule (no block keywords & no message-type restriction)
         if (cr.pureWhitelist) {
             if (cr.whitelistTerms == null || cr.whitelistTerms.isEmpty()) return false;
-            String haystack = buildHaystack(snap);
-            if (haystack.isEmpty()) return false;
-            String norm = r.caseSensitive ? haystack : haystack.toLowerCase(Locale.US);
+            String norm = hay.get(r.caseSensitive);
+            if (norm.isEmpty()) return false;
             return containsAnyTerm(norm, cr.whitelistTerms);
         }
 
@@ -596,9 +629,8 @@ public final class MessageFilterEngine {
         String normHaystack = null;
         boolean matchedBlock;
         if (cr.blockTerms != null && !cr.blockTerms.isEmpty()) {
-            String haystack = buildHaystack(snap);
-            if (haystack.isEmpty()) return false;
-            normHaystack = r.caseSensitive ? haystack : haystack.toLowerCase(Locale.US);
+            normHaystack = hay.get(r.caseSensitive);
+            if (normHaystack.isEmpty()) return false;
             matchedBlock = containsAnyTerm(normHaystack, cr.blockTerms);
         } else {
             // Type-only rule (empty block keywords + 1 or more selected message types)
@@ -611,8 +643,7 @@ public final class MessageFilterEngine {
         // 3. Per-rule whitelist check: if message ALSO contains any whitelist keyword, DO NOT block!
         if (cr.whitelistTerms != null && !cr.whitelistTerms.isEmpty()) {
             if (normHaystack == null) {
-                String haystack = buildHaystack(snap);
-                normHaystack = r.caseSensitive ? haystack : haystack.toLowerCase(Locale.US);
+                normHaystack = hay.get(r.caseSensitive);
             }
             if (!normHaystack.isEmpty() && containsAnyTerm(normHaystack, cr.whitelistTerms)) {
                 return false;

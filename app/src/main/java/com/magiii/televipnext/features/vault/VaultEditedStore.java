@@ -203,6 +203,7 @@ final class VaultEditedStore {
             }
             if (committed && shouldCacheKey) {
                 VaultDatabase.putEditedKeyCache(VaultDatabase.cacheKey(account, dialogId, msgId));
+                VaultDatabase.invalidateStatsCache();
             }
         }
     }
@@ -511,7 +512,7 @@ final class VaultEditedStore {
 
     static int deleteEditedMessage(VaultDatabase owner, int account, long dialogId, int msgId) {
         if (dialogId == 0L || msgId <= 0) return 0;
-        VaultDatabase.EDITED_KEYS_CACHE.remove(VaultDatabase.cacheKey(account, dialogId, msgId));
+        VaultDatabase.removeEditedKey(VaultDatabase.cacheKey(account, dialogId, msgId));
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
             String where = "account = ? AND dialog_id = ? AND msg_id = ?";
@@ -529,7 +530,7 @@ final class VaultEditedStore {
     static int deleteEditedDialogEntries(VaultDatabase owner, int account, long dialogId) {
         if (dialogId == 0L) return 0;
         String prefix = account + ":" + dialogId + ":";
-        VaultDatabase.EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
+        VaultDatabase.removeEditedByPrefix(prefix);
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
             String where = "account = ? AND dialog_id = ?";
@@ -557,14 +558,14 @@ final class VaultEditedStore {
 
             if (!hasExcluded) {
                 String prefix = account + ":";
-                VaultDatabase.EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
+                VaultDatabase.removeEditedByPrefix(prefix);
             } else {
                 Cursor c = null;
                 try {
                     c = db.rawQuery("SELECT DISTINCT dialog_id, msg_id FROM "
                             + VaultDatabase.TABLE_EDITED + " WHERE " + where, args);
                     while (c.moveToNext()) {
-                        VaultDatabase.EDITED_KEYS_CACHE.remove(
+                        VaultDatabase.removeEditedKey(
                                 VaultDatabase.cacheKey(account, c.getLong(0), c.getInt(1)));
                     }
                 } finally {

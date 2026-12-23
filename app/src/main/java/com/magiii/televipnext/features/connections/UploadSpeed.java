@@ -80,7 +80,7 @@ public class UploadSpeed {
         if (ConfigManager.uploadSpeed == null) {
             return MODE_OFF;
         }
-        int mode = ConfigPreferences.getInt(Keys.UploadSpeed + "Int");
+        int mode = ConfigManager.uploadSpeed.getIntValue();
         if (mode < MODE_OFF) return MODE_OFF;
         if (mode > MODE_ULTRA) return MODE_ULTRA;
         return mode;
@@ -249,15 +249,26 @@ public class UploadSpeed {
         }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> POST_RUNNABLE_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private static void postOnFileLoaderQueue(SmallQueueBindings bindings, Runnable task) {
         try {
             Object queue = bindings.fileLoaderQueueField.get(null);
             if (queue == null) return;
-            Method postMethod = ReflectHelper.findMethodExactIfExists(
-                    queue.getClass(), bindings.postMethodName, Runnable.class);
-            if (postMethod == null && !"postRunnable".equals(bindings.postMethodName)) {
+            Class<?> qCls = queue.getClass();
+            Method postMethod = POST_RUNNABLE_CACHE.get(qCls);
+            if (postMethod == null) {
                 postMethod = ReflectHelper.findMethodExactIfExists(
-                        queue.getClass(), "postRunnable", Runnable.class);
+                        qCls, bindings.postMethodName, Runnable.class);
+                if (postMethod == null && !"postRunnable".equals(bindings.postMethodName)) {
+                    postMethod = ReflectHelper.findMethodExactIfExists(
+                            qCls, "postRunnable", Runnable.class);
+                }
+                if (postMethod != null) {
+                    postMethod.setAccessible(true);
+                    POST_RUNNABLE_CACHE.put(qCls, postMethod);
+                }
             }
             if (postMethod != null) {
                 postMethod.invoke(queue, task);

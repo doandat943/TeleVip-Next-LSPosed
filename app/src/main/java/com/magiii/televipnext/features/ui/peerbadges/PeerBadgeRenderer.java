@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ui.peerbadges;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -25,7 +26,9 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -64,9 +67,65 @@ public final class PeerBadgeRenderer {
     private static final float BADGE_RING_STROKE_DP = 1.5f;
     private static final float MIN_VISIBLE_ALPHA = 0.02f;
     private static final long THEME_CACHE_TTL_MS = 250L;
+    private static final int MAX_CORNER_BADGE_BITMAPS = 64;
 
     private static volatile long lastThemeCheckMs = 0L;
     private static volatile boolean cachedIsLightTheme = true;
+
+    static final class CornerBadgeKey {
+        final int glyphOrd;
+        final int fillColor;
+        final int ringColor;
+        final int diameterPx;
+        final int strokeQ4;
+
+        CornerBadgeKey(int glyphOrd, int fillColor, int ringColor, int diameterPx, int strokeQ4) {
+            this.glyphOrd = glyphOrd;
+            this.fillColor = fillColor;
+            this.ringColor = ringColor;
+            this.diameterPx = diameterPx;
+            this.strokeQ4 = strokeQ4;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof CornerBadgeKey)) return false;
+            CornerBadgeKey other = (CornerBadgeKey) o;
+            return glyphOrd == other.glyphOrd
+                    && fillColor == other.fillColor
+                    && ringColor == other.ringColor
+                    && diameterPx == other.diameterPx
+                    && strokeQ4 == other.strokeQ4;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = glyphOrd;
+            h = 31 * h + fillColor;
+            h = 31 * h + ringColor;
+            h = 31 * h + diameterPx;
+            h = 31 * h + strokeQ4;
+            return h;
+        }
+    }
+
+    private static final Map<CornerBadgeKey, Bitmap> CORNER_BADGE_BITMAP_CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<CornerBadgeKey, Bitmap>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<CornerBadgeKey, Bitmap> eldest) {
+                    return size() > MAX_CORNER_BADGE_BITMAPS;
+                }
+            });
+
+    static CornerBadgeKey buildCornerBadgeKey(
+            Glyph glyph, int fillColor, boolean lightTheme, float diameterPx, float ringStrokePx) {
+        int glyphOrd = glyph != null ? glyph.ordinal() : -1;
+        int ringColor = lightTheme ? RING_LIGHT : RING_DARK;
+        int diamInt = Math.max(1, Math.round(diameterPx));
+        int strokeQ4 = Math.max(1, Math.round(ringStrokePx * 16f));
+        return new CornerBadgeKey(glyphOrd, fillColor, ringColor, diamInt, strokeQ4);
+    }
 
     private static final class BadgePaints {
         static final Paint FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -74,6 +133,7 @@ public final class PeerBadgeRenderer {
         static final Paint ICON_STROKE = new Paint(Paint.ANTI_ALIAS_FLAG);
         static final Paint ICON_FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
         static final Paint PILL_MEASURE = new Paint(Paint.ANTI_ALIAS_FLAG);
+        static final Paint BITMAP_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         static final Path PATH = new Path();
         static final RectF TMP_RECT = new RectF();
 
@@ -108,15 +168,57 @@ public final class PeerBadgeRenderer {
 
         int alphaInt = toPaintAlpha(alpha);
         float ringStroke = BADGE_RING_STROKE_DP * density;
+        boolean lightTheme = resolveIsLightTheme();
+        int ringColor = lightTheme ? RING_LIGHT : RING_DARK;
+        CornerBadgeKey key = buildCornerBadgeKey(badge.glyph, badge.color, lightTheme, diameter, ringStroke);
+        Bitmap bmp = getOrCreateCornerBadgeBitmap(key, badge, diameter, ringStroke, density, ringColor);
+        if (bmp != null && !bmp.isRecycled()) {
+            BadgePaints.BITMAP_PAINT.setAlpha(alphaInt);
+            canvas.drawBitmap(bmp, cx - bmp.getWidth() * 0.5f, cy - bmp.getHeight() * 0.5f, BadgePaints.BITMAP_PAINT);
+            return;
+        }
         BadgePaints.FILL.setColor(badge.color);
         BadgePaints.FILL.setAlpha(alphaInt);
         BadgePaints.RING.setStrokeWidth(ringStroke);
-        BadgePaints.RING.setColor(resolveIsLightTheme() ? RING_LIGHT : RING_DARK);
+        BadgePaints.RING.setColor(ringColor);
         BadgePaints.RING.setAlpha(alphaInt);
 
         canvas.drawCircle(cx, cy, radius, BadgePaints.FILL);
         canvas.drawCircle(cx, cy, radius - ringStroke * 0.5f, BadgePaints.RING);
         drawBadgeGlyph(canvas, badge.glyph, cx, cy, radius * 0.52f, 1.35f * density, Color.WHITE, alphaInt);
+    }
+
+    private static Bitmap getOrCreateCornerBadgeBitmap(
+            CornerBadgeKey key,
+            ResolvedBadge badge,
+            float diameter,
+            float ringStroke,
+            float density,
+            int ringColor) {
+        if (key.diameterPx <= 0 || key.diameterPx > 192) return null;
+        Bitmap cached = CORNER_BADGE_BITMAP_CACHE.get(key);
+        if (cached != null && !cached.isRecycled()) {
+            return cached;
+        }
+        try {
+            int size = key.diameterPx + 2;
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            float center = size * 0.5f;
+            float r = diameter * 0.5f;
+            BadgePaints.FILL.setColor(badge.color);
+            BadgePaints.FILL.setAlpha(255);
+            BadgePaints.RING.setStrokeWidth(ringStroke);
+            BadgePaints.RING.setColor(ringColor);
+            BadgePaints.RING.setAlpha(255);
+            c.drawCircle(center, center, r, BadgePaints.FILL);
+            c.drawCircle(center, center, r - ringStroke * 0.5f, BadgePaints.RING);
+            drawBadgeGlyph(c, badge.glyph, center, center, r * 0.52f, 1.35f * density, Color.WHITE, 255);
+            CORNER_BADGE_BITMAP_CACHE.put(key, bmp);
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /**

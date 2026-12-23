@@ -44,8 +44,8 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -116,11 +116,22 @@ public final class PlaybackHooks {
         }
     }
 
-    private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "TeleVipNext-Lyrics");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService LYRICS_EXECUTOR = ModuleStorage.ioPool();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> PAUSE_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Method MISSING_PAUSE_METHOD;
+    private static volatile boolean networkCallbackRegistered = false;
+    private static volatile boolean cachedDataSaverMetered = false;
+    private static volatile long lastNetworkFallbackNs = 0L;
+    private static final long NETWORK_FALLBACK_TTL_NS = 5_000_000_000L;
+
+    static {
+        Method mm = null;
+        try {
+            mm = PlaybackHooks.class.getDeclaredMethod("init");
+        } catch (Throwable ignored) {}
+        MISSING_PAUSE_METHOD = mm;
+    }
 
     private PlaybackHooks() {}
 
@@ -565,14 +576,63 @@ public final class PlaybackHooks {
         }
     }
 
+    private static void ensureNetworkCallbackRegistered(Context ctx) {
+        if (networkCallbackRegistered || ctx == null) return;
+        synchronized (PlaybackHooks.class) {
+            if (networkCallbackRegistered) return;
+            try {
+                ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm == null) return;
+                cachedDataSaverMetered = cm.isActiveNetworkMetered()
+                        && cm.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
+                cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                    @Override
+                    public void onAvailable(android.net.Network network) {
+                        updateCachedDataSaverState(cm);
+                    }
+
+                    @Override
+                    public void onLost(android.net.Network network) {
+                        updateCachedDataSaverState(cm);
+                    }
+
+                    @Override
+                    public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {
+                        updateCachedDataSaverState(cm);
+                    }
+                });
+                networkCallbackRegistered = true;
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void updateCachedDataSaverState(ConnectivityManager cm) {
+        try {
+            cachedDataSaverMetered = cm != null
+                    && cm.isActiveNetworkMetered()
+                    && cm.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
+        } catch (Throwable ignored) {}
+    }
+
     private static boolean isDataSaverActiveOnMeteredNetwork() {
+        if (networkCallbackRegistered) {
+            return cachedDataSaverMetered;
+        }
         try {
             Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) return false;
+            ensureNetworkCallbackRegistered(ctx);
+            if (networkCallbackRegistered) {
+                return cachedDataSaverMetered;
+            }
+            long nowNs = System.nanoTime();
+            if (lastNetworkFallbackNs != 0L && (nowNs - lastNetworkFallbackNs) < NETWORK_FALLBACK_TTL_NS) {
+                return cachedDataSaverMetered;
+            }
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
-            return cm.isActiveNetworkMetered()
-                    && cm.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
+            updateCachedDataSaverState(cm);
+            lastNetworkFallbackNs = nowNs;
+            return cachedDataSaverMetered;
         } catch (Throwable ignored) {
             return false;
         }
@@ -911,13 +971,26 @@ public final class PlaybackHooks {
 
     private static Method findZeroArgPauseMethod(Class<?> cls, String mappedPause) {
         if (cls == null) return null;
+        Method cached = PAUSE_METHOD_CACHE.get(cls);
+        if (cached != null) {
+            return cached == MISSING_PAUSE_METHOD ? null : cached;
+        }
+        Method resolved = null;
         if (mappedPause != null && !mappedPause.isEmpty()) {
             Method m = ReflectHelper.findMethodExactIfExists(cls, mappedPause);
-            if (m != null && !Modifier.isStatic(m.getModifiers())) return m;
+            if (m != null && !Modifier.isStatic(m.getModifiers())) resolved = m;
         }
-        if (!"pause".equals(mappedPause)) {
+        if (resolved == null && !"pause".equals(mappedPause)) {
             Method raw = ReflectHelper.findMethodExactIfExists(cls, "pause");
-            if (raw != null && !Modifier.isStatic(raw.getModifiers())) return raw;
+            if (raw != null && !Modifier.isStatic(raw.getModifiers())) resolved = raw;
+        }
+        if (resolved != null) {
+            resolved.setAccessible(true);
+            PAUSE_METHOD_CACHE.put(cls, resolved);
+            return resolved;
+        }
+        if (MISSING_PAUSE_METHOD != null) {
+            PAUSE_METHOD_CACHE.put(cls, MISSING_PAUSE_METHOD);
         }
         return null;
     }

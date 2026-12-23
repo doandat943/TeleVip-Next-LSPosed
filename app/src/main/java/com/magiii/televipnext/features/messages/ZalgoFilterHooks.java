@@ -45,6 +45,43 @@ import java.util.List;
 public final class ZalgoFilterHooks {
 
     private static volatile boolean initialized = false;
+    private static final int CLEAN_CACHE_MAX = 256;
+    private static final int CLEAN_CACHE_MAX_LEN = 256;
+    private static final java.util.Map<String, Boolean> CLEAN_SINGLE_LINE_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
+                    return size() > CLEAN_CACHE_MAX;
+                }
+            });
+    private static final java.util.Map<String, Boolean> CLEAN_MULTILINE_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
+                    return size() > CLEAN_CACHE_MAX;
+                }
+            });
+    private static final Object[] MSG_STRIPES = new Object[16];
+
+    static {
+        for (int i = 0; i < MSG_STRIPES.length; i++) {
+            MSG_STRIPES[i] = new Object();
+        }
+    }
+
+    private static boolean isCachedCleanOrNeedsSanitize(String s, boolean singleLine) {
+        if (s == null || s.isEmpty()) return false;
+        java.util.Map<String, Boolean> cache = singleLine ? CLEAN_SINGLE_LINE_CACHE : CLEAN_MULTILINE_CACHE;
+        if (s.length() <= CLEAN_CACHE_MAX_LEN) {
+            Boolean clean = cache.get(s);
+            if (Boolean.TRUE.equals(clean)) return false;
+        }
+        boolean needs = ZalgoSanitizer.needsSanitization(s, singleLine);
+        if (!needs && s.length() <= CLEAN_CACHE_MAX_LEN) {
+            cache.put(s, Boolean.TRUE);
+        }
+        return needs;
+    }
 
     private ZalgoFilterHooks() {}
 
@@ -128,7 +165,7 @@ public final class ZalgoFilterHooks {
                     Object res = param.getResult();
                     if (!(res instanceof String)) return;
                     String raw = (String) res;
-                    if (!ZalgoSanitizer.needsSanitization(raw, true)) return;
+                    if (!isCachedCleanOrNeedsSanitize(raw, true)) return;
                     String cleaned = ZalgoSanitizer.sanitizeSingleLine(raw);
                     if (cleaned != raw) {
                         param.setResult(cleaned);
@@ -186,7 +223,7 @@ public final class ZalgoFilterHooks {
                     Object res = param.getResult();
                     if (!(res instanceof String)) return;
                     String raw = (String) res;
-                    if (!ZalgoSanitizer.needsSanitization(raw, true)) return;
+                    if (!isCachedCleanOrNeedsSanitize(raw, true)) return;
                     String cleaned = ZalgoSanitizer.sanitizeSingleLine(raw);
                     if (cleaned != raw) {
                         param.setResult(cleaned);
@@ -495,17 +532,21 @@ public final class ZalgoFilterHooks {
 
     static void sanitizeTlMessage(Object tlMsg) {
         if (tlMsg == null) return;
-        synchronized (tlMsg) {
-            try {
-                String raw = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
-                if (raw == null || raw.isEmpty() || !ZalgoSanitizer.needsSanitization(raw, false)) {
-                    return;
-                }
-                ZalgoSanitizer.SanitizeResult res = ZalgoSanitizer.sanitizeWithMap(raw, false);
-                if (!res.modified) {
-                    return;
-                }
+        try {
+            String raw = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
+            if (!isCachedCleanOrNeedsSanitize(raw, false)) {
+                return;
+            }
+            ZalgoSanitizer.SanitizeResult res = ZalgoSanitizer.sanitizeWithMap(raw, false);
+            if (!res.modified) {
+                return;
+            }
 
+            synchronized (MSG_STRIPES[System.identityHashCode(tlMsg) & (MSG_STRIPES.length - 1)]) {
+                String current = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
+                if (!raw.equals(current)) {
+                    return;
+                }
                 Object rawEntities = MappedReflect.getObject(tlMsg, "TLRPC$Message", "entities");
                 ArrayList<Object> clonedEntities = null;
                 if (rawEntities instanceof List<?>) {
@@ -535,8 +576,8 @@ public final class ZalgoFilterHooks {
                     MappedReflect.setObject(tlMsg, "TLRPC$Message", "entities", clonedEntities);
                 }
                 MappedReflect.setObject(tlMsg, "TLRPC$Message", "message", res.text);
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static Object cloneEntity(Object ent) {

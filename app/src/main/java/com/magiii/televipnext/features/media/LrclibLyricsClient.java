@@ -31,7 +31,14 @@ public final class LrclibLyricsClient {
     private static final String SEARCH_ENDPOINT = "https://lrclib.net/api/search?q=";
     private static final int TIMEOUT_MS = 8_000;
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
-    private static final Map<String, LyricsResult> SESSION_CACHE = new ConcurrentHashMap<>();
+    private static final int MAX_CACHE_ENTRIES = 64;
+    private static final Map<String, LyricsResult> SESSION_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, LyricsResult>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, LyricsResult> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            });
     private static final Pattern LRC_LINE_PATTERN =
             Pattern.compile("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]\\s*(.*)");
 
@@ -95,7 +102,6 @@ public final class LrclibLyricsClient {
                 if (body == null) return null;
                 LyricsResult parsed = parseSearchResponse(body);
                 if (parsed != null && parsed.hasLyrics()) {
-                    if (SESSION_CACHE.size() > 64) SESSION_CACHE.clear();
                     SESSION_CACHE.put(cacheKey, parsed);
                     return parsed;
                 }
@@ -189,6 +195,22 @@ public final class LrclibLyricsClient {
             }
         }
         return active;
+    }
+
+    static void putCacheForTest(String key, LyricsResult result) {
+        SESSION_CACHE.put(key, result);
+    }
+
+    static LyricsResult getCacheForTest(String key) {
+        return SESSION_CACHE.get(key);
+    }
+
+    static int getCacheSizeForTest() {
+        return SESSION_CACHE.size();
+    }
+
+    static void clearCacheForTest() {
+        SESSION_CACHE.clear();
     }
 
     private static String optStr(JsonObject o, String key) {

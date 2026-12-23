@@ -73,7 +73,8 @@ final class VaultManageTabPage {
             final AtomicBoolean dismissed,
             final LinearLayout parent,
             final Runnable[] reloadHolder,
-            final Runnable onVaultMutated) {
+            final Runnable onVaultMutated,
+            final boolean loadImmediately) {
 
         final boolean[] includeDeleted = {true};
         final boolean[] includeEdited = {true};
@@ -242,18 +243,23 @@ final class VaultManageTabPage {
                     if (desired) {
                         if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(false, false);
                         VaultLockAuth.promptCreatePin(activity, Translator.get(Keys.VaultLockCreatePin), pin -> {
-                            String[] h = VaultLockConfig.hashPin(pin);
-                            VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
-                            updated.enabled = true;
-                            updated.pinHash = h[0];
-                            updated.pinSalt = h[1];
-                            updated.failedAttempts = 0;
-                            updated.lockoutUntilMs = 0L;
-                            VaultLockConfig.save(activity, updated);
-                            VaultLockSession.markUnlocked();
-                            applySheetFlagSecure(sheet, updated.flagSecureEnabled);
-                            renderSecurityControls[0].run();
-                            sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                            ModuleStorage.ioPool().execute(() -> {
+                                String[] h = VaultLockConfig.hashPin(pin);
+                                VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                                updated.enabled = true;
+                                updated.pinHash = h[0];
+                                updated.pinSalt = h[1];
+                                updated.failedAttempts = 0;
+                                updated.lockoutUntilMs = 0L;
+                                VaultLockConfig.save(activity, updated);
+                                VaultLockSession.markUnlocked();
+                                MainThread.post(() -> {
+                                    if (dismissed.get() || activity.isFinishing()) return;
+                                    applySheetFlagSecure(sheet, updated.flagSecureEnabled);
+                                    renderSecurityControls[0].run();
+                                    sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                                });
+                            });
                         });
                     } else {
                         if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(true, false);
@@ -337,14 +343,20 @@ final class VaultManageTabPage {
                 p.tokens.accentText, true, () ->
                         VaultLockAuth.promptVerifyCurrentPin(activity, () ->
                                 VaultLockAuth.promptCreatePin(activity, Translator.get(Keys.VaultLockCreatePin), pin -> {
-                                    String[] h = VaultLockConfig.hashPin(pin);
-                                    VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
-                                    updated.pinHash = h[0];
-                                    updated.pinSalt = h[1];
-                                    updated.failedAttempts = 0;
-                                    updated.lockoutUntilMs = 0L;
-                                    VaultLockConfig.save(activity, updated);
-                                    sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                                    ModuleStorage.ioPool().execute(() -> {
+                                        String[] h = VaultLockConfig.hashPin(pin);
+                                        VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                                        updated.pinHash = h[0];
+                                        updated.pinSalt = h[1];
+                                        updated.failedAttempts = 0;
+                                        updated.lockoutUntilMs = 0L;
+                                        VaultLockConfig.save(activity, updated);
+                                        MainThread.post(() -> {
+                                            if (!dismissed.get() && !activity.isFinishing()) {
+                                                sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                                            }
+                                        });
+                                    });
                                 })));
         changePinRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
@@ -601,7 +613,9 @@ final class VaultManageTabPage {
                     });
         });
 
-        reload.run();
+        if (loadImmediately) {
+            reload.run();
+        }
     }
 
     private static void applySheetFlagSecure(UiBottomSheet sheet, boolean secure) {
@@ -709,7 +723,7 @@ final class VaultManageTabPage {
             return;
         }
         syncIoButtons.run();
-        ModuleStorage.getStorage().post(() -> {
+        ModuleStorage.heavyIo().execute(() -> {
             try {
                 VaultDatabase db = VaultDatabase.getInstance();
                 Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
@@ -867,7 +881,7 @@ final class VaultManageTabPage {
             if (onDone != null) MainThread.post(onDone);
             return;
         }
-        ModuleStorage.getStorage().post(() -> {
+        ModuleStorage.heavyIo().execute(() -> {
             boolean handedOff = false;
             try {
                 VaultBackupCodec.BackupSummary summary = null;
@@ -886,7 +900,7 @@ final class VaultManageTabPage {
                             if (onDone != null) onDone.run();
                             return;
                         }
-                        promptEnterBackupPassword(activity, enteredPw -> ModuleStorage.getStorage().post(() -> {
+                        promptEnterBackupPassword(activity, enteredPw -> ModuleStorage.heavyIo().execute(() -> {
                             VaultBackupCodec.BackupSummary decSummary = null;
                             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                                 if (is != null) {
@@ -963,7 +977,7 @@ final class VaultManageTabPage {
                                 backupOwnerStr, currentOwnerStr))
                         .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
                             confirmed.set(true);
-                            ModuleStorage.getStorage().post(() -> executeVaultImport(
+                            ModuleStorage.heavyIo().execute(() -> executeVaultImport(
                                     activity, sheet, uri, account, password, dismissed,
                                     onDone, onImported));
                         })

@@ -102,6 +102,25 @@ public final class AiSseParser {
             }
         }
 
+        JsonObject buildFinalJsonObject() {
+            return unwrapSseEventsToJsonObject(rawEvents, proto, contentAcc.toString(), thinkingAcc.toString());
+        }
+
+        private static boolean shouldRetainRawEvent(JsonObject obj, AiProtocol proto) {
+            if (proto == AiProtocol.OPENAI_CHAT_COMPLETIONS) {
+                if (AiProtocolCodec.getObj(obj, "usage") != null) return true;
+                JsonObject delta = AiProtocolCodec.firstOpenAiChoiceChild(obj, "delta");
+                return delta != null && AiProtocolCodec.getArr(delta, "tool_calls") != null;
+            }
+            if (proto == AiProtocol.OPENAI_RESPONSES) {
+                String type = AiProtocolCodec.getStr(obj, "type");
+                return !"response.output_text.delta".equals(type)
+                        && !"response.reasoning_summary_text.delta".equals(type)
+                        && !"response.reasoning_text.delta".equals(type);
+            }
+            return true;
+        }
+
         void finishBuffer(AiCallHandle handle, AiStreamListener listener) throws IOException {
             if (!AiHttpClient.isCancelled(handle) && dataBuf.length() > 0) {
                 flushDataBuffer(handle, listener, true);
@@ -125,7 +144,9 @@ public final class AiSseParser {
             String errMsg = AiProtocolCodec.extractJsonErrorMessage(obj);
             if (errMsg != null) throw new IOException(errMsg);
 
-            if (rawEvents != null) rawEvents.add(obj);
+            if (rawEvents != null && shouldRetainRawEvent(obj, proto)) {
+                rawEvents.add(obj);
+            }
 
             SseDelta delta = parseSseData(obj, proto);
             if (delta != null) {
@@ -415,10 +436,15 @@ public final class AiSseParser {
             acc.feedLine(line, null, null);
         }
         acc.finishBuffer(null, null);
-        return AiProtocolCodec.GSON.toJson(unwrapSseEventsToJsonObject(acc.rawEvents, proto));
+        return AiProtocolCodec.GSON.toJson(acc.buildFinalJsonObject());
     }
 
     static JsonObject unwrapSseEventsToJsonObject(List<JsonObject> events, AiProtocol proto) {
+        return unwrapSseEventsToJsonObject(events, proto, null, null);
+    }
+
+    static JsonObject unwrapSseEventsToJsonObject(
+            List<JsonObject> events, AiProtocol proto, String preAccumulatedText, String preAccumulatedThinking) {
         if (events == null) return new JsonObject();
         switch (proto) {
             case ANTHROPIC: {
@@ -571,8 +597,14 @@ public final class AiSseParser {
                 }
                 JsonObject msg = new JsonObject();
                 msg.addProperty("role", "assistant");
-                msg.addProperty("content", contentAcc.toString());
-                if (thinkAcc.length() > 0) msg.addProperty("reasoning_content", thinkAcc.toString());
+                String finalContent = (preAccumulatedText != null && !preAccumulatedText.isEmpty())
+                        ? preAccumulatedText
+                        : contentAcc.toString();
+                String finalThink = (preAccumulatedThinking != null && !preAccumulatedThinking.isEmpty())
+                        ? preAccumulatedThinking
+                        : thinkAcc.toString();
+                msg.addProperty("content", finalContent);
+                if (!finalThink.isEmpty()) msg.addProperty("reasoning_content", finalThink);
                 if (!tcName.isEmpty() || !tcArgs.isEmpty() || !tcId.isEmpty()) {
                     TreeSet<Integer> indices = new TreeSet<>();
                     indices.addAll(tcName.keySet());
@@ -625,19 +657,25 @@ public final class AiSseParser {
                 }
                 if (completed != null) return completed;
                 JsonObject synthesized = new JsonObject();
-                if (thinkAcc.length() > 0) {
+                String finalThink = (preAccumulatedThinking != null && !preAccumulatedThinking.isEmpty())
+                        ? preAccumulatedThinking
+                        : thinkAcc.toString();
+                String finalText = (preAccumulatedText != null && !preAccumulatedText.isEmpty())
+                        ? preAccumulatedText
+                        : textAcc.toString();
+                if (!finalThink.isEmpty()) {
                     JsonObject rItem = new JsonObject();
                     rItem.addProperty("type", "reasoning");
                     JsonArray sumArr = new JsonArray();
                     JsonObject sObj = new JsonObject();
                     sObj.addProperty("type", "summary_text");
-                    sObj.addProperty("text", thinkAcc.toString());
+                    sObj.addProperty("text", finalThink);
                     sumArr.add(sObj);
                     rItem.add("summary", sumArr);
                     outputItems.add(rItem);
                 }
                 synthesized.add("output", outputItems);
-                if (textAcc.length() > 0) synthesized.addProperty("output_text", textAcc.toString());
+                if (!finalText.isEmpty()) synthesized.addProperty("output_text", finalText);
                 return synthesized;
             }
         }

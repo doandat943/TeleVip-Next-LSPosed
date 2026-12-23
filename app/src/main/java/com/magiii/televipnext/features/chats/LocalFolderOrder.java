@@ -10,7 +10,9 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.FragmentLifecyclePipeline;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
@@ -91,51 +93,21 @@ public final class LocalFolderOrder {
             });
         }
 
-        Method onResume = findMethodWithFallback(
-                filtersSetupCls, Obfuscate.getMethodName("BaseFragment", "onResume"), "onResume");
-        if (onResume != null) {
-            HMethod.hookMethod(onResume, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (param.thisObject != null) {
-                        ACTIVE_FILTERS_SETUP.put(param.thisObject, Boolean.TRUE);
-                    }
-                }
-            });
-        }
-
-        String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
-        Method onDestroy = onDestroyName != null
-                ? ReflectHelper.findMethodInHierarchy(filtersSetupCls, onDestroyName)
-                : null;
-        if (onDestroy == null && !"onFragmentDestroy".equals(onDestroyName)) {
-            onDestroy = ReflectHelper.findMethodInHierarchy(filtersSetupCls, "onFragmentDestroy");
-        }
-        if (onDestroy != null) {
-            HMethod.hookMethod(onDestroy, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    ACTIVE_FILTERS_SETUP.remove(param.thisObject);
-                }
-            });
-        }
-
-        Class<?> baseFragCls = ClassLoad.getClass(
-                ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-        Method onPause = baseFragCls != null
-                ? findMethodWithFallback(
-                        baseFragCls, Obfuscate.getMethodName("BaseFragment", "onPause"), "onPause")
-                : null;
-        if (onPause != null) {
-            HMethod.hookMethod(onPause, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (filtersSetupCls.isInstance(param.thisObject)) {
-                        ACTIVE_FILTERS_SETUP.remove(param.thisObject);
-                    }
-                }
-            });
-        }
+        FragmentLifecyclePipeline.registerOnResumeBefore(frag -> {
+            if (filtersSetupCls.isInstance(frag)) {
+                ACTIVE_FILTERS_SETUP.put(frag, Boolean.TRUE);
+            }
+        });
+        FragmentLifecyclePipeline.registerOnDestroyAfter(frag -> {
+            if (filtersSetupCls.isInstance(frag)) {
+                ACTIVE_FILTERS_SETUP.remove(frag);
+            }
+        });
+        FragmentLifecyclePipeline.registerOnPauseAfter(frag -> {
+            if (filtersSetupCls.isInstance(frag)) {
+                ACTIVE_FILTERS_SETUP.remove(frag);
+            }
+        });
     }
 
     private static void hookFilterTabsEditing() {
@@ -191,42 +163,26 @@ public final class LocalFolderOrder {
 
     @SuppressWarnings("unchecked")
     private static void hookProcessUpdateArray() {
-        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return;
-        String mapped = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-        Method target = findMethodWithFallback(
-                mcCls, mapped, "processUpdateArray",
-                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class);
-        if (target == null) return;
+        UpdateArrayPipeline.registerBefore("local_folder_order", UpdateArrayPipeline.PRIORITY_LOCAL_FOLDER_ORDER, ctx -> {
+            try {
+                if (!isEnabled()) return;
+                List<?> updates = ctx.getUpdatesAsList();
+                if (updates == null || updates.isEmpty()) return;
+                int account = ctx.getAccount();
+                int savedIndex = loadAllChatsIndex(account);
+                if (savedIndex <= 0 || isRealServerPremium(account)) return;
 
-        HMethod.hookMethod(target, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (!isEnabled() || param.args == null || param.args.length < 1
-                            || !(param.args[0] instanceof List<?>)) {
-                        return;
+                for (Object upd : updates) {
+                    if (!isFolderTlInstance(upd, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
+                        continue;
                     }
-                    int account = param.thisObject != null
-                            ? MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
-                                    UserConfig.getSelectedAccount())
-                            : UserConfig.getSelectedAccount();
-                    int savedIndex = loadAllChatsIndex(account);
-                    if (savedIndex <= 0 || isRealServerPremium(account)) return;
-
-                    List<?> updates = (List<?>) param.args[0];
-                    for (Object upd : updates) {
-                        if (!isFolderTlInstance(upd, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
-                            continue;
-                        }
-                        Object orderObj = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilterOrder", "order");
-                        if (orderObj instanceof List<?>) {
-                            applyAllChatsIndexToOrderIds((List<Integer>) orderObj, savedIndex);
-                        }
+                    Object orderObj = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilterOrder", "order");
+                    if (orderObj instanceof List<?>) {
+                        applyAllChatsIndexToOrderIds((List<Integer>) orderObj, savedIndex);
                     }
-                } catch (Throwable t) {
-                    Logger.e(t);
                 }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }

@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.net.CoreHttpClient;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,10 +45,7 @@ public final class AiHttpClient {
     public static final int MAX_SSE_LINE_BYTES = 512 * 1024;
     public static final int MAX_TOOL_ROUNDS = 4;
 
-    private static final OkHttpClient BASE_HTTP = new OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build();
+    private static final OkHttpClient BASE_HTTP = CoreHttpClient.base();
 
     static final OkHttpClient QUICK_HTTP = BASE_HTTP.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)

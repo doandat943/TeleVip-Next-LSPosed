@@ -28,12 +28,52 @@ import java.util.concurrent.CopyOnWriteArraySet;
 
 public class TelePremium {
 
-    private static final String EXTRA_LOCAL_PREMIUM_SCOPE = "televip.localPremium.scopeEntered";
-
     private static final ThreadLocal<int[]> REAL_PREMIUM_SCOPE_DEPTH =
             ThreadLocal.withInitial(() -> new int[1]);
     private static final ThreadLocal<int[]> LOCAL_PREMIUM_SCOPE_DEPTH =
             ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<ScopeBitStack> LOCAL_PREMIUM_SCOPE_STACK =
+            ThreadLocal.withInitial(ScopeBitStack::new);
+
+    static final class ScopeBitStack {
+        private long bits0;
+        private long bits1;
+        int sp;
+
+        boolean push(boolean active) {
+            int idx = sp;
+            boolean recorded = false;
+            if (idx < 64) {
+                long mask = 1L << idx;
+                bits0 = active ? (bits0 | mask) : (bits0 & ~mask);
+                recorded = active;
+            } else if (idx < 128) {
+                long mask = 1L << (idx - 64);
+                bits1 = active ? (bits1 | mask) : (bits1 & ~mask);
+                recorded = active;
+            }
+            sp = idx + 1;
+            return recorded;
+        }
+
+        boolean pop() {
+            if (sp <= 0) return false;
+            int idx = --sp;
+            if (idx < 64) {
+                long mask = 1L << idx;
+                boolean active = (bits0 & mask) != 0L;
+                bits0 &= ~mask;
+                return active;
+            }
+            if (idx < 128) {
+                long mask = 1L << (idx - 64);
+                boolean active = (bits1 & mask) != 0L;
+                bits1 &= ~mask;
+                return active;
+            }
+            return false;
+        }
+    }
 
     private static final Set<Method> HOOKED_METHODS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final Set<Constructor<?>> HOOKED_CONSTRUCTORS = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -591,14 +631,14 @@ public class TelePremium {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isLocalPremiumEnabled()) return;
-                enterLocalPremiumScope();
-                param.setObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE, Boolean.TRUE);
+                if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isLocalPremiumEnabled())) {
+                    enterLocalPremiumScope();
+                }
             }
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE))) {
+                if (LOCAL_PREMIUM_SCOPE_STACK.get().pop()) {
                     exitLocalPremiumScope();
                 }
             }
@@ -619,15 +659,16 @@ public class TelePremium {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isLocalPremiumEnabled()) return;
-                if (!matchesAnyOwnerGuard(param.thisObject, param.args, guards)) return;
-                enterLocalPremiumScope();
-                param.setObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE, Boolean.TRUE);
+                boolean entered = isLocalPremiumEnabled()
+                        && matchesAnyOwnerGuard(param.thisObject, param.args, guards);
+                if (LOCAL_PREMIUM_SCOPE_STACK.get().push(entered)) {
+                    enterLocalPremiumScope();
+                }
             }
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE))) {
+                if (LOCAL_PREMIUM_SCOPE_STACK.get().pop()) {
                     exitLocalPremiumScope();
                 }
             }
@@ -641,14 +682,14 @@ public class TelePremium {
             HMethod.hookConstructor(ctor, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isLocalPremiumEnabled()) return;
-                    enterLocalPremiumScope();
-                    param.setObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE, Boolean.TRUE);
+                    if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isLocalPremiumEnabled())) {
+                        enterLocalPremiumScope();
+                    }
                 }
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_LOCAL_PREMIUM_SCOPE))) {
+                    if (LOCAL_PREMIUM_SCOPE_STACK.get().pop()) {
                         exitLocalPremiumScope();
                     }
                 }

@@ -20,11 +20,14 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
@@ -178,7 +181,9 @@ public final class HiddenChatsAuth {
             }
         };
 
+        final AtomicBoolean verifying = new AtomicBoolean(false);
         Runnable submit = () -> {
+            if (verifying.get()) return;
             String pin = entered.toString();
             if (!HiddenChatsConfig.isValidPinFormat(pin)) {
                 statusTv.setTextColor(Color.rgb(229, 72, 77));
@@ -198,34 +203,43 @@ public final class HiddenChatsAuth {
                 return;
             }
 
-            HiddenChatsConfig.State st = HiddenChatsConfig.load(activity).copy();
-            long now = System.currentTimeMillis();
-            int res = HiddenChatsConfig.evaluatePinAttempt(st, pin, now, allowDecoy);
-            HiddenChatsConfig.save(activity, st);
+            if (!verifying.compareAndSet(false, true)) return;
+            final HiddenChatsConfig.State st = HiddenChatsConfig.load(activity).copy();
+            final long now = System.currentTimeMillis();
+            statusTv.setTextColor(p.textSecondary);
+            statusTv.setText("\u2026");
 
-            if (res == HiddenChatsConfig.AUTH_REAL || res == HiddenChatsConfig.AUTH_DECOY) {
-                boolean isDecoy = (res == HiddenChatsConfig.AUTH_DECOY);
-                HiddenChatsSession.markUnlocked(isDecoy);
-                if (dlgRef[0] != null) dlgRef[0].dismiss();
-                if (unlockCb != null) unlockCb.onUnlocked(isDecoy);
-            } else if (res == HiddenChatsConfig.AUTH_LOCKED_OUT) {
-                long secs = Math.max(1L, (HiddenChatsConfig.getRemainingLockoutMs(st, now) + 999L) / 1000L);
-                entered.setLength(0);
-                refreshDots.run();
-                statusTv.setTextColor(Color.rgb(229, 72, 77));
-                statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
-            } else {
-                entered.setLength(0);
-                refreshDots.run();
-                statusTv.setTextColor(Color.rgb(229, 72, 77));
-                long rem = HiddenChatsConfig.getRemainingLockoutMs(st, now);
-                if (rem > 0L) {
-                    long secs = Math.max(1L, (rem + 999L) / 1000L);
-                    statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
-                } else {
-                    statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
-                }
-            }
+            ModuleStorage.ioPool().execute(() -> {
+                final int res = HiddenChatsConfig.evaluatePinAttempt(st, pin, now, allowDecoy);
+                HiddenChatsConfig.save(activity, st);
+                MainThread.post(() -> {
+                    verifying.set(false);
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (res == HiddenChatsConfig.AUTH_REAL || res == HiddenChatsConfig.AUTH_DECOY) {
+                        boolean isDecoy = (res == HiddenChatsConfig.AUTH_DECOY);
+                        HiddenChatsSession.markUnlocked(isDecoy);
+                        if (dlgRef[0] != null) dlgRef[0].dismiss();
+                        if (unlockCb != null) unlockCb.onUnlocked(isDecoy);
+                    } else if (res == HiddenChatsConfig.AUTH_LOCKED_OUT) {
+                        long secs = Math.max(1L, (HiddenChatsConfig.getRemainingLockoutMs(st, now) + 999L) / 1000L);
+                        entered.setLength(0);
+                        refreshDots.run();
+                        statusTv.setTextColor(Color.rgb(229, 72, 77));
+                        statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
+                    } else {
+                        entered.setLength(0);
+                        refreshDots.run();
+                        statusTv.setTextColor(Color.rgb(229, 72, 77));
+                        long rem = HiddenChatsConfig.getRemainingLockoutMs(st, now);
+                        if (rem > 0L) {
+                            long secs = Math.max(1L, (rem + 999L) / 1000L);
+                            statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
+                        } else {
+                            statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
+                        }
+                    }
+                });
+            });
         };
 
         // 4x3 Numeric Keypad

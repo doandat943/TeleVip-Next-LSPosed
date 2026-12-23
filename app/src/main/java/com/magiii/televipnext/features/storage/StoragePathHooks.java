@@ -16,6 +16,7 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
@@ -532,34 +533,18 @@ public final class StoragePathHooks {
     private static long extractDialogIdFromTlMessage(Object tlMsg) {
         if (tlMsg == null) return 0L;
         try {
-            String didField = Obfuscate.getFieldName("TLRPC$Message", "dialog_id");
-            Field f = ReflectHelper.findFieldIfExists(tlMsg.getClass(), didField);
-            if (f == null && !"dialog_id".equals(didField)) {
-                f = ReflectHelper.findFieldIfExists(tlMsg.getClass(), "dialog_id");
-            }
-            if (f != null && f.getType() == long.class) {
-                f.setAccessible(true);
-                long did = f.getLong(tlMsg);
-                if (did != 0L) return did;
-            }
-            String peerField = Obfuscate.getFieldName("TLRPC$Message", "peer_id");
-            Field pf = ReflectHelper.findFieldIfExists(tlMsg.getClass(), peerField);
-            if (pf == null && !"peer_id".equals(peerField)) {
-                pf = ReflectHelper.findFieldIfExists(tlMsg.getClass(), "peer_id");
-            }
-            if (pf != null) {
-                pf.setAccessible(true);
-                Object peerObj = pf.get(tlMsg);
-                if (peerObj != null) {
-                    com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer peer =
-                            new com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer(peerObj);
-                    long uid = peer.getUser_id();
-                    if (uid != 0L) return uid;
-                    long cid = peer.getChat_id();
-                    if (cid != 0L) return -Math.abs(cid);
-                    long chid = peer.getChannel_id();
-                    if (chid != 0L) return -Math.abs(chid);
-                }
+            long did = MappedReflect.getLong(tlMsg, "TLRPC$Message", "dialog_id", 0L);
+            if (did != 0L) return did;
+            Object peerObj = MappedReflect.getObject(tlMsg, "TLRPC$Message", "peer_id");
+            if (peerObj != null) {
+                com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer peer =
+                        new com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer(peerObj);
+                long uid = peer.getUser_id();
+                if (uid != 0L) return uid;
+                long cid = peer.getChat_id();
+                if (cid != 0L) return -Math.abs(cid);
+                long chid = peer.getChannel_id();
+                if (chid != 0L) return -Math.abs(chid);
             }
             return 0L;
         } catch (Throwable ignored) {

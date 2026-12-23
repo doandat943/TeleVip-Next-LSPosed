@@ -21,6 +21,13 @@ public class GhostMode {
 
     private static final Map<String, Long> RECENT_ALLOWED_TYPING_MS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Integer, Long> OFFLINE_PING_GEN = new ConcurrentHashMap<>();
+    public static void ensureInitializedIfNeeded() {
+        if (isEnable) return;
+        if (GhostPolicy.isAnyGhostConfigured()) {
+            init();
+        }
+    }
+
     public static void init() {
         try {
             if (isEnable) return;
@@ -32,10 +39,11 @@ public class GhostMode {
             OutgoingRpcPipeline.register("ghost_mode", OutgoingRpcPipeline.PRIORITY_GHOST_MODE, ctx -> {
                 try {
                     Object object = ctx.request;
-                    boolean allowlisted = GhostRpcClassifier.consumeAllowedRequest(object);
-                    if (!GhostPolicy.isAnyGhostActive()) {
+                    if (!GhostPolicy.isAnyGhostActiveFast()) {
+                        GhostRpcClassifier.consumeAllowedRequest(object);
                         return;
                     }
+                    boolean allowlisted = GhostRpcClassifier.consumeAllowedRequest(object);
 
                     int account = ctx.account;
                     GhostRpcClassifier.RpcInfo info = GhostRpcClassifier.classify(object, account);

@@ -11,7 +11,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -51,8 +50,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.MainThread;
@@ -64,11 +63,8 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class ComposeTranslateHooks {
 
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "tv-compose-tr");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService EXECUTOR =
+            ModuleStorage.newTimeoutDaemonPool(1, 45L, "tv-compose-tr-");
 
     private static volatile boolean initialized = false;
 
@@ -574,8 +570,6 @@ public final class ComposeTranslateHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<View> WATCHED_LAYOUT_VIEWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final Set<ViewGroup> WATCHED_PRE_DRAW_PARENTS =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<ViewGroup, ComposerBinding> COMPOSER_BINDINGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<EditText, WeakReference<ViewGroup>> EDIT_TO_PARENT =
@@ -597,8 +591,6 @@ public final class ComposeTranslateHooks {
         final int textGapPx;
         final int idleGapPx;
         final Runnable syncLayout;
-        volatile ViewTreeObserver.OnPreDrawListener preDrawListener;
-        volatile boolean preDrawRegistered;
         private boolean lastUndoStyle;
         private boolean lastLightTheme = Theme.isLight();
         private boolean styledInitialized;
@@ -1038,10 +1030,6 @@ public final class ComposeTranslateHooks {
             binding = new ComposerBinding(
                     chatFrag, account, dialogId, btn, et, parent,
                     btnMinW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
-            if (existingBinding != null) {
-                binding.preDrawListener = existingBinding.preDrawListener;
-                binding.preDrawRegistered = existingBinding.preDrawRegistered;
-            }
             COMPOSER_BINDINGS.put(parent, binding);
         }
         EDIT_TO_PARENT.put(et, new WeakReference<>(parent));
@@ -1052,64 +1040,14 @@ public final class ComposeTranslateHooks {
             if (WATCHED_LAYOUT_VIEWS.add(parent)) {
                 parent.addOnLayoutChangeListener(SHARED_LAYOUT_LISTENER);
             }
+            if (WATCHED_LAYOUT_VIEWS.add(et)) {
+                et.addOnLayoutChangeListener(SHARED_LAYOUT_LISTENER);
+            }
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View sibling = parent.getChildAt(i);
                 if (sibling != et && sibling != btn && WATCHED_LAYOUT_VIEWS.add(sibling)) {
                     sibling.addOnLayoutChangeListener(SHARED_LAYOUT_LISTENER);
                 }
-            }
-            if (WATCHED_PRE_DRAW_PARENTS.add(parent)) {
-                final WeakReference<ViewGroup> parentRef = new WeakReference<>(parent);
-                final ViewTreeObserver.OnPreDrawListener preDrawListener = () -> {
-                    ViewGroup p = parentRef.get();
-                    ComposerBinding b = p != null ? COMPOSER_BINDINGS.get(p) : null;
-                    if (b == null) return true;
-                    TextView bBtn = b.btn();
-                    EditText bEt = b.et();
-                    ViewGroup bParent = b.parent();
-                    if (bBtn != null && bEt != null && bParent != null
-                            && bBtn.getVisibility() == View.VISIBLE
-                            && bBtn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) bBtn.getLayoutParams();
-                        int[] want = computeDesiredBtnMargins(
-                                bParent, bEt, bBtn, b.btnH, b.fallbackBottomMargin, b.idleGapPx, b.maxRowHeightPx);
-                        if (btnLp.getMarginEnd() != want[0] || btnLp.bottomMargin != want[1]) {
-                            b.requestSync();
-                        }
-                    }
-                    return true;
-                };
-                binding.preDrawListener = preDrawListener;
-                if (parent.isAttachedToWindow()) {
-                    ViewTreeObserver vto = parent.getViewTreeObserver();
-                    if (vto != null && vto.isAlive()) {
-                        vto.addOnPreDrawListener(preDrawListener);
-                        binding.preDrawRegistered = true;
-                    }
-                }
-                parent.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                    @Override
-                    public void onViewAttachedToWindow(View v) {
-                        ComposerBinding b = COMPOSER_BINDINGS.get(v);
-                        if (b == null || b.preDrawRegistered || b.preDrawListener == null) return;
-                        ViewTreeObserver vto = v.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.addOnPreDrawListener(b.preDrawListener);
-                            b.preDrawRegistered = true;
-                        }
-                    }
-
-                    @Override
-                    public void onViewDetachedFromWindow(View v) {
-                        ComposerBinding b = COMPOSER_BINDINGS.get(v);
-                        if (b == null || !b.preDrawRegistered || b.preDrawListener == null) return;
-                        ViewTreeObserver vto = v.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener(b.preDrawListener);
-                        }
-                        b.preDrawRegistered = false;
-                    }
-                });
             }
         }
 

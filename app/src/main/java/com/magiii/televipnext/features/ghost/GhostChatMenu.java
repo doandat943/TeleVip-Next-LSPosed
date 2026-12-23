@@ -33,6 +33,8 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
+import com.magiii.televipnext.xposed.pipelines.FragmentLifecyclePipeline;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -133,7 +135,11 @@ public final class GhostChatMenu {
 
     public static long getActiveDialogId(int account) {
         Long val = ACTIVE_DIALOGS.get(account);
-        return val != null ? val : 0L;
+        if (val != null && val != 0L) return val;
+        if (ActiveChatTracker.getActiveAccount() == account) {
+            return ActiveChatTracker.getActiveDialogId();
+        }
+        return 0L;
     }
 
     public static void refreshAllBadges() {
@@ -159,75 +165,50 @@ public final class GhostChatMenu {
                 initialized = false;
                 return;
             }
-            String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-            Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-            if (createViewMethod == null) {
-                initialized = false;
-                return;
-            }
-
-            HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        long dialogId = chat.getDialogId();
-                        int account = chat.getCurrentAccount();
-                        if (dialogId != 0L) {
-                            ACTIVE_DIALOGS.put(account, dialogId);
-                        }
-                        if (dialogId == 0L) return;
-
-                        com.magiii.televipnext.telegram.virtuals.actionbar.ActionBarMenuItem headerItem = chat.getHeaderItem();
-                        Object headerObj = headerItem.getActionBarMenuItem();
-                        if (headerObj instanceof View) {
-                            attachHeaderIndicatorBadge(param.thisObject, account, dialogId, (View) headerObj);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
+            ActiveChatTracker.registerCreateViewListener((chatFragment, account, dialogId) -> {
+                try {
+                    if (dialogId != 0L) {
+                        ACTIVE_DIALOGS.put(account, dialogId);
                     }
+                    if (dialogId == 0L) return;
+
+                    ChatActivity chat = new ChatActivity(chatFragment);
+                    com.magiii.televipnext.telegram.virtuals.actionbar.ActionBarMenuItem headerItem = chat.getHeaderItem();
+                    Object headerObj = headerItem.getActionBarMenuItem();
+                    if (headerObj instanceof View) {
+                        attachHeaderIndicatorBadge(chatFragment, account, dialogId, (View) headerObj);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
                 }
             });
 
-            String onResumeName = Obfuscate.getMethodName("BaseFragment", "onResume");
-            Method onResumeMethod = ReflectHelper.findMethodInHierarchy(chatCls, onResumeName);
-            if (onResumeMethod != null) {
-                HMethod.hookMethod(onResumeMethod, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        try {
-                            GhostConfig.checkAndAutoResumeMasterPause();
-                            ChatActivity chat = new ChatActivity(param.thisObject);
-                            long dialogId = chat.getDialogId();
-                            if (dialogId != 0L) {
-                                ACTIVE_DIALOGS.put(chat.getCurrentAccount(), dialogId);
-                            }
-                            HeaderBadgeEntry entry = HEADER_BADGES.get(param.thisObject);
-                            if (entry != null) {
-                                syncHeaderBadge(entry);
-                            }
-                        } catch (Throwable ignored) {}
+            FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+                if (!chatCls.isInstance(frag)) return;
+                try {
+                    GhostConfig.checkAndAutoResumeMasterPause();
+                    ChatActivity chat = new ChatActivity(frag);
+                    long dialogId = chat.getDialogId();
+                    if (dialogId != 0L) {
+                        ACTIVE_DIALOGS.put(chat.getCurrentAccount(), dialogId);
                     }
-                });
-            }
+                    HeaderBadgeEntry entry = HEADER_BADGES.get(frag);
+                    if (entry != null) {
+                        syncHeaderBadge(entry);
+                    }
+                } catch (Throwable ignored) {}
+            });
 
-            String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
-            Method onDestroyMethod = ReflectHelper.findMethodInHierarchy(chatCls, onDestroyName);
-            if (onDestroyMethod != null) {
-                HMethod.hookMethod(onDestroyMethod, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (param.thisObject == null) return;
-                        HeaderBadgeEntry entry = HEADER_BADGES.remove(param.thisObject);
-                        if (entry != null) {
-                            View avatar = entry.getAvatarContainer();
-                            if (avatar != null) {
-                                AVATAR_ENTRIES.remove(avatar);
-                            }
-                        }
+            FragmentLifecyclePipeline.registerOnDestroyBefore(frag -> {
+                if (!chatCls.isInstance(frag)) return;
+                HeaderBadgeEntry entry = HEADER_BADGES.remove(frag);
+                if (entry != null) {
+                    View avatar = entry.getAvatarContainer();
+                    if (avatar != null) {
+                        AVATAR_ENTRIES.remove(avatar);
                     }
-                });
-            }
+                }
+            });
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);

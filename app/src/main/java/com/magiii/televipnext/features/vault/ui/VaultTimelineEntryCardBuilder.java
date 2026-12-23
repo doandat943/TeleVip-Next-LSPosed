@@ -115,7 +115,9 @@ final class VaultTimelineEntryCardBuilder {
         topRow.addView(createBadgePill(activity, mediumTf, timeText, badgeFg, badgeBg), UiSheetComponents.wrapWrap());
         card.addView(topRow, UiSheetComponents.matchWrap());
 
-        boolean hasSavedMedia = VaultMediaStore.hasSavedFile(entry.mediaPath);
+        boolean hasSavedMedia = entry.hasSavedFileKnown
+                ? entry.hasSavedFile
+                : VaultMediaStore.hasSavedFile(entry.mediaPath);
         LinearLayout subRow = new LinearLayout(activity);
         subRow.setOrientation(LinearLayout.HORIZONTAL);
         subRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -467,7 +469,9 @@ final class VaultTimelineEntryCardBuilder {
             final int myGen,
             final Runnable onEntryChanged) {
 
-        final boolean hasSavedMedia = VaultMediaStore.hasSavedFile(entry.mediaPath);
+        final boolean hasSavedMedia = entry.hasSavedFileKnown
+                ? entry.hasSavedFile
+                : VaultMediaStore.hasSavedFile(entry.mediaPath);
         final boolean canJump = entry.dialogId != 0L && entry.msgId > 0 && entry.account == UserConfig.getSelectedAccount();
         final Runnable onJump = canJump ? () -> {
             sheet.dismiss();

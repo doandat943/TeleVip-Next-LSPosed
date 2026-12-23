@@ -69,14 +69,30 @@ public class MessageTimeModifier {
     private static volatile boolean forceUpdateFieldSearched;
 
     private static final class PendingBind {
-        final Method setMsgMethod;
-        final Object msgObj;
-        final Object[] args;
+        Method setMsgMethod;
+        Object msgObj;
+        Object[] args;
 
-        PendingBind(Method setMsgMethod, Object msgObj, Object[] args) {
+        PendingBind(Method setMsgMethod, Object msgObj, Object[] srcArgs) {
             this.setMsgMethod = setMsgMethod;
             this.msgObj = msgObj;
-            this.args = args;
+            this.args = srcArgs.clone();
+            if (this.args.length >= 6 && this.args[5] instanceof Boolean) {
+                this.args[5] = Boolean.FALSE;
+            }
+        }
+
+        void update(Method setMsgMethod, Object msgObj, Object[] srcArgs) {
+            this.setMsgMethod = setMsgMethod;
+            this.msgObj = msgObj;
+            if (this.args == null || this.args.length != srcArgs.length) {
+                this.args = srcArgs.clone();
+            } else {
+                System.arraycopy(srcArgs, 0, this.args, 0, srcArgs.length);
+            }
+            if (this.args.length >= 6 && this.args[5] instanceof Boolean) {
+                this.args[5] = Boolean.FALSE;
+            }
         }
     }
 
@@ -193,27 +209,26 @@ public class MessageTimeModifier {
                             }
                             boolean hasDeleted = (owner.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
                             int msgId = owner.getId();
-                            Object[] snapshot = null;
                             if (trackActive || hasDeleted) {
-                                snapshot = param.args.clone();
-                                if (snapshot.length >= 6 && snapshot[5] instanceof Boolean) {
-                                    snapshot[5] = Boolean.FALSE;
+                                PendingBind existing = ACTIVE_CELLS.get(cell);
+                                if (existing != null) {
+                                    existing.update(target, msgObj, param.args);
+                                } else {
+                                    ACTIVE_CELLS.put(cell, new PendingBind(target, msgObj, param.args));
                                 }
-                                ACTIVE_CELLS.put(cell, new PendingBind(target, msgObj, snapshot));
                                 hasActiveCells = true;
                             } else if (hasActiveCells) {
                                 ACTIVE_CELLS.remove(cell);
                                 hasActiveCells = !ACTIVE_CELLS.isEmpty();
                             }
                             if (showId && isPendingMessageId(true, msgId, hasDeleted)) {
-                                if (snapshot == null) {
-                                    snapshot = param.args.clone();
-                                    if (snapshot.length >= 6 && snapshot[5] instanceof Boolean) {
-                                        snapshot[5] = Boolean.FALSE;
-                                    }
-                                }
                                 ensurePendingIdOnDrawHook(cachedCellCls);
-                                PENDING_ID_CELLS.put(cell, new PendingBind(target, msgObj, snapshot));
+                                PendingBind existingPending = PENDING_ID_CELLS.get(cell);
+                                if (existingPending != null) {
+                                    existingPending.update(target, msgObj, param.args);
+                                } else {
+                                    PENDING_ID_CELLS.put(cell, new PendingBind(target, msgObj, param.args));
+                                }
                                 hasPendingIdCells = true;
                             } else if (hasPendingIdCells) {
                                 PENDING_ID_CELLS.remove(cell);

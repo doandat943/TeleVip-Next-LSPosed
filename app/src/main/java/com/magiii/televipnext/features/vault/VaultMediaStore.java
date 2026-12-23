@@ -43,6 +43,58 @@ public final class VaultMediaStore {
     private static final ThreadLocal<Boolean> RESOLVING_MEDIA_PATH = new ThreadLocal<>();
     private static volatile Method cachedGetDirMethod = null;
     private static volatile boolean getDirMethodScanned = false;
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method[]> PATH_TO_MSG_METHODS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method[]> PATH_TO_ATTACH_METHODS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile File cachedRawMediaDir;
+    private static volatile String cachedCanonicalMediaDirPrefix;
+
+    private static Method[] resolveFileMethods(
+            Class<?> flClass,
+            java.util.concurrent.ConcurrentHashMap<Class<?>, Method[]> cache,
+            String obfuscateKey,
+            String fallbackName) {
+        Method[] cached = cache.get(flClass);
+        if (cached != null) return cached;
+        String mName = Obfuscate.getMethodName("FileLoader", obfuscateKey);
+        if (mName == null || mName.isEmpty()) mName = fallbackName;
+        List<Method> mapped = new ArrayList<>();
+        List<Method> fallback = new ArrayList<>();
+        for (Method m : flClass.getDeclaredMethods()) {
+            if (m.getReturnType() != File.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 1 || pt.length > 3) continue;
+            m.setAccessible(true);
+            if (m.getName().equals(mName)) {
+                mapped.add(m);
+            } else {
+                fallback.add(m);
+            }
+        }
+        Method[] result = (!mapped.isEmpty() ? mapped : fallback).toArray(new Method[0]);
+        cache.put(flClass, result);
+        return result;
+    }
+
+    private static String getCanonicalMediaDirPrefix() {
+        File dir = VaultPaths.getMediaDir();
+        if (dir == null) return null;
+        File prevDir = cachedRawMediaDir;
+        String prevPrefix = cachedCanonicalMediaDirPrefix;
+        if (prevPrefix != null && dir.equals(prevDir)) {
+            return prevPrefix;
+        }
+        try {
+            File canonical = dir.getCanonicalFile();
+            String prefix = canonical.getPath() + File.separator;
+            cachedRawMediaDir = dir;
+            cachedCanonicalMediaDirPrefix = prefix;
+            return prefix;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     public static boolean isResolvingMediaPath() {
         return Boolean.TRUE.equals(RESOLVING_MEDIA_PATH.get());
@@ -224,40 +276,30 @@ public final class VaultMediaStore {
                 ? flObj.getClass()
                 : ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
         if (flClass == null) return null;
-        String mName = Obfuscate.getMethodName("FileLoader", "getPathToMessage");
-        if (mName == null || mName.isEmpty()) mName = "getPathToMessage";
+        Method[] candidates = resolveFileMethods(flClass, PATH_TO_MSG_METHODS_CACHE, "getPathToMessage", "getPathToMessage");
         File firstNonNull = null;
-        for (int pass = 0; pass < 2; pass++) {
-            boolean wantMapped = (pass == 0);
-            boolean matched = false;
-            for (Method m : flClass.getDeclaredMethods()) {
-                if (m.getReturnType() != File.class || m.getName().equals(mName) != wantMapped) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
-                if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
-                if (pt.length == 1 && pt[0].isInstance(owner)) {
-                    matched = true;
-                    File f = invokeFileMethod(m, target, owner);
+        for (Method m : candidates) {
+            Class<?>[] pt = m.getParameterTypes();
+            Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
+            if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
+            if (pt.length == 1 && pt[0].isInstance(owner)) {
+                File f = invokeFileMethod(m, target, owner);
+                if (existsNonEmpty(f)) return f;
+                if (firstNonNull == null && f != null) firstNonNull = f;
+            } else if (pt.length == 2 && pt[0].isInstance(owner) && pt[1] == boolean.class) {
+                for (boolean flag : new boolean[]{false, true}) {
+                    File f = invokeFileMethod(m, target, owner, flag);
                     if (existsNonEmpty(f)) return f;
                     if (firstNonNull == null && f != null) firstNonNull = f;
-                } else if (pt.length == 2 && pt[0].isInstance(owner) && pt[1] == boolean.class) {
-                    matched = true;
-                    for (boolean flag : new boolean[]{false, true}) {
-                        File f = invokeFileMethod(m, target, owner, flag);
-                        if (existsNonEmpty(f)) return f;
-                        if (firstNonNull == null && f != null) firstNonNull = f;
-                    }
-                } else if (pt.length == 3 && pt[0].isInstance(owner)
-                        && pt[1] == boolean.class && pt[2] == boolean.class) {
-                    matched = true;
-                    for (boolean b2 : new boolean[]{true, false}) {
-                        File f = invokeFileMethod(m, target, owner, Boolean.TRUE, b2);
-                        if (existsNonEmpty(f)) return f;
-                        if (firstNonNull == null && f != null) firstNonNull = f;
-                    }
+                }
+            } else if (pt.length == 3 && pt[0].isInstance(owner)
+                    && pt[1] == boolean.class && pt[2] == boolean.class) {
+                for (boolean b2 : new boolean[]{true, false}) {
+                    File f = invokeFileMethod(m, target, owner, Boolean.TRUE, b2);
+                    if (existsNonEmpty(f)) return f;
+                    if (firstNonNull == null && f != null) firstNonNull = f;
                 }
             }
-            if (wantMapped && matched) break;
         }
         return firstNonNull;
     }
@@ -269,40 +311,30 @@ public final class VaultMediaStore {
                 ? flObj.getClass()
                 : ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
         if (flClass == null) return null;
-        String mName = Obfuscate.getMethodName("FileLoader", "getPathToAttach");
-        if (mName == null || mName.isEmpty()) mName = "getPathToAttach";
+        Method[] candidates = resolveFileMethods(flClass, PATH_TO_ATTACH_METHODS_CACHE, "getPathToAttach", "getPathToAttach");
         File firstNonNull = null;
-        for (int pass = 0; pass < 2; pass++) {
-            boolean wantMapped = (pass == 0);
-            boolean matched = false;
-            for (Method m : flClass.getDeclaredMethods()) {
-                if (m.getReturnType() != File.class || m.getName().equals(mName) != wantMapped) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length < 1 || !pt[0].isInstance(tlObj)) continue;
-                Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
-                if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
-                if (pt.length == 1) {
-                    matched = true;
-                    File f = invokeFileMethod(m, target, tlObj);
+        for (Method m : candidates) {
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 1 || !pt[0].isInstance(tlObj)) continue;
+            Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
+            if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
+            if (pt.length == 1) {
+                File f = invokeFileMethod(m, target, tlObj);
+                if (existsNonEmpty(f)) return f;
+                if (firstNonNull == null && f != null) firstNonNull = f;
+            } else if (pt.length == 2 && pt[1] == boolean.class) {
+                for (boolean forceCache : new boolean[]{false, true}) {
+                    File f = invokeFileMethod(m, target, tlObj, forceCache);
                     if (existsNonEmpty(f)) return f;
                     if (firstNonNull == null && f != null) firstNonNull = f;
-                } else if (pt.length == 2 && pt[1] == boolean.class) {
-                    matched = true;
-                    for (boolean forceCache : new boolean[]{false, true}) {
-                        File f = invokeFileMethod(m, target, tlObj, forceCache);
-                        if (existsNonEmpty(f)) return f;
-                        if (firstNonNull == null && f != null) firstNonNull = f;
-                    }
-                } else if (pt.length == 3 && pt[1] == String.class && pt[2] == boolean.class) {
-                    matched = true;
-                    for (boolean forceCache : new boolean[]{false, true}) {
-                        File f = invokeFileMethod(m, target, tlObj, null, forceCache);
-                        if (existsNonEmpty(f)) return f;
-                        if (firstNonNull == null && f != null) firstNonNull = f;
-                    }
+                }
+            } else if (pt.length == 3 && pt[1] == String.class && pt[2] == boolean.class) {
+                for (boolean forceCache : new boolean[]{false, true}) {
+                    File f = invokeFileMethod(m, target, tlObj, null, forceCache);
+                    if (existsNonEmpty(f)) return f;
+                    if (firstNonNull == null && f != null) firstNonNull = f;
                 }
             }
-            if (wantMapped && matched) break;
         }
         return firstNonNull;
     }
@@ -423,14 +455,18 @@ public final class VaultMediaStore {
             return "";
         }
         if (tmp.renameTo(dst)) {
-            return dst.getAbsolutePath();
+            String abs = dst.getAbsolutePath();
+            VaultMediaHooks.invalidatePathCache(abs);
+            return abs;
         }
         if (dst.exists()) {
             //noinspection ResultOfMethodCallIgnored
             dst.delete();
         }
         if (tmp.renameTo(dst)) {
-            return dst.getAbsolutePath();
+            String abs = dst.getAbsolutePath();
+            VaultMediaHooks.invalidatePathCache(abs);
+            return abs;
         }
         //noinspection ResultOfMethodCallIgnored
         tmp.delete();
@@ -625,14 +661,14 @@ public final class VaultMediaStore {
     public static void deleteFileSafe(String path) {
         if (path == null || path.isEmpty()) return;
         try {
-            File dir = VaultPaths.getMediaDir();
-            if (dir == null) return;
-            File mediaDir = dir.getCanonicalFile();
+            String dirPrefix = getCanonicalMediaDirPrefix();
+            if (dirPrefix == null) return;
             File target = new File(path).getCanonicalFile();
-            String dirPrefix = mediaDir.getPath() + File.separator;
             if (target.getPath().startsWith(dirPrefix) && target.isFile()) {
                 //noinspection ResultOfMethodCallIgnored
                 target.delete();
+                VaultMediaHooks.invalidatePathCache(path);
+                VaultMediaHooks.invalidatePathCache(target.getPath());
             }
         } catch (Throwable ignored) {}
     }

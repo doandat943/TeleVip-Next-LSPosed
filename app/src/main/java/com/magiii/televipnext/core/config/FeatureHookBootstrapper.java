@@ -10,6 +10,7 @@ import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostMode;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
@@ -126,7 +127,7 @@ public final class FeatureHookBootstrapper {
         if (!baseHooksInstalled) {
             baseHooksInstalled = true;
             ensureHooked("ActiveDialogsTracker", ActiveDialogsTracker::ensureInitialized);
-            ensureHooked("GhostMode", GhostMode::init);
+            ensureHooked("GhostMode", GhostMode::ensureInitializedIfNeeded);
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)
                     && !ClientManager.is(ClientManager.Client.Cherrygram)) {
@@ -211,6 +212,9 @@ public final class FeatureHookBootstrapper {
         }
         if (ConfigManager.hideOnline != null && ConfigManager.hideOnline.isEnable()) {
             ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
+        }
+        if (GhostPolicy.isAnyGhostConfigured()) {
+            ensureHooked("GhostMode", GhostMode::ensureInitializedIfNeeded);
         }
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);

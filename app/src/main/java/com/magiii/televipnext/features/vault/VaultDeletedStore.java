@@ -339,8 +339,8 @@ final class VaultDeletedStore {
             int removed = db.delete(VaultDatabase.TABLE_DELETED, where, args);
             if (removed > 0) {
                 String prefix = account + ":" + dialogId + ":";
-                VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
-                VaultDatabase.MEDIA_PATH_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+                VaultDatabase.removeDeletedByPrefix(prefix);
+                VaultDatabase.removeMediaPathByPrefix(prefix);
                 for (long[] k : affectedKeys) {
                     if (k[2] == 0L) {
                         String key0 = VaultDatabase.cacheKey(account, 0L, (int) k[1]);
@@ -373,8 +373,8 @@ final class VaultDeletedStore {
             int removed = db.delete(VaultDatabase.TABLE_DELETED, where, args);
             if (!hasExcluded) {
                 String prefix = account + ":";
-                VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
-                VaultDatabase.MEDIA_PATH_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+                VaultDatabase.removeDeletedByPrefix(prefix);
+                VaultDatabase.removeMediaPathByPrefix(prefix);
             } else if (affectedKeys != null) {
                 for (long[] k : affectedKeys) {
                     boolean ch = k[2] != 0L;

@@ -31,12 +31,14 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class HideBottomBarTabs {
 
@@ -48,6 +50,43 @@ public class HideBottomBarTabs {
 
     private static final int INDEX_CHATS = 0;
     private static final int INDEX_CONTACTS = 1;
+    private static final Object MISSING_MEMBER = new Object();
+    private static final ConcurrentHashMap<String, Object> FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Object> NO_ARG_METHOD_CACHE = new ConcurrentHashMap<>();
+
+    private static Field resolveFieldCached(Class<?> cls, String name) {
+        if (cls == null || name == null) return null;
+        String key = cls.getName() + "|" + name;
+        Object cached = FIELD_CACHE.get(key);
+        if (cached != null) {
+            return cached instanceof Field ? (Field) cached : null;
+        }
+        Field f = ReflectHelper.findFieldIfExists(cls, name);
+        if (f != null) {
+            f.setAccessible(true);
+            FIELD_CACHE.put(key, f);
+            return f;
+        }
+        FIELD_CACHE.put(key, MISSING_MEMBER);
+        return null;
+    }
+
+    private static Method resolveNoArgMethodCached(Class<?> cls, String name) {
+        if (cls == null || name == null) return null;
+        String key = cls.getName() + "|" + name;
+        Object cached = NO_ARG_METHOD_CACHE.get(key);
+        if (cached != null) {
+            return cached instanceof Method ? (Method) cached : null;
+        }
+        Method m = ReflectHelper.findMethodInHierarchy(cls, name);
+        if (m != null) {
+            m.setAccessible(true);
+            NO_ARG_METHOD_CACHE.put(key, m);
+            return m;
+        }
+        NO_ARG_METHOD_CACHE.put(key, MISSING_MEMBER);
+        return null;
+    }
     private static final int INDEX_SETTINGS = 2;
     private static final int INDEX_CALLS = 3;
     private static final int INDEX_PROFILE = 4;
@@ -883,11 +922,13 @@ public class HideBottomBarTabs {
                 showCallsTab = false;
             } else if (slot3Mode == BottomBarTabsConfig.SLOT3_CALLS) {
                 showCallsTab = true;
-            } else if (layout.feedFirstLayout && mainTabsShowCallsTabField != null
-                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowCallsTabField) != null) {
-                try {
-                    showCallsTab = ReflectHelper.getBooleanField(mainTabs, mainTabsShowCallsTabField);
-                } catch (Throwable ignored) {
+            } else if (layout.feedFirstLayout && mainTabsShowCallsTabField != null) {
+                Field f = resolveFieldCached(mainTabs.getClass(), mainTabsShowCallsTabField);
+                if (f != null) {
+                    try {
+                        showCallsTab = f.getBoolean(mainTabs);
+                    } catch (Throwable ignored) {
+                    }
                 }
             } else {
                 Object uc = resolveUserConfig(mainTabs);
@@ -910,12 +951,14 @@ public class HideBottomBarTabs {
                 feedTabEnabled = false;
             } else if (slot2Mode == BottomBarTabsConfig.SLOT2_NEWS && tabs.length > layout.idxFeed) {
                 feedTabEnabled = true;
-            } else if (layout.feedFirstLayout && mainTabsShowFeedTabField != null
-                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null) {
+            } else if (layout.feedFirstLayout && mainTabsShowFeedTabField != null) {
+                Field f = resolveFieldCached(mainTabs.getClass(), mainTabsShowFeedTabField);
                 boolean enabled = false;
-                try {
-                    enabled = ReflectHelper.getBooleanField(mainTabs, mainTabsShowFeedTabField);
-                } catch (Throwable ignored) {
+                if (f != null) {
+                    try {
+                        enabled = f.getBoolean(mainTabs);
+                    } catch (Throwable ignored) {
+                    }
                 }
                 feedTabEnabled = enabled;
             } else {
@@ -1160,12 +1203,17 @@ public class HideBottomBarTabs {
 
     private static Object getFieldSafe(Object target, String fieldName) {
         if (target == null || fieldName == null) return null;
-        if (ReflectHelper.findFieldIfExists(target.getClass(), fieldName) == null) return null;
-        return ReflectHelper.getObjectField(target, fieldName);
+        Field f = resolveFieldCached(target.getClass(), fieldName);
+        if (f == null) return null;
+        try {
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean hasNoArgMethod(Class<?> cls, String name) {
-        return ReflectHelper.findMethodInHierarchy(cls, name) != null;
+        return resolveNoArgMethodCached(cls, name) != null;
     }
 
     private static boolean hasContactsOrFeedTab(Object mainTabs) {
@@ -1190,7 +1238,7 @@ public class HideBottomBarTabs {
 
     private static boolean invokeBoolMethodOrDefault(Object target, String name, boolean fallback) {
         if (target == null || name == null) return fallback;
-        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        Method m = resolveNoArgMethodCached(target.getClass(), name);
         if (m == null) return fallback;
         try {
             Object res = m.invoke(target);
@@ -1202,7 +1250,7 @@ public class HideBottomBarTabs {
 
     private static int invokeIntMethodOrDefault(Object target, String name, int fallback) {
         if (target == null || name == null) return fallback;
-        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        Method m = resolveNoArgMethodCached(target.getClass(), name);
         if (m == null) return fallback;
         try {
             Object res = m.invoke(target);
@@ -1214,7 +1262,7 @@ public class HideBottomBarTabs {
 
     private static boolean invokeNoArgIfExists(Object target, String name) {
         if (target == null || name == null) return false;
-        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        Method m = resolveNoArgMethodCached(target.getClass(), name);
         if (m == null) return false;
         try {
             m.invoke(target);

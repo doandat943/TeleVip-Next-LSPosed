@@ -120,22 +120,8 @@ public class ForwardedMessageDate {
         long fwdEpochSec = extractForwardDate(owner);
         if (fwdEpochSec <= 0L) return;
 
-        Context ctx = null;
-        if (cell instanceof View) {
-            ctx = ((View) cell).getContext();
-        }
-        if (ctx == null) {
-            ctx = Utils.getCurrentActivity();
-        }
-        boolean is24Hour = ctx == null || DateFormat.is24HourFormat(ctx);
-
-        Locale locale = null;
-        try {
-            locale = new LocaleController().getCurrentLocale();
-        } catch (Throwable ignored) {}
-        if (locale == null) {
-            locale = Locale.getDefault();
-        }
+        boolean is24Hour = DateTimeFormatHooks.isDevice24HourCached();
+        Locale locale = DateTimeFormatHooks.resolveFormattingLocale();
 
         long nowMillis = System.currentTimeMillis();
         String yesterdayPrefix = null;

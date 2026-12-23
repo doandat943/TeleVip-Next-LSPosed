@@ -6,6 +6,9 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Matches phone numbers and profile ownership against signed-in Telegram accounts
  * without mutating TLRPC$User#phone.
@@ -13,8 +16,66 @@ import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 final class AccountPhoneMatcher {
 
     private static final int MIN_PHONE_DIGITS = 4;
+    private static final long PHONE_CACHE_TTL_NS = 10_000_000_000L;
+
+    private static final class PhoneDigitsCache {
+        final Set<String> digits;
+        final long expiresAtNs;
+        final int selectedAccount;
+
+        PhoneDigitsCache(Set<String> digits, long expiresAtNs, int selectedAccount) {
+            this.digits = digits;
+            this.expiresAtNs = expiresAtNs;
+            this.selectedAccount = selectedAccount;
+        }
+    }
+
+    private static volatile PhoneDigitsCache phoneDigitsCache;
 
     private AccountPhoneMatcher() {
+    }
+
+    static void invalidateCache() {
+        phoneDigitsCache = null;
+    }
+
+    private static boolean hasAtLeastDigits(CharSequence cs, int minDigits) {
+        if (cs == null || cs.length() < minDigits) return false;
+        int found = 0;
+        for (int i = 0; i < cs.length(); i++) {
+            char c = cs.charAt(i);
+            if (c >= '0' && c <= '9') {
+                if (++found >= minDigits) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> getCachedAccountPhoneDigits() {
+        long nowNs = System.nanoTime();
+        int selected;
+        try {
+            selected = UserConfig.getSelectedAccount();
+        } catch (Throwable ignored) {
+            selected = 0;
+        }
+        PhoneDigitsCache snap = phoneDigitsCache;
+        if (snap != null && snap.selectedAccount == selected && (nowNs - snap.expiresAtNs) < 0L) {
+            return snap.digits;
+        }
+        Set<String> digits = new HashSet<>();
+        anyAccountMatches(uc -> {
+            TLRPC.User u = uc.getCurrentUser();
+            if (u != null && u.getUser() != null) {
+                String userDigits = extractDigits(u.getPhone());
+                if (!userDigits.isEmpty()) {
+                    digits.add(userDigits);
+                }
+            }
+            return false;
+        });
+        phoneDigitsCache = new PhoneDigitsCache(digits, nowNs + PHONE_CACHE_TTL_NS, selected);
+        return digits;
     }
 
     interface AccountPredicate {
@@ -65,18 +126,15 @@ final class AccountPhoneMatcher {
     }
 
     static boolean isCurrentUserPhone(CharSequence candidate) {
+        if (!hasAtLeastDigits(candidate, MIN_PHONE_DIGITS)) return false;
         String candDigits = extractDigits(candidate);
         if (candDigits.length() < MIN_PHONE_DIGITS) return false;
-        return anyAccountMatches(uc -> {
-            TLRPC.User u = uc.getCurrentUser();
-            if (u == null || u.getUser() == null) return false;
-            String userDigits = extractDigits(u.getPhone());
-            return !userDigits.isEmpty() && candDigits.equals(userDigits);
-        });
+        return getCachedAccountPhoneDigits().contains(candDigits);
     }
 
     static boolean isPhoneForUser(String phonePart, Object userObj) {
         if (TextUtils.isEmpty(phonePart)) return false;
+        if (phonePart.length() < MIN_PHONE_DIGITS || !hasAtLeastDigits(phonePart, MIN_PHONE_DIGITS)) return false;
         String partDigits = extractDigits(phonePart);
         if (userObj != null) {
             try {

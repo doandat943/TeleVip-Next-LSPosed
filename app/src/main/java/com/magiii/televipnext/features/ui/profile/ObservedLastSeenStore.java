@@ -1,12 +1,15 @@
 package com.magiii.televipnext.features.ui.profile;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -177,14 +180,31 @@ final class ObservedLastSeenStore {
         }
     }
 
+    static void preloadAsync() {
+        ensureLoaded(System.currentTimeMillis() / 1000L);
+    }
+
     private static void ensureLoaded(long nowSec) {
         if (!ConfigPreferences.isInitialized()) return;
         if (!LOADED.compareAndSet(false, true)) return;
-        try {
-            String raw = ConfigPreferences.getString(PREF_KEY);
-            deserializeIntoStore(raw, nowSec);
-        } catch (Throwable ignored) {
+        Runnable loadTask = () -> {
+            try {
+                String raw = ConfigPreferences.getString(PREF_KEY);
+                deserializeIntoStore(raw, nowSec);
+            } catch (Throwable ignored) {
+            }
+        };
+        if (MainThread.isMainThread()) {
+            try {
+                ExecutorService pool = ModuleStorage.ioPool();
+                if (pool != null) {
+                    pool.execute(loadTask);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
         }
+        loadTask.run();
     }
 
     private static void pruneOverflow(long nowSec) {

@@ -17,7 +17,9 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -93,34 +95,16 @@ public final class OutgoingReadTimeHook {
     // -------------------------------------------------------------------------
 
     private static void hookProcessUpdateArray() {
-        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return;
-        String methodName = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
-        if (methodName == null) return;
-
-        HMethod.hookMethod(
-                mcCls,
-                methodName,
-                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
-                new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isEnabled() || param.args == null || param.args.length == 0) {
-                            return;
-                        }
-                        Object updatesObj = param.args[0];
-                        if (!(updatesObj instanceof List<?>)) return;
-                        List<?> updates = (List<?>) updatesObj;
-                        if (updates.isEmpty()) return;
-                        try {
-                            int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                            int account = acc >= 0 ? acc : UserConfig.getSelectedAccount();
-                            captureOutboxUpdates(account, param.thisObject, updates);
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
+        UpdateArrayPipeline.registerBefore("outgoing_read_time", UpdateArrayPipeline.PRIORITY_OUTGOING_READ_TIME, ctx -> {
+            if (!isEnabled()) return;
+            List<?> updates = ctx.getUpdatesAsList();
+            if (updates == null || updates.isEmpty()) return;
+            try {
+                captureOutboxUpdates(ctx.getAccount(), ctx.messagesController, updates);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 
     private static void captureOutboxUpdates(int account, Object mcObj, List<?> updates) {
@@ -274,32 +258,18 @@ public final class OutgoingReadTimeHook {
     }
 
     private static void hookChatBaselineAndMenu() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-
-        // Seed dialog read_outbox_max_id baseline whenever a chat opens so batch reads are captured accurately.
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-        if (createViewMethod != null) {
-            HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (!isEnabled()) return;
-                    try {
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        long dialogId = chat.getDialogId();
-                        int account = chat.getCurrentAccount();
-                        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return;
-                        MessagesController mc = MessagesController.getInstance(account);
-                        if (mc == null || mc.getMessagesControllerObject() == null) return;
-                        int outboxMax = readDialogOutboxMaxId(mc.getMessagesControllerObject(), dialogId);
-                        if (outboxMax > 0 && outboxMax <= MAX_VALID_CLOUD_ID) {
-                            OutgoingReadTimeStore.seedBaselineIfUnknown(account, dialogId, outboxMax);
-                        }
-                    } catch (Throwable ignored) {}
+        ActiveChatTracker.registerCreateViewListener((chatFragment, account, dialogId) -> {
+            if (!isEnabled()) return;
+            try {
+                if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return;
+                MessagesController mc = MessagesController.getInstance(account);
+                if (mc == null || mc.getMessagesControllerObject() == null) return;
+                int outboxMax = readDialogOutboxMaxId(mc.getMessagesControllerObject(), dialogId);
+                if (outboxMax > 0 && outboxMax <= MAX_VALID_CLOUD_ID) {
+                    OutgoingReadTimeStore.seedBaselineIfUnknown(account, dialogId, outboxMax);
                 }
-            });
-        }
+            } catch (Throwable ignored) {}
+        });
     }
 
     private static void showReadDetailsDialog(long sentAtSec, OutgoingReadTimeStore.ReadRecord rec) {

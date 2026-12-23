@@ -254,6 +254,29 @@ public final class DeletedMessagesConfig {
      * If only {@link #PART_TIME} is enabled and {@code deletedAtMs <= 0}, falls back to the
      * localized deleted text so historical messages still display an unmistakable badge.
      */
+    private static final class BadgeTimeFmtHolder {
+        SimpleDateFormat fmt;
+        java.util.Locale locale;
+        java.util.TimeZone tz;
+    }
+
+    private static final ThreadLocal<BadgeTimeFmtHolder> BADGE_TIME_FMT =
+            ThreadLocal.withInitial(BadgeTimeFmtHolder::new);
+
+    private static String formatBadgeClock(long deletedAtMs) {
+        java.util.Locale locale = Translator.getCurrentLocale();
+        if (locale == null) locale = java.util.Locale.getDefault();
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        BadgeTimeFmtHolder h = BADGE_TIME_FMT.get();
+        if (h.fmt == null || !locale.equals(h.locale) || !tz.equals(h.tz)) {
+            h.fmt = new SimpleDateFormat("HH:mm", locale);
+            h.fmt.setTimeZone(tz);
+            h.locale = locale;
+            h.tz = tz;
+        }
+        return h.fmt.format(new Date(deletedAtMs));
+    }
+
     public static String formatBadgeText(String localizedDeleted, int badgeParts, long deletedAtMs) {
         int mask = normalizeBadgeParts(badgeParts);
         boolean showIcon = (mask & PART_ICON) != 0;
@@ -263,7 +286,7 @@ public final class DeletedMessagesConfig {
         String base = (localizedDeleted != null && !localizedDeleted.trim().isEmpty())
                 ? localizedDeleted.trim() : "deleted";
         String timeStr = (showTime && deletedAtMs > 0L)
-                ? new SimpleDateFormat("HH:mm", Translator.getCurrentLocale()).format(new Date(deletedAtMs))
+                ? formatBadgeClock(deletedAtMs)
                 : "";
 
         if (showText && !timeStr.isEmpty()) {

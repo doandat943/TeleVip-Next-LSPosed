@@ -64,7 +64,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -177,11 +177,11 @@ public final class TranslatorHooks {
         }
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(4, r -> {
-        Thread t = new Thread(r, "tv-translator");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService INTERACTIVE_EXECUTOR =
+            ModuleStorage.newTimeoutDaemonPool(2, 45L, "tv-tr-ui-");
+    private static final ExecutorService BATCH_EXECUTOR =
+            ModuleStorage.newTimeoutDaemonPool(3, 45L, "tv-tr-batch-");
+    private static final ExecutorService EXECUTOR = BATCH_EXECUTOR;
 
     private static final class CachedMessage {
         final String text;
@@ -1698,7 +1698,22 @@ public final class TranslatorHooks {
                     if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
                     if (param.thisObject instanceof View && param.args != null && param.args.length >= 5) {
                         if (cachedCellSetMessageObject == null || param.method.equals(cachedCellSetMessageObject)) {
-                            LAST_BIND_ARGS.put((View) param.thisObject, param.args.clone());
+                            View cellView = (View) param.thisObject;
+                            Object[] prev = LAST_BIND_ARGS.get(cellView);
+                            if (prev != null && prev.length == param.args.length) {
+                                boolean same = true;
+                                for (int i = 0; i < prev.length; i++) {
+                                    if (prev[i] != param.args[i]) {
+                                        same = false;
+                                        break;
+                                    }
+                                }
+                                if (!same) {
+                                    System.arraycopy(param.args, 0, prev, 0, param.args.length);
+                                }
+                            } else {
+                                LAST_BIND_ARGS.put(cellView, param.args.clone());
+                            }
                         }
                         pushInlineScope(param, param.args[0]);
                     }
@@ -2001,7 +2016,7 @@ public final class TranslatorHooks {
         INFLIGHT_KEYS.add(id.key);
         invalidateCellsForMessageKey(id.key, cell);
 
-        EXECUTOR.execute(() -> {
+        INTERACTIVE_EXECUTOR.execute(() -> {
             try {
                 DecodedText decoded;
                 if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
@@ -2210,7 +2225,7 @@ public final class TranslatorHooks {
         int contextLimit = (!PrivacyContext.isLocalOnlyRequired(account, dialogId, true) && dialogId != 0L)
                 ? state.contextWindow : 0;
 
-        EXECUTOR.execute(() -> {
+        INTERACTIVE_EXECUTOR.execute(() -> {
             List<String> recentCtxLines = contextLimit > 0
                     ? collectRecentContext(account, dialogId, msgId > 0 ? msgId : Integer.MAX_VALUE, contextLimit)
                     : Collections.emptyList();

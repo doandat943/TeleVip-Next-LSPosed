@@ -28,6 +28,7 @@ import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -75,11 +76,8 @@ public final class CleanLinksHooks {
     private static final ThreadLocal<Boolean> BYPASS_PREVIEW = new ThreadLocal<>();
     private static final Map<String, Long> APPROVED_URLS = new ConcurrentHashMap<>();
 
-    private static final ExecutorService RESOLVE_EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "TeleVipNext-LinkPreview");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService RESOLVE_EXECUTOR =
+            ModuleStorage.newTimeoutDaemonPool(4, 45L, "TeleVipNext-CleanLinks-");
 
     private interface UrlAction {
         void open(String targetUrl);
@@ -559,11 +557,11 @@ public final class CleanLinksHooks {
         if (cfg.fixLinkPreviews) {
             long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
             if (!isSecretChatDialogId(peer)) {
-                List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(cfg.linkPreviewRules);
+                List<LinkPreviewFixer.Rule> rules = getParsedPreviewRules(cfg.linkPreviewRules);
                 if (!rules.isEmpty()) {
                     for (String fieldKey : new String[]{"message", "caption"}) {
                         String curText = MappedReflect.getString(paramsObj, "SendMessageParams", fieldKey);
-                        if (curText == null || curText.isEmpty()) continue;
+                        if (curText == null || curText.isEmpty() || !curText.contains("http")) continue;
                         List<?> ents = null;
                         Object rawEnts = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
                         if (rawEnts instanceof List) ents = (List<?>) rawEnts;
@@ -578,6 +576,20 @@ public final class CleanLinksHooks {
                 }
             }
         }
+    }
+
+    private static volatile String cachedPreviewRulesRaw;
+    private static volatile List<LinkPreviewFixer.Rule> cachedPreviewRules = java.util.Collections.emptyList();
+
+    private static List<LinkPreviewFixer.Rule> getParsedPreviewRules(String raw) {
+        String key = raw != null ? raw : "";
+        if (key.equals(cachedPreviewRulesRaw)) {
+            return cachedPreviewRules;
+        }
+        List<LinkPreviewFixer.Rule> parsed = LinkPreviewFixer.parseRules(key);
+        cachedPreviewRules = parsed;
+        cachedPreviewRulesRaw = key;
+        return parsed;
     }
 
     private static void installPasteHook() {

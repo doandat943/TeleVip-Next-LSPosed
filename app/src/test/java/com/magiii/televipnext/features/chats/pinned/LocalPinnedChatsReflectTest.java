@@ -52,16 +52,11 @@ public class LocalPinnedChatsReflectTest {
         assertNotNull(pinnedConcrete);
         assertEquals("get", pinnedConcrete.getName());
 
-        Method foldersFinder = com.magiii.televipnext.features.chats.LocalUnlimitedFolders.class
-                .getDeclaredMethod("findZeroArgIntMethod", Class.class, String.class);
-        foldersFinder.setAccessible(true);
-        assertNull(foldersFinder.invoke(null, AbstractIntConfig.class, "get"));
-        assertNotNull(foldersFinder.invoke(null, ConcreteIntConfig.class, "get"));
-
-        Method favedFinder = com.magiii.televipnext.features.chats.LocalFavedStickers.class
-                .getDeclaredMethod("findZeroArgIntMethod", Class.class, String.class);
-        favedFinder.setAccessible(true);
-        assertNull(favedFinder.invoke(null, AbstractIntConfig.class, "get"));
-        assertNotNull(favedFinder.invoke(null, ConcreteIntConfig.class, "get"));
+        assertNull(com.magiii.televipnext.xposed.pipelines.AppConfigIntPipeline
+                .findZeroArgMethod(AbstractIntConfig.class, "get", int.class));
+        Method pipelineConcrete = com.magiii.televipnext.xposed.pipelines.AppConfigIntPipeline
+                .findZeroArgMethod(ConcreteIntConfig.class, "get", int.class);
+        assertNotNull(pipelineConcrete);
+        assertEquals("get", pipelineConcrete.getName());
     }
 }
