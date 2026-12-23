@@ -1,0 +1,263 @@
+name: Patch Telegram Web APKs
+description: Set up NDK 30, CMake, download and validate a Telegram or fork APK, build patched APK(s) with configurable ABI splitting and naming, and verify alignment and signatures.
+
+inputs:
+  telegram_apk_url:
+    description: Official Telegram Web or fork single APK URL
+    required: false
+    default: 'https://telegram.org/dl/android/apk'
+  build_type:
+    description: TeleVip Next build type (release or debug)
+    required: false
+    default: 'release'
+  abis:
+    description: Comma-separated ABIs to build (leave empty to auto-detect from input APK)
+    required: false
+    default: 'arm64-v8a,armeabi-v7a'
+  split_abis:
+    description: Build separate APK per ABI (false bundles all selected ABIs into one APK)
+    required: false
+    default: 'true'
+  package_name:
+    description: Patched APK package ID (leave empty to keep original)
+    required: false
+    default: 'org.telegram.messenger.next'
+  app_label:
+    description: Patched APK launcher label
+    required: false
+    default: 'Telegram Next'
+  output_prefix:
+    description: Optional <client> override in output filename (empty auto-detects from source APK via aapt2)
+    required: false
+    default: ''
+  keystore_base64:
+    description: Base64-encoded release keystore
+    required: false
+    default: ''
+  release_store_password:
+    description: Release keystore password
+    required: false
+    default: ''
+  release_key_alias:
+    description: Release key alias
+    required: false
+    default: ''
+  release_key_password:
+    description: Release key password
+    required: false
+    default: ''
+
+outputs:
+  apk_paths:
+    description: Newline-separated paths to patched APK(s)
+    value: ${{ steps.patch.outputs.apk_paths }}
+  has_release_signing:
+    description: Whether release keystore secrets were configured ('true' or 'false')
+    value: ${{ steps.keystore.outputs.has_release_signing }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+        cache: 'gradle'
+
+    - name: Grant execute permission for gradlew
+      shell: bash
+      run: chmod +x gradlew
+
+    - name: Install Android NDK 30 and CMake
+      shell: bash
+      run: |
+        yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "cmake;3.31.6" "build-tools;36.0.0"
+
+    - name: Decode release keystore
+      id: keystore
+      shell: bash
+      env:
+        KEYSTORE_BASE64: ${{ inputs.keystore_base64 }}
+        RELEASE_STORE_PASSWORD: ${{ inputs.release_store_password }}
+        RELEASE_KEY_ALIAS: ${{ inputs.release_key_alias }}
+        RELEASE_KEY_PASSWORD: ${{ inputs.release_key_password }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+          echo "$KEYSTORE_BASE64" | base64 --decode > /tmp/televip-next-release.jks
+          echo "RELEASE_STORE_FILE=/tmp/televip-next-release.jks" >> "$GITHUB_ENV"
+          echo "has_release_signing=true" >> "$GITHUB_OUTPUT"
+          echo "Release keystore decoded."
+        else
+          echo "has_release_signing=false" >> "$GITHUB_OUTPUT"
+          echo "Release signing secrets not configured; patched APK will use debug signing."
+        fi
+
+    - name: Download and validate source APK
+      shell: bash
+      env:
+        TELEGRAM_APK_URL: ${{ inputs.telegram_apk_url }}
+      run: |
+        set -euo pipefail
+        curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 "$TELEGRAM_APK_URL" -o /tmp/tg_web_orig.apk
+        python3 - <<'PY'
+        import sys
+        import zipfile
+
+        apk_path = "/tmp/tg_web_orig.apk"
+        if not zipfile.is_zipfile(apk_path):
+            print("Error: Downloaded file is not a valid ZIP/APK (check for HTML/redirect/login page).", file=sys.stderr)
+            raise SystemExit(1)
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            names = set(zf.namelist())
+        if "AndroidManifest.xml" not in names:
+            print("Error: Downloaded ZIP is missing root AndroidManifest.xml (split .apks/.xapk bundles are not supported; provide a single standalone .apk).", file=sys.stderr)
+            raise SystemExit(1)
+        print("Validated source APK containing AndroidManifest.xml.")
+        PY
+        ls -lh /tmp/tg_web_orig.apk
+
+    - name: Build and verify patched APKs
+      id: patch
+      shell: bash
+      env:
+        BUILD_TYPE: ${{ inputs.build_type }}
+        ABIS: ${{ inputs.abis }}
+        SPLIT_ABIS: ${{ inputs.split_abis }}
+        PACKAGE_NAME: ${{ inputs.package_name }}
+        APP_LABEL: ${{ inputs.app_label }}
+        OUTPUT_PREFIX: ${{ inputs.output_prefix }}
+        HAS_RELEASE_SIGNING: ${{ steps.keystore.outputs.has_release_signing }}
+        RELEASE_STORE_PASSWORD: ${{ inputs.release_store_password }}
+        RELEASE_KEY_ALIAS: ${{ inputs.release_key_alias }}
+        RELEASE_KEY_PASSWORD: ${{ inputs.release_key_password }}
+      run: |
+        set -euo pipefail
+        mkdir -p build/outputs/patched
+
+        RESOLVED_ABIS=$(python3 - <<'PY'
+        import os, sys, zipfile
+
+        CANONICAL = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+        with zipfile.ZipFile("/tmp/tg_web_orig.apk", "r") as zf:
+            found = set()
+            for name in zf.namelist():
+                if name.startswith("lib/") and name.endswith(".so"):
+                    parts = name.split("/")
+                    if len(parts) >= 3 and parts[1] in CANONICAL:
+                        found.add(parts[1])
+        detected = [a for a in CANONICAL if a in found]
+
+        requested_raw = os.environ.get("ABIS", "")
+        requested = []
+        for item in requested_raw.split(","):
+            abi = item.strip()
+            if abi and abi not in requested:
+                requested.append(abi)
+
+        if not requested:
+            target = detected if detected else ["arm64-v8a"]
+        elif detected:
+            target = []
+            for abi in requested:
+                if abi in detected:
+                    target.append(abi)
+                else:
+                    print(f"Warning: requested ABI '{abi}' not present in input APK {detected}; skipping.", file=sys.stderr)
+            if not target:
+                print(f"Error: no requested ABIs {requested} found in input APK ABIs {detected}.", file=sys.stderr)
+                raise SystemExit(1)
+        else:
+            target = requested
+
+        print(" ".join(target))
+        PY
+        )
+        read -ra TARGET_ABIS <<< "$RESOLVED_ABIS"
+
+        EXTRA_ARGS=()
+        if [ "${HAS_RELEASE_SIGNING:-false}" != "true" ]; then
+          EXTRA_ARGS+=("-PallowDebugSign=true")
+        fi
+
+        SPLIT_NORM=$(printf '%s' "${SPLIT_ABIS:-true}" | tr '[:upper:]' '[:lower:]' | xargs)
+        OUT_LIST=""
+        SUMMARY_ROWS=""
+
+        build_and_verify() {
+          local abi_tag="$1"
+          local patch_abis="$2"
+          local name_args=(
+            patched-name
+            --apk /tmp/tg_web_orig.apk
+            --abi "$abi_tag"
+            --aapt2 "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2"
+          )
+          if [ -n "${OUTPUT_PREFIX:-}" ]; then
+            name_args+=(--client "$OUTPUT_PREFIX")
+          fi
+          if [ "${HAS_RELEASE_SIGNING:-false}" != "true" ]; then
+            name_args+=(--debug)
+          fi
+          local fname
+          fname=$(python3 .github/scripts/apk_naming.py "${name_args[@]}")
+          local out_apk="build/outputs/patched/${fname}"
+          ./gradlew patchApk --no-daemon \
+            -PinputApk=/tmp/tg_web_orig.apk \
+            -PoutputApk="$out_apk" \
+            -PpatchBuildType="$BUILD_TYPE" \
+            -PpatchAbis="$patch_abis" \
+            -PpatchPackageName="$PACKAGE_NAME" \
+            -PpatchAppLabel="$APP_LABEL" \
+            "${EXTRA_ARGS[@]}"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" -c -v 4 "$out_apk" | tail -n 5
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$out_apk"
+          ls -lh "$out_apk"
+          local size_mb
+          size_mb=$(python3 -c 'import os,sys; print(f"{os.path.getsize(sys.argv[1])/(1024*1024):.2f} MB")' "$out_apk")
+          if [ -n "$OUT_LIST" ]; then
+            OUT_LIST="${OUT_LIST}"$'\n'"${out_apk}"
+          else
+            OUT_LIST="${out_apk}"
+          fi
+          SUMMARY_ROWS="${SUMMARY_ROWS}| \`${fname}\` | \`${patch_abis}\` | ${size_mb} |"$'\n'
+        }
+
+        if [ "$SPLIT_NORM" = "true" ]; then
+          for ABI in "${TARGET_ABIS[@]}"; do
+            build_and_verify "$ABI" "$ABI"
+          done
+        else
+          JOINED_ABIS=$(IFS=','; echo "${TARGET_ABIS[*]}")
+          if [ "${#TARGET_ABIS[@]}" -eq 1 ]; then
+            ABI_TAG="${TARGET_ABIS[0]}"
+          else
+            ABI_TAG="universal"
+          fi
+          build_and_verify "$ABI_TAG" "$JOINED_ABIS"
+        fi
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          PKG_MODE="${PACKAGE_NAME:-keep original}"
+          SIGN_MODE="debug"
+          if [ "${HAS_RELEASE_SIGNING:-false}" = "true" ]; then
+            SIGN_MODE="release"
+          fi
+          {
+            echo "### Patched APK Summary"
+            echo ""
+            echo "- **Package ID:** \`${PKG_MODE}\`"
+            echo "- **Signing:** \`${SIGN_MODE}\`"
+            echo "- **Split ABIs:** \`${SPLIT_NORM}\`"
+            echo ""
+            echo "| File | ABI(s) | Size |"
+            echo "| --- | --- | --- |"
+            printf '%s' "$SUMMARY_ROWS"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        {
+          echo "apk_paths<<EOF"
+          echo "$OUT_LIST"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"

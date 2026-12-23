@@ -1,0 +1,85 @@
+name: Patch Custom Telegram APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'Direct download URL to a single Telegram or fork .apk (not split .apks/.xapk)'
+        required: false
+        default: 'https://telegram.org/dl/android/apk'
+        type: string
+      abis:
+        description: 'Comma-separated ABIs (e.g. arm64-v8a,armeabi-v7a). Leave empty to auto-detect'
+        required: false
+        default: ''
+        type: string
+      split_abis:
+        description: 'Split into separate APK per ABI (default keeps 1 APK matching source ABIs)'
+        required: false
+        default: false
+        type: boolean
+      package_name:
+        description: 'Custom package ID (empty keeps original; forks should use <orig_id>.next)'
+        required: false
+        default: ''
+        type: string
+      app_label:
+        description: 'Custom launcher name (empty keeps original, e.g. Telegram Next)'
+        required: false
+        default: ''
+        type: string
+      output_name:
+        description: 'Override <client> name in filename (empty auto-detects from source APK)'
+        required: false
+        default: ''
+        type: string
+      build_type:
+        description: 'TeleVip Next payload build type'
+        required: false
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
+      signing_mode:
+        description: 'auto uses repo release keystore if configured (else debug); debug forces debug signing'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - debug
+
+permissions:
+  contents: read
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and verify patched APK(s)
+        id: patch
+        uses: ./.github/actions/patch-apk
+        with:
+          telegram_apk_url: ${{ inputs.apk_url }}
+          build_type: ${{ inputs.build_type }}
+          abis: ${{ inputs.abis }}
+          split_abis: ${{ inputs.split_abis }}
+          package_name: ${{ inputs.package_name }}
+          app_label: ${{ inputs.app_label }}
+          output_prefix: ${{ inputs.output_name }}
+          keystore_base64: ${{ inputs.signing_mode == 'auto' && secrets.KEYSTORE_BASE64 || '' }}
+          release_store_password: ${{ inputs.signing_mode == 'auto' && secrets.RELEASE_STORE_PASSWORD || '' }}
+          release_key_alias: ${{ inputs.signing_mode == 'auto' && secrets.RELEASE_KEY_ALIAS || '' }}
+          release_key_password: ${{ inputs.signing_mode == 'auto' && secrets.RELEASE_KEY_PASSWORD || '' }}
+
+      - name: Upload patched APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TeleVip-Next-Patched-${{ inputs.build_type }}
+          path: build/outputs/patched/*.apk

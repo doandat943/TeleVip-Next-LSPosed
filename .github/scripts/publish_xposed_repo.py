@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import apk_naming
 import changelog
 
 TARGET_REPO = "Xposed-Modules-Repo/com.magiii.televipnext"
@@ -18,13 +19,7 @@ GRADLE_PATH = Path("app/build.gradle")
 
 
 def parse_gradle_version(gradle_path: Path = GRADLE_PATH) -> tuple[str, str, str]:
-    text = Path(gradle_path).read_text(encoding="utf-8")
-    vc = re.search(r"\bversionCode\s+(\d+)", text)
-    vn = re.search(r'\bversionName\s+["\']([^"\']+)["\']', text)
-    if not vc or not vn:
-        raise RuntimeError(f"Failed to parse versionCode/versionName from {gradle_path}")
-    vcode = vc.group(1)
-    vname = vn.group(1)
+    vcode, vname = apk_naming.read_module_version(gradle_path)
     xtag = f"{vcode}-{vname.replace(' ', '_')}"
     return vcode, vname, xtag
 
@@ -98,7 +93,10 @@ def main() -> int:
             f"Full repository & source: https://github.com/{source_repo}"
         )
 
-        upload_apk = tmp_dir / f"TeleVip-Next-{xtag}.apk"
+        upload_apk = tmp_dir / apk_naming.format_module_apk_name(
+            apk_naming.normalize_v_tag(vname),
+            is_debug_signed=False,
+        )
         shutil.copy2(SIGNED_APK_PATH, upload_apk)
         subprocess.run(
             [

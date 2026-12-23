@@ -92,11 +92,32 @@ jobs:
           release_key_alias: ${{ secrets.RELEASE_KEY_ALIAS }}
           release_key_password: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
-      - name: Notify Telegram Channel
+      - name: Patch Telegram Web universal APK
+        id: patch
+        if: github.event_name == 'push'
+        uses: ./.github/actions/patch-apk
+        with:
+          build_type: ${{ steps.build.outputs.has_release_signing == 'true' && 'release' || 'debug' }}
+          abis: 'arm64-v8a,armeabi-v7a,x86,x86_64'
+          split_abis: 'false'
+          package_name: 'org.telegram.messenger.next'
+          app_label: 'Telegram Next'
+          keystore_base64: ${{ secrets.KEYSTORE_BASE64 }}
+          release_store_password: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          release_key_alias: ${{ secrets.RELEASE_KEY_ALIAS }}
+          release_key_password: ${{ secrets.RELEASE_KEY_PASSWORD }}
+
+      - name: Notify Assets Telegram Channel (@televipnext_assets)
         if: github.event_name == 'push'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_ASSETS_CHAT_ID != '' && secrets.TELEGRAM_ASSETS_CHAT_ID || '@televipnext_assets' }}
           EVENT_BEFORE: ${{ github.event.before }}
           HAS_RELEASE_SIGNING: ${{ steps.build.outputs.has_release_signing }}
-        run: python3 .github/scripts/notify_telegram.py
+          EXTRA_DOCUMENT_PATHS: ${{ steps.patch.outputs.apk_paths }}
+        run: |
+          python3 -m venv /tmp/tg-venv
+          /tmp/tg-venv/bin/pip install --quiet telethon cryptg
+          /tmp/tg-venv/bin/python .github/scripts/notify_telegram.py

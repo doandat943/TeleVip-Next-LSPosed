@@ -147,6 +147,143 @@ class TelegramChangelogTests(unittest.TestCase):
         self.assertIn("<b>Bug Fixes</b>", messages[0])
         self.assertIn("<code>abc1234</code>", messages[0])
 
+    def test_resolve_documents_supports_primary_plus_extras_and_override(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            primary = Path(td) / "TeleVip-Next.apk"
+            arm64 = Path(td) / "Telegram-Next-arm64-v8a.apk"
+            arm32 = Path(td) / "Telegram-Next-armeabi-v7a.apk"
+            missing = Path(td) / "does-not-exist.apk"
+            for f in (primary, arm64, arm32):
+                f.write_bytes(b"apk")
+
+            combined = notify_telegram.resolve_documents(
+                True,
+                primary_override=primary,
+                extra_raw=f"{arm64}\n{arm32}\n{missing}",
+            )
+            self.assertEqual([primary, arm64, arm32], combined)
+
+            override = notify_telegram.resolve_documents(
+                True,
+                primary_override=primary,
+                docs_override_raw=f"{arm64},{arm32}",
+            )
+            self.assertEqual([arm64, arm32], override)
+
+            extras_only = notify_telegram.resolve_documents(
+                True,
+                primary_override=primary,
+                extra_raw=str(arm64),
+                skip_primary=True,
+            )
+            self.assertEqual([arm64], extras_only)
+
+    def test_document_caption_formats_multi_and_single_cleanly(self) -> None:
+        single = notify_telegram._document_caption("<b>Header</b>", Path("a.apk"), True, 1)
+        self.assertEqual("<b>Header</b>", single)
+
+        multi_primary = notify_telegram._document_caption("<b>Header</b>", Path("TeleVip-Next.apk"), True, 3)
+        self.assertIn("TeleVip-Next.apk", multi_primary)
+
+        extra = notify_telegram._document_caption("<b>Header</b>", Path("Telegram-Next-arm64-v8a.apk"), False, 3)
+        self.assertIn("Telegram-Next-arm64-v8a.apk", extra)
+
+    def test_parse_api_id_handles_valid_and_invalid_values(self) -> None:
+        self.assertEqual(123456, notify_telegram.parse_api_id("123456"))
+        self.assertEqual(789, notify_telegram.parse_api_id("  789  "))
+        self.assertIsNone(notify_telegram.parse_api_id(""))
+        self.assertIsNone(notify_telegram.parse_api_id("abc"))
+        self.assertIsNone(notify_telegram.parse_api_id("0"))
+        self.assertIsNone(notify_telegram.parse_api_id("-42"))
+
+    def test_select_upload_transport_routes_and_validates_limits(self) -> None:
+        small = 10 * 1024 * 1024
+        large = notify_telegram.BOT_API_MAX_UPLOAD_BYTES + 1
+        too_big = notify_telegram.MTPROTO_MAX_UPLOAD_BYTES + 1
+
+        self.assertEqual("bot_api", notify_telegram.select_upload_transport([small], None, ""))
+        self.assertEqual("bot_api", notify_telegram.select_upload_transport([small], 123, "hash"))
+        self.assertEqual("mtproto", notify_telegram.select_upload_transport([small, large], 123, "hash"))
+        self.assertEqual("mtproto", notify_telegram.select_upload_transport([small], 123, "hash", force_mtproto=True))
+
+        with self.assertRaisesRegex(RuntimeError, "TELEGRAM_API_ID"):
+            notify_telegram.select_upload_transport([large], None, "")
+        with self.assertRaisesRegex(RuntimeError, "TELEGRAM_API_ID"):
+            notify_telegram.select_upload_transport([small], 123, "", force_mtproto=True)
+        with self.assertRaisesRegex(RuntimeError, "2 GB"):
+            notify_telegram.select_upload_transport([too_big], 123, "hash")
+
+    def test_resolve_mtproto_target_handles_username_and_numeric_ids(self) -> None:
+        self.assertEqual("@televipnext_assets", notify_telegram.resolve_mtproto_target("tok", "@televipnext_assets"))
+        self.assertEqual(
+            "@televipnext_assets",
+            notify_telegram.resolve_mtproto_target("tok", "-1001234567890", lambda t, c: "@televipnext_assets"),
+        )
+        self.assertEqual(
+            -1001234567890,
+            notify_telegram.resolve_mtproto_target("tok", "-1001234567890", lambda t, c: None),
+        )
+
+    def test_send_documents_mtproto_retries_and_disconnects(self) -> None:
+        import tempfile
+
+        class _FakeMsg:
+            def __init__(self, msg_id: int) -> None:
+                self.id = msg_id
+
+        class _FakeClient:
+            def __init__(self) -> None:
+                self.started_with: str | None = None
+                self.resolved_target = None
+                self.sent: list[tuple[str, dict]] = []
+                self.disconnected = False
+                self._failed_once = False
+
+            async def start(self, bot_token: str) -> None:
+                self.started_with = bot_token
+
+            async def get_input_entity(self, target):
+                self.resolved_target = target
+                return ("entity", target)
+
+            async def send_file(self, entity, path, **kwargs):
+                if not self._failed_once:
+                    self._failed_once = True
+                    raise RuntimeError("transient network error")
+                self.sent.append((path, kwargs))
+                return _FakeMsg(777)
+
+            async def disconnect(self) -> None:
+                self.disconnected = True
+
+        fake = _FakeClient()
+        with tempfile.TemporaryDirectory() as td:
+            apk = Path(td) / "Telegram-Next-universal.apk"
+            apk.write_bytes(b"universal-apk")
+            notify_telegram.send_documents_mtproto(
+                "bot-tok",
+                12345,
+                "api-hash",
+                "@televipnext_assets",
+                [(apk, "<b>Caption</b>")],
+                client_factory=lambda api_id, api_hash: fake,
+            )
+
+        self.assertEqual("bot-tok", fake.started_with)
+        self.assertEqual("@televipnext_assets", fake.resolved_target)
+        self.assertTrue(fake.disconnected)
+        self.assertEqual(1, len(fake.sent))
+        sent_path, kwargs = fake.sent[0]
+        self.assertTrue(sent_path.endswith("Telegram-Next-universal.apk"))
+        self.assertEqual("<b>Caption</b>", kwargs["caption"])
+        self.assertEqual("html", kwargs["parse_mode"])
+        self.assertTrue(kwargs["force_document"])
+        self.assertEqual(512, kwargs["part_size_kb"])
+        self.assertFalse(kwargs["link_preview"])
+        self.assertEqual("Telegram-Next-universal.apk", kwargs["attributes"][0].file_name)
+
 
 if __name__ == "__main__":
     unittest.main()
