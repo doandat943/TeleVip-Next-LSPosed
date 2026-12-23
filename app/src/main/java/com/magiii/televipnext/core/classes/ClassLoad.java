@@ -169,6 +169,7 @@ public class ClassLoad {
                     primaryRawCache = null;
                     primaryLoader = null;
                     DISC_CACHE.clear();
+                    ReflectHelper.clearClassCache();
                     lastMappingEpoch = current;
                 }
             }

@@ -73,6 +73,23 @@ final class BubbleSideButtonHost {
         return false;
     }
 
+    static boolean hasVisibleActionForCell(View cell) {
+        List<BubbleSideButton.Action> snapshot = ACTIONS;
+        if (snapshot.isEmpty() || cell == null || !hasAnyGloballyEnabledAction()) return false;
+        if (cell.getAlpha() != 1f || MessageBubblePipeline.isOverlaysSuppressed(cell)) return false;
+        Object rawMsgObj = MessageBubblePipeline.getCellMessageObject(cell);
+        if (rawMsgObj == null) return false;
+        for (int i = 0, n = snapshot.size(); i < n; i++) {
+            BubbleSideButton.Action action = snapshot.get(i);
+            try {
+                if (action.isGloballyEnabled() && action.evaluate(cell, rawMsgObj) != null) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
     static void register(BubbleSideButton.Action action) {
         if (action == null || action.getId() == null || action.getId().trim().isEmpty()) {
             return;
@@ -178,9 +195,11 @@ final class BubbleSideButtonHost {
         float nativeHeightPx = resolveNativeHeightPx(ctx, r.sideInfo, btnSizePx);
         boolean isRtl = cell.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
-        BubbleSideButton.SlotLayout[] layouts = BubbleSideButton.computeStackedLayouts(
-                count,
-                w, h,
+        CellState st = getOrCreateCellState(cell);
+        st.lastMsgObj = rawMsgObj;
+        BubbleSideButton.SlotLayout[] layouts;
+        if (st.matchesGeometry(
+                count, w, h,
                 r.bgRect.left, r.bgRect.top, r.bgRect.right, r.bgRect.bottom,
                 isOutgoing,
                 r.sideInfo.nativeVisible,
@@ -191,14 +210,42 @@ final class BubbleSideButtonHost {
                 r.sideInfo.summarizeX,
                 r.sideInfo.summarizeY,
                 btnSizePx,
-                MessageBubblePipeline.dpf(ctx, H_GAP_DP),
-                MessageBubblePipeline.dpf(ctx, V_GAP_DP),
-                MessageBubblePipeline.dpf(ctx, EDGE_PAD_DP),
-                minW, minH,
-                isRtl);
-
-        CellState st = getOrCreateCellState(cell);
-        st.lastMsgObj = rawMsgObj;
+                isRtl)) {
+            layouts = st.cachedLayouts;
+        } else {
+            layouts = BubbleSideButton.computeStackedLayouts(
+                    count,
+                    w, h,
+                    r.bgRect.left, r.bgRect.top, r.bgRect.right, r.bgRect.bottom,
+                    isOutgoing,
+                    r.sideInfo.nativeVisible,
+                    r.sideInfo.sideStartX,
+                    r.sideInfo.sideStartY,
+                    nativeHeightPx,
+                    r.sideInfo.summarizeVisible,
+                    r.sideInfo.summarizeX,
+                    r.sideInfo.summarizeY,
+                    btnSizePx,
+                    MessageBubblePipeline.dpf(ctx, H_GAP_DP),
+                    MessageBubblePipeline.dpf(ctx, V_GAP_DP),
+                    MessageBubblePipeline.dpf(ctx, EDGE_PAD_DP),
+                    minW, minH,
+                    isRtl);
+            st.storeGeometry(
+                    count, w, h,
+                    r.bgRect.left, r.bgRect.top, r.bgRect.right, r.bgRect.bottom,
+                    isOutgoing,
+                    r.sideInfo.nativeVisible,
+                    r.sideInfo.sideStartX,
+                    r.sideInfo.sideStartY,
+                    nativeHeightPx,
+                    r.sideInfo.summarizeVisible,
+                    r.sideInfo.summarizeX,
+                    r.sideInfo.summarizeY,
+                    btnSizePx,
+                    isRtl,
+                    layouts);
+        }
 
         boolean light = MessageBubblePipeline.isLightThemeSafe();
         Paint nativeActionPaint = null;
@@ -532,6 +579,68 @@ final class BubbleSideButtonHost {
         BubbleSideButton.Action[] slotActions = new BubbleSideButton.Action[4];
 
         Object lastMsgObj;
+
+        BubbleSideButton.SlotLayout[] cachedLayouts;
+        int lastCount;
+        int lastW;
+        int lastH;
+        int lastBgL;
+        int lastBgT;
+        int lastBgR;
+        int lastBgB;
+        boolean lastOut;
+        boolean lastNativeVis;
+        float lastSideX;
+        float lastSideY;
+        float lastNativeH;
+        boolean lastSumVis;
+        float lastSumX;
+        float lastSumY;
+        float lastBtnSize;
+        boolean lastRtl;
+
+        boolean matchesGeometry(
+                int count, int w, int h, int bgL, int bgT, int bgR, int bgB,
+                boolean out, boolean nativeVis, float sideX, float sideY, float nativeH,
+                boolean sumVis, float sumX, float sumY, float btnSize, boolean rtl) {
+            return cachedLayouts != null
+                    && lastCount == count && lastW == w && lastH == h
+                    && lastBgL == bgL && lastBgT == bgT && lastBgR == bgR && lastBgB == bgB
+                    && lastOut == out && lastNativeVis == nativeVis
+                    && Float.compare(lastSideX, sideX) == 0
+                    && Float.compare(lastSideY, sideY) == 0
+                    && Float.compare(lastNativeH, nativeH) == 0
+                    && lastSumVis == sumVis
+                    && Float.compare(lastSumX, sumX) == 0
+                    && Float.compare(lastSumY, sumY) == 0
+                    && Float.compare(lastBtnSize, btnSize) == 0
+                    && lastRtl == rtl;
+        }
+
+        void storeGeometry(
+                int count, int w, int h, int bgL, int bgT, int bgR, int bgB,
+                boolean out, boolean nativeVis, float sideX, float sideY, float nativeH,
+                boolean sumVis, float sumX, float sumY, float btnSize, boolean rtl,
+                BubbleSideButton.SlotLayout[] layouts) {
+            this.lastCount = count;
+            this.lastW = w;
+            this.lastH = h;
+            this.lastBgL = bgL;
+            this.lastBgT = bgT;
+            this.lastBgR = bgR;
+            this.lastBgB = bgB;
+            this.lastOut = out;
+            this.lastNativeVis = nativeVis;
+            this.lastSideX = sideX;
+            this.lastSideY = sideY;
+            this.lastNativeH = nativeH;
+            this.lastSumVis = sumVis;
+            this.lastSumX = sumX;
+            this.lastSumY = sumY;
+            this.lastBtnSize = btnSize;
+            this.lastRtl = rtl;
+            this.cachedLayouts = layouts;
+        }
 
         boolean trackingTouch;
         boolean longPressFired;

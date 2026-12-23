@@ -1149,10 +1149,9 @@ public final class MessageBubblePipeline {
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
                     if (cell == LAST_ONDRAW_OUTBOUNDS_CELL.get()) return;
-                    if (cell.getAlpha() != 1f) return;
-                    if (isOverlaysSuppressed(cell)) return;
-                    if (getCellMessageObject(cell) == null) return;
-                    param.setResult(Boolean.TRUE);
+                    if (BubbleSideButtonHost.hasVisibleActionForCell(cell)) {
+                        param.setResult(Boolean.TRUE);
+                    }
                 }
             });
 

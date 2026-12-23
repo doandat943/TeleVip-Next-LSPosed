@@ -6,9 +6,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -20,6 +22,10 @@ public final class ReflectHelper {
     private static final Class<?>[] EMPTY_CLASSES = new Class<?>[0];
     private static final Method[] EMPTY_METHODS = new Method[0];
     private static final Object MISSING_SENTINEL = new Object();
+    private static volatile ClassLoader primaryClassLoader;
+    private static volatile ConcurrentHashMap<String, Object> primaryClassCache = new ConcurrentHashMap<>();
+    private static final Map<ClassLoader, ConcurrentHashMap<String, Object>> SECONDARY_CLASS_CACHES =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> FIELD_CACHE =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> ZERO_ARG_METHOD_CACHE =
@@ -91,13 +97,52 @@ public final class ReflectHelper {
 
     private ReflectHelper() {}
 
+    public static void clearClassCache() {
+        primaryClassCache.clear();
+        synchronized (SECONDARY_CLASS_CACHES) {
+            primaryClassLoader = null;
+            SECONDARY_CLASS_CACHES.clear();
+        }
+    }
+
     public static Class<?> findClassIfExists(String className, ClassLoader classLoader) {
         if (className == null) return null;
+        ClassLoader cl = classLoader != null ? classLoader : ReflectHelper.class.getClassLoader();
+        ConcurrentHashMap<String, Object> perLoader = getOrCreateClassCache(cl);
+        Object cached = perLoader.get(className);
+        if (cached != null) {
+            return cached == MISSING_SENTINEL ? null : (Class<?>) cached;
+        }
+        Class<?> resolved = null;
         try {
-            ClassLoader cl = classLoader != null ? classLoader : ReflectHelper.class.getClassLoader();
-            return Class.forName(className, false, cl);
-        } catch (Throwable ignored) {
-            return null;
+            resolved = Class.forName(className, false, cl);
+        } catch (Throwable ignored) {}
+        perLoader.putIfAbsent(className, resolved != null ? resolved : MISSING_SENTINEL);
+        return resolved;
+    }
+
+    private static ConcurrentHashMap<String, Object> getOrCreateClassCache(ClassLoader cl) {
+        if (cl == primaryClassLoader) {
+            return primaryClassCache;
+        }
+        if (primaryClassLoader == null) {
+            synchronized (SECONDARY_CLASS_CACHES) {
+                if (primaryClassLoader == null) {
+                    primaryClassLoader = cl;
+                    return primaryClassCache;
+                }
+                if (cl == primaryClassLoader) {
+                    return primaryClassCache;
+                }
+            }
+        }
+        synchronized (SECONDARY_CLASS_CACHES) {
+            ConcurrentHashMap<String, Object> map = SECONDARY_CLASS_CACHES.get(cl);
+            if (map == null) {
+                map = new ConcurrentHashMap<>();
+                SECONDARY_CLASS_CACHES.put(cl, map);
+            }
+            return map;
         }
     }
 
@@ -477,15 +522,17 @@ public final class ReflectHelper {
         return types;
     }
 
-    private static Method findMethodBestMatch(Class<?> clazz, String methodName, Class<?>[] argTypes, boolean onlyStatic) {
-        if (argTypes.length == 0) {
+    public static Method findMethodBestMatchIfExists(
+            Class<?> clazz, String methodName, Class<?>[] argTypes, boolean onlyStatic) {
+        if (clazz == null || methodName == null) return null;
+        Class<?>[] safeTypes = argTypes != null ? argTypes : EMPTY_CLASSES;
+        if (safeTypes.length == 0) {
             ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> root =
                     onlyStatic ? ZERO_ARG_BEST_STATIC_CACHE : ZERO_ARG_BEST_INSTANCE_CACHE;
             ConcurrentHashMap<String, Object> perClass = getOrCreatePerClassMap(root, clazz);
             Object hit = perClass.get(methodName);
             if (hit != null) {
-                if (hit != MISSING_SENTINEL) return (Method) hit;
-                throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
+                return hit == MISSING_SENTINEL ? null : (Method) hit;
             }
             Method found = searchMethodBestMatch(clazz, methodName, EMPTY_CLASSES, onlyStatic);
             if (found != null) {
@@ -494,24 +541,28 @@ public final class ReflectHelper {
                 return found;
             }
             perClass.putIfAbsent(methodName, MISSING_SENTINEL);
-            throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
+            return null;
         }
 
-        String key = buildSignatureKey(clazz, methodName + (onlyStatic ? "$S" : "$I"), argTypes);
+        String key = buildSignatureKey(clazz, methodName + (onlyStatic ? "$S" : "$I"), safeTypes);
         Optional<Method> cached = METHOD_CACHE.get(key);
         if (cached != null) {
-            Method m = cached.orElse(null);
-            if (m != null) return m;
-            throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
+            return cached.orElse(null);
         }
 
-        Method bestMatch = searchMethodBestMatch(clazz, methodName, argTypes, onlyStatic);
+        Method bestMatch = searchMethodBestMatch(clazz, methodName, safeTypes, onlyStatic);
         if (bestMatch != null) {
             bestMatch.setAccessible(true);
             METHOD_CACHE.putIfAbsent(key, Optional.of(bestMatch));
             return bestMatch;
         }
         METHOD_CACHE.putIfAbsent(key, Optional.empty());
+        return null;
+    }
+
+    private static Method findMethodBestMatch(Class<?> clazz, String methodName, Class<?>[] argTypes, boolean onlyStatic) {
+        Method found = findMethodBestMatchIfExists(clazz, methodName, argTypes, onlyStatic);
+        if (found != null) return found;
         throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
     }
 

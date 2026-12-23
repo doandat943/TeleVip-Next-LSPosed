@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class NativeConfigController {
 
+    private static final Object MISSING_SENTINEL = new Object();
     private static final ConcurrentHashMap<String, Object> NEKO_ITEM_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Object> INU_ITEM_CACHE = new ConcurrentHashMap<>();
 
@@ -361,7 +362,7 @@ public final class NativeConfigController {
         if (cfgCls == null || isEmpty(b.prefKey)) return null;
         String cacheKey = cfgCls.getName() + "#" + b.prefKey;
         Object cached = NEKO_ITEM_CACHE.get(cacheKey);
-        if (cached != null) return cached;
+        if (cached != null) return cached == MISSING_SENTINEL ? null : cached;
 
         for (Field f : cfgCls.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) || !Collection.class.isAssignableFrom(f.getType())) {
@@ -383,6 +384,7 @@ public final class NativeConfigController {
                 }
             }
         }
+        NEKO_ITEM_CACHE.putIfAbsent(cacheKey, MISSING_SENTINEL);
         return null;
     }
 
@@ -489,7 +491,7 @@ public final class NativeConfigController {
         if (cfgCls == null || isEmpty(key)) return null;
         String cacheKey = cfgCls.getName() + "#" + key;
         Object cached = INU_ITEM_CACHE.get(cacheKey);
-        if (cached != null) return cached;
+        if (cached != null) return cached == MISSING_SENTINEL ? null : cached;
 
         Object instance = findSingletonInstance(cfgCls);
         Method getItemsMethod = instance != null
@@ -513,6 +515,7 @@ public final class NativeConfigController {
                 }
             }
         }
+        INU_ITEM_CACHE.putIfAbsent(cacheKey, MISSING_SENTINEL);
         return null;
     }
 
@@ -1106,17 +1109,8 @@ public final class NativeConfigController {
     private static Method findInstanceMethodInHierarchy(
             Class<?> clazz, String methodName, Class<?>... parameterTypes) {
         if (clazz == null || isEmpty(methodName)) return null;
-        for (Class<?> cur = clazz; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            try {
-                Method m = cur.getDeclaredMethod(methodName, parameterTypes);
-                if (!Modifier.isStatic(m.getModifiers())) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        return null;
+        Method m = ReflectHelper.findMethodInHierarchy(clazz, methodName, false, parameterTypes);
+        return (m != null && !Modifier.isStatic(m.getModifiers())) ? m : null;
     }
 
     private static Class<?> resolveMappedOnlyClass(String mappingKey, ClassLoader loader) {

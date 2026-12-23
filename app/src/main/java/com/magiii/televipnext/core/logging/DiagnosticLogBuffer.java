@@ -101,6 +101,10 @@ public final class DiagnosticLogBuffer {
 
     private static final DiagnosticLogBuffer DEFAULT = new DiagnosticLogBuffer(null, true);
     private static final ThreadLocal<Boolean> REENTRANT_GUARD = new ThreadLocal<>();
+    private static final ThreadLocal<SimpleDateFormat> FULL_TS_FMT =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US));
+    private static final ThreadLocal<SimpleDateFormat> TIME_ONLY_FMT =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("HH:mm:ss", Locale.US));
     private static final AtomicReference<Thread.UncaughtExceptionHandler> PREV_CRASH_HANDLER = new AtomicReference<>();
     private static volatile Thread.UncaughtExceptionHandler installedCrashWrapper;
     private static volatile boolean crashHandlerRechained = false;
@@ -205,7 +209,7 @@ public final class DiagnosticLogBuffer {
     public void recordBreadcrumb(String tag, String detail) {
         if (tag == null || tag.trim().isEmpty()) return;
         try {
-            String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+            String ts = TIME_ONLY_FMT.get().format(new Date());
             String cleanDetail = detail != null ? sanitize(detail.trim()) : "";
             String line = cleanDetail.isEmpty()
                     ? ("[" + ts + "] " + tag.trim())
@@ -234,15 +238,34 @@ public final class DiagnosticLogBuffer {
         } catch (Throwable ignored) {}
     }
 
+    static void recordDefaultSanitized(
+            String level, String preSanitizedMessage, Throwable throwable, boolean messageIsSanitizedThrowable) {
+        try {
+            DEFAULT.recordAtInternal(
+                    System.currentTimeMillis(), level, preSanitizedMessage, throwable, true, messageIsSanitizedThrowable);
+        } catch (Throwable ignored) {}
+    }
+
     public void record(String level, String message, Throwable throwable) {
         recordAt(System.currentTimeMillis(), level, message, throwable);
     }
 
     public void recordAt(long timestampMs, String level, String message, Throwable throwable) {
+        recordAtInternal(timestampMs, level, message, throwable, false, false);
+    }
+
+    private void recordAtInternal(
+            long timestampMs,
+            String level,
+            String message,
+            Throwable throwable,
+            boolean messagePreSanitized,
+            boolean messageIsSanitizedThrowable) {
         if (Boolean.TRUE.equals(REENTRANT_GUARD.get())) return;
         REENTRANT_GUARD.set(Boolean.TRUE);
         try {
-            LogEntry entry = buildLogEntry(timestampMs, level, message, throwable);
+            LogEntry entry = buildLogEntry(
+                    timestampMs, level, message, throwable, messagePreSanitized, messageIsSanitizedThrowable);
             if (entry == null) return;
 
             synchronized (lock) {
@@ -327,16 +350,23 @@ public final class DiagnosticLogBuffer {
         return out;
     }
 
-    private static LogEntry buildLogEntry(long timestampMs, String level, String message, Throwable throwable) {
+    private static LogEntry buildLogEntry(
+            long timestampMs,
+            String level,
+            String message,
+            Throwable throwable,
+            boolean messagePreSanitized,
+            boolean messageIsSanitizedThrowable) {
         String normalizedLevel = "W".equalsIgnoreCase(level) ? "W" : "E";
         Date now = new Date(timestampMs);
-        String fullTs = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(now);
+        String fullTs = FULL_TS_FMT.get().format(now);
         String timeOnly = fullTs.length() >= 19 ? fullTs.substring(11, 19) : fullTs;
 
         StringBuilder body = new StringBuilder();
         body.append('[').append(normalizedLevel).append("] ");
 
-        String cleanMsg = message != null ? sanitize(message.trim()) : "";
+        String trimmed = message != null ? message.trim() : "";
+        String cleanMsg = trimmed.isEmpty() ? "" : (messagePreSanitized ? trimmed : sanitize(trimmed));
         if (!cleanMsg.isEmpty()) {
             body.append(cleanMsg);
         } else if (throwable != null) {
@@ -346,7 +376,7 @@ public final class DiagnosticLogBuffer {
         }
 
         if (throwable != null) {
-            if (!cleanMsg.isEmpty()) {
+            if (!cleanMsg.isEmpty() && !messageIsSanitizedThrowable) {
                 body.append('\n').append(sanitize(String.valueOf(throwable)));
             }
             appendStackFrames(body, throwable, MAX_STACK_FRAMES);

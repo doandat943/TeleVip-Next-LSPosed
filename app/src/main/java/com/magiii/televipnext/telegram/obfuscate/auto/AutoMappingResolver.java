@@ -52,8 +52,10 @@ public class AutoMappingResolver {
     public static ClientObfuscationData resolveOrLoadCache(Context context, String sourceDir, ClassLoader classLoader) {
         if (context == null || sourceDir == null) return null;
 
-        long versionCode = getVersionCode(context);
-        String fingerprint = buildApkFingerprint(context, sourceDir);
+        PackageInfo packageInfo = fetchPackageInfo(context);
+        String[] apkPaths = collectApkPaths(context, sourceDir);
+        long versionCode = packageInfo != null ? getVersionCode(packageInfo) : -1L;
+        String fingerprint = buildApkFingerprint(packageInfo, apkPaths);
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         if (versionCode > 0
@@ -88,7 +90,6 @@ public class AutoMappingResolver {
         long t0 = System.currentTimeMillis();
         try {
             AutoMappingResolver resolver = new AutoMappingResolver();
-            String[] apkPaths = collectApkPaths(context, sourceDir);
             ClientObfuscationData data = resolver.resolveData(apkPaths, classLoader);
             if (data == null || data.isEmpty()) {
                 lastMappingSource = "empty-scan";
@@ -146,15 +147,17 @@ public class AutoMappingResolver {
         return false;
     }
 
-    private static String buildApkFingerprint(Context context, String sourceDir) {
-        StringBuilder sb = new StringBuilder();
+    private static PackageInfo fetchPackageInfo(Context context) {
         try {
-            PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            sb.append(pi.lastUpdateTime);
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
         } catch (Throwable ignored) {
-            sb.append('0');
+            return null;
         }
-        String[] paths = collectApkPaths(context, sourceDir);
+    }
+
+    private static String buildApkFingerprint(PackageInfo pi, String[] paths) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(pi != null ? pi.lastUpdateTime : '0');
         for (String path : paths) {
             try {
                 File f = new File(path);
@@ -185,9 +188,8 @@ public class AutoMappingResolver {
         return paths.toArray(new String[0]);
     }
 
-    private static long getVersionCode(Context context) {
+    private static long getVersionCode(PackageInfo pi) {
         try {
-            PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             return pi.getLongVersionCode();
         } catch (Throwable t) {
             return -1L;

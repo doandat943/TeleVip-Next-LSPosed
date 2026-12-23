@@ -25,6 +25,7 @@ import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -739,6 +740,23 @@ final class MessageBubbleReflect {
         } catch (Throwable ignored) {}
     }
 
+    private static final class CachedDrawableSurface {
+        Shader shader;
+        int centerX;
+        int centerY;
+        boolean dark;
+
+        CachedDrawableSurface(Shader shader, int centerX, int centerY, boolean dark) {
+            this.shader = shader;
+            this.centerX = centerX;
+            this.centerY = centerY;
+            this.dark = dark;
+        }
+    }
+
+    private static final WeakHashMap<Drawable, CachedDrawableSurface> DRAWABLE_DARK_CACHE =
+            new WeakHashMap<>();
+
     private static boolean resolveDrawableDarkSurface(Drawable md, Rect bounds, boolean fallbackDark) {
         Paint p = getMessageDrawablePaint(md);
         if (p == null) return fallbackDark;
@@ -747,6 +765,15 @@ final class MessageBubbleReflect {
             if (shader == null) {
                 int c = p.getColor();
                 return Color.alpha(c) >= 32 ? MessageBubblePipeline.isColorDarkForForeground(c) : fallbackDark;
+            }
+            int cx = bounds.centerX();
+            int cy = bounds.centerY();
+            CachedDrawableSurface cached = DRAWABLE_DARK_CACHE.get(md);
+            if (cached != null
+                    && cached.shader == shader
+                    && cached.centerX == cx
+                    && cached.centerY == cy) {
+                return cached.dark;
             }
             if (shaderSampleBitmap == null) {
                 shaderSampleBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
@@ -757,8 +784,6 @@ final class MessageBubbleReflect {
             shaderSamplePaint.setShader(shader);
             shaderSamplePaint.setColor(Color.WHITE);
             shaderSamplePaint.setAlpha(255);
-            int cx = bounds.centerX();
-            int cy = bounds.centerY();
             int save = shaderSampleCanvas.save();
             shaderSampleCanvas.translate(-cx, -cy);
             shaderSampleCanvas.drawRect(cx, cy, cx + 1, cy + 1, shaderSamplePaint);
@@ -766,9 +791,18 @@ final class MessageBubbleReflect {
             shaderSamplePaint.setShader(null);
 
             int sampled = shaderSampleBitmap.getPixel(0, 0);
-            return Color.alpha(sampled) >= 32
+            boolean dark = Color.alpha(sampled) >= 32
                     ? MessageBubblePipeline.isColorDarkForForeground(sampled)
                     : fallbackDark;
+            if (cached != null) {
+                cached.shader = shader;
+                cached.centerX = cx;
+                cached.centerY = cy;
+                cached.dark = dark;
+            } else {
+                DRAWABLE_DARK_CACHE.put(md, new CachedDrawableSurface(shader, cx, cy, dark));
+            }
+            return dark;
         } catch (Throwable ignored) {
             return fallbackDark;
         }

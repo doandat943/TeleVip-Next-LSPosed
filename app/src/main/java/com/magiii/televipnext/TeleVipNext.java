@@ -1,6 +1,7 @@
 package com.magiii.televipnext;
 
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
@@ -16,6 +17,11 @@ public class TeleVipNext {
 
         int failed = 0;
         if (!runSafe("ObfuscationManager.initRuntimeResolver", ObfuscationManager::initRuntimeResolver)) failed++;
+        runSafe("ConfigPreferences.init", () -> {
+            if (!ConfigPreferences.isInitialized()) {
+                ConfigPreferences.init();
+            }
+        });
         if (!runSafe("Translator.init", Translator::init)) failed++;
 
         SettingsController settingsController = new SettingsController();

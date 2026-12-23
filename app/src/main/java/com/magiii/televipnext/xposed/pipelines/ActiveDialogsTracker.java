@@ -101,40 +101,20 @@ public final class ActiveDialogsTracker {
             }
         }
 
-        Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-        if (bfCls == null) return;
-
-        Method onResumeM = resolveBaseFragmentMethod(bfCls, MappingKeys.METHOD_ON_RESUME, "onResume");
-        if (onResumeM != null) {
-            HMethod.hookMethod(onResumeM, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    Object frag = param.thisObject;
-                    if (frag == null) return;
-                    if (dialogsCls != null && dialogsCls.isInstance(frag)) {
-                        recordDialogs(frag, resolveFragmentRootView(frag));
-                    } else if (mainTabsCls != null && mainTabsCls.isInstance(frag)) {
-                        recordMainTabs(frag);
-                    } else if (settingsCls != null && settingsCls.isInstance(frag)) {
-                        recordSettings(frag);
-                    } else if (profileCls != null && profileCls.isInstance(frag)) {
-                        recordProfile(frag, resolveFragmentRootView(frag));
-                    } else if (chatCls != null && chatCls.isInstance(frag)) {
-                        recordChat(frag, resolveFragmentRootView(frag));
-                    }
-                }
-            });
-        }
-
-        Method onDestroyM = resolveBaseFragmentMethod(bfCls, "onFragmentDestroy", "onFragmentDestroy");
-        if (onDestroyM != null) {
-            HMethod.hookMethod(onDestroyM, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    onFragmentDestroyed(param.thisObject);
-                }
-            });
-        }
+        FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+            if (dialogsCls != null && dialogsCls.isInstance(frag)) {
+                recordDialogs(frag, resolveFragmentRootView(frag));
+            } else if (mainTabsCls != null && mainTabsCls.isInstance(frag)) {
+                recordMainTabs(frag);
+            } else if (settingsCls != null && settingsCls.isInstance(frag)) {
+                recordSettings(frag);
+            } else if (profileCls != null && profileCls.isInstance(frag)) {
+                recordProfile(frag, resolveFragmentRootView(frag));
+            } else if (chatCls != null && chatCls.isInstance(frag)) {
+                recordChat(frag, resolveFragmentRootView(frag));
+            }
+        });
+        FragmentLifecyclePipeline.registerOnDestroyBefore(ActiveDialogsTracker::onFragmentDestroyed);
     }
 
     private static Method resolveCreateView(Class<?> cls, String ownerKey) {
@@ -142,15 +122,6 @@ public final class ActiveDialogsTracker {
         Method m = ReflectHelper.findMethodInHierarchy(cls, mapped, Context.class);
         if (m == null && !MappingKeys.METHOD_CREATE_VIEW.equals(mapped)) {
             m = ReflectHelper.findMethodInHierarchy(cls, MappingKeys.METHOD_CREATE_VIEW, Context.class);
-        }
-        return m;
-    }
-
-    private static Method resolveBaseFragmentMethod(Class<?> bfCls, String key, String fallback) {
-        String mapped = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, key);
-        Method m = ReflectHelper.findMethodInHierarchy(bfCls, mapped);
-        if (m == null && !fallback.equals(mapped)) {
-            m = ReflectHelper.findMethodInHierarchy(bfCls, fallback);
         }
         return m;
     }

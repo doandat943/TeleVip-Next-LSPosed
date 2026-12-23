@@ -15,6 +15,28 @@ import com.magiii.televipnext.xposed.XposedCompat;
 public class Logger {
 
     private static final String TAG = "TeleVipNext";
+    private static volatile String cachedHostVersionBlock;
+
+    private static String getHostVersionBlock() {
+        String cached = cachedHostVersionBlock;
+        if (cached != null) return cached;
+        try {
+            Context ctx = HostApplicationContext.peekApplicationContext();
+            if (ctx != null) {
+                PackageManager pm = ctx.getPackageManager();
+                PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
+                String block = "versionName: " + info.versionName + "\n"
+                        + "versionCode: " + info.getLongVersionCode() + "\n";
+                cachedHostVersionBlock = block;
+                return block;
+            }
+        } catch (Throwable ignored) {
+            String err = "versionName/versionCode: error retrieving\n";
+            cachedHostVersionBlock = err;
+            return err;
+        }
+        return "versionName/versionCode: unavailable\n";
+    }
 
     public static String sanitize(String text) {
         return text == null ? null : DiagnosticLogBuffer.sanitize(text);
@@ -23,7 +45,7 @@ public class Logger {
     public static void w(String text) {
         try {
             String safe = sanitize(text);
-            DiagnosticLogBuffer.recordDefault("W", safe, null);
+            DiagnosticLogBuffer.recordDefaultSanitized("W", safe, null, false);
             XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + safe);
         } catch (Throwable ignored) {}
     }
@@ -40,28 +62,14 @@ public class Logger {
 
     public static void e(Throwable throwable) {
         String safeMsg = throwable != null ? sanitize(throwable.toString()) : null;
-        DiagnosticLogBuffer.recordDefault("E", safeMsg, throwable);
+        DiagnosticLogBuffer.recordDefaultSanitized("E", safeMsg, throwable, true);
         try {
             StringBuilder log = new StringBuilder();
 
             log.append("[Error] pkgName: ").append(pkgName).append(" ").append(safeMsg).append("\n");
             ClientManager.Client client = ClientManager.getCurrent();
             log.append("appName = ").append(client != null ? client.getDisplayName() : pkgName).append("\n");
-
-            try {
-                Context ctx = HostApplicationContext.peekApplicationContext();
-                if (ctx != null) {
-                    PackageManager pm = ctx.getPackageManager();
-                    PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
-                    String versionName = info.versionName;
-                    long versionCode = info.getLongVersionCode();
-
-                    log.append("versionName: ").append(versionName).append("\n");
-                    log.append("versionCode: ").append(versionCode).append("\n");
-                }
-            } catch (Throwable e) {
-                log.append("versionName/versionCode: error retrieving\n");
-            }
+            log.append(getHostVersionBlock());
 
             log.append("OS Version: ").append(Build.VERSION.RELEASE).append("\n");
             log.append("SDK: ").append(Build.VERSION.SDK_INT).append("\n");

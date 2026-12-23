@@ -7,9 +7,14 @@ import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 
 import org.json.JSONObject;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.IllegalFormatException;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Translator {
@@ -25,11 +30,19 @@ public class Translator {
             "zh"
     };
 
+    private static final Set<String> SUPPORTED_LANG_SET =
+            Collections.unmodifiableSet(new HashSet<>(Arrays.asList(SUPPORTED_LANGS)));
+    private static final long AUTO_LOCALE_TTL_NS = 2_000_000_000L;
+
     private static final Map<String, JSONObject> langMap = new ConcurrentHashMap<>();
 
     private static LocaleController localeController;
     private static volatile String cachedOverrideLang = null;
     private static volatile boolean overrideLoaded = false;
+    private static volatile Locale cachedAutoLocale = null;
+    private static volatile String cachedAutoLangCode = null;
+    private static volatile Locale lastDefaultLocale = null;
+    private static volatile long autoLocaleCheckedNs = 0L;
 
     public static void init() {
         try {
@@ -69,10 +82,8 @@ public class Translator {
             } else if ("tl".equals(lower)) {
                 lower = "fil";
             }
-            for (String supported : SUPPORTED_LANGS) {
-                if (supported.equals(lower)) {
-                    return supported;
-                }
+            if (SUPPORTED_LANG_SET.contains(lower)) {
+                return lower;
             }
         }
         return LANG_AUTO;
@@ -86,16 +97,25 @@ public class Translator {
         return cachedOverrideLang != null ? cachedOverrideLang : LANG_AUTO;
     }
 
+    private static void invalidateAutoLocaleCache() {
+        cachedAutoLocale = null;
+        cachedAutoLangCode = null;
+        lastDefaultLocale = null;
+        autoLocaleCheckedNs = 0L;
+    }
+
     public static void setSelectedLanguage(String langCode) {
         String normalized = normalizeLangCode(langCode);
         cachedOverrideLang = normalized;
         overrideLoaded = true;
+        invalidateAutoLocaleCache();
         ConfigPreferences.putString(Keys.Language, normalized);
     }
 
     public static void reloadFromPrefs() {
         overrideLoaded = false;
         cachedOverrideLang = null;
+        invalidateAutoLocaleCache();
         getSelectedLanguage();
     }
 
@@ -217,18 +237,38 @@ public class Translator {
         ZERO, ONE, TWO, FEW, MANY, OTHER
     }
 
+    private static Locale resolveAutoLocaleCached() {
+        Locale def = Locale.getDefault();
+        long now = System.nanoTime();
+        Locale cached = cachedAutoLocale;
+        if (cached != null
+                && Objects.equals(def, lastDefaultLocale)
+                && (now - autoLocaleCheckedNs) < AUTO_LOCALE_TTL_NS) {
+            return cached;
+        }
+        Locale resolved = null;
+        try {
+            resolved = localeController != null ? localeController.getCurrentLocale() : null;
+        } catch (Throwable ignored) {}
+        if (resolved == null) {
+            resolved = def;
+        }
+        String normalized = resolved != null ? normalizeLangCode(resolved.getLanguage()) : LANG_AUTO;
+        String code = LANG_AUTO.equals(normalized) ? "en" : normalized;
+        cachedAutoLocale = resolved;
+        cachedAutoLangCode = code;
+        lastDefaultLocale = def;
+        autoLocaleCheckedNs = now;
+        return resolved;
+    }
+
     public static Locale getCurrentLocale() {
         String selected = getSelectedLanguage();
         if (!LANG_AUTO.equals(selected)) {
             return localeForCode(selected);
         }
-        try {
-            Locale locale = localeController != null ? localeController.getCurrentLocale() : null;
-            if (locale != null) {
-                return locale;
-            }
-        } catch (Throwable ignored) {}
-        return Locale.getDefault();
+        Locale locale = resolveAutoLocaleCached();
+        return locale != null ? locale : Locale.getDefault();
     }
 
     static Locale localeForCode(String code) {
@@ -246,17 +286,9 @@ public class Translator {
         if (!LANG_AUTO.equals(selected)) {
             return selected;
         }
-        try {
-            Locale locale = localeController != null ? localeController.getCurrentLocale() : null;
-            if (locale == null) {
-                locale = Locale.getDefault();
-            }
-            if (locale != null) {
-                String language = normalizeLangCode(locale.getLanguage());
-                return LANG_AUTO.equals(language) ? "en" : language;
-            }
-        } catch (Throwable ignored) {}
-        return "en";
+        resolveAutoLocaleCached();
+        String code = cachedAutoLangCode;
+        return code != null ? code : "en";
     }
 
     public static String getOrDefault(String key, String defaultValue) {
@@ -288,7 +320,18 @@ public class Translator {
     public static String get(String key, Object... args) {
         String text = getOrDefault(key, key);
         if (args != null && args.length > 0 && text != null) {
-            return formatWithLocale(getCurrentLangCode(), getCurrentLocale(), text, args);
+            String selected = getSelectedLanguage();
+            String activeLang;
+            Locale activeLocale;
+            if (!LANG_AUTO.equals(selected)) {
+                activeLang = selected;
+                activeLocale = localeForCode(selected);
+            } else {
+                activeLocale = resolveAutoLocaleCached();
+                String code = cachedAutoLangCode;
+                activeLang = code != null ? code : "en";
+            }
+            return formatWithLocale(activeLang, activeLocale, text, args);
         }
         return text;
     }

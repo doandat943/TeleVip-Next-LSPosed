@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,8 +37,52 @@ public final class MappedReflect {
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_EXACT_STATIC_CACHE =
             new ConcurrentHashMap<>();
+    private static final class ParamMethodKey {
+        final String classKey;
+        final String methodName;
+        final int staticMode; // 0 = any, 1 = static, -1 = instance
+        final Object[] params;
+        final int hash;
+
+        ParamMethodKey(String classKey, String methodName, int staticMode, Object[] params) {
+            this.classKey = classKey != null ? classKey : NULL_CLASS_KEY;
+            this.methodName = methodName;
+            this.staticMode = staticMode;
+            this.params = params;
+            int h = this.classKey.hashCode();
+            h = h * 31 + methodName.hashCode();
+            h = h * 31 + staticMode;
+            for (Object p : params) {
+                h = h * 31 + (p != null ? p.hashCode() : 0);
+            }
+            this.hash = h;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ParamMethodKey)) return false;
+            ParamMethodKey other = (ParamMethodKey) o;
+            return staticMode == other.staticMode
+                    && classKey.equals(other.classKey)
+                    && methodName.equals(other.methodName)
+                    && Arrays.equals(params, other.params);
+        }
+    }
+
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_EXACT_INSTANCE_CACHE =
             new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<ParamMethodKey, Object>> PARAM_HIERARCHY_METHOD_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<ParamMethodKey, Object>> PARAM_EXACT_METHOD_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Object[] EMPTY_ARGS = new Object[0];
+    private static final Class<?>[] EMPTY_CLASSES = new Class<?>[0];
     private static volatile Object cachedMappingRef;
 
     private MappedReflect() {}
@@ -65,6 +110,8 @@ public final class MappedReflect {
             ZERO_ARG_EXACT_ANY_CACHE.clear();
             ZERO_ARG_EXACT_STATIC_CACHE.clear();
             ZERO_ARG_EXACT_INSTANCE_CACHE.clear();
+            PARAM_HIERARCHY_METHOD_CACHE.clear();
+            PARAM_EXACT_METHOD_CACHE.clear();
             cachedMappingRef = cur;
         }
     }
@@ -422,6 +469,19 @@ public final class MappedReflect {
             byMember.putIfAbsent(rawMethodName, m != null ? m : MISSING_SENTINEL);
             return m;
         }
+        syncMappingEpoch();
+        ConcurrentHashMap<ParamMethodKey, Object> byParam =
+                PARAM_HIERARCHY_METHOD_CACHE.get(clazz);
+        if (byParam == null) {
+            ConcurrentHashMap<ParamMethodKey, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<ParamMethodKey, Object> prev = PARAM_HIERARCHY_METHOD_CACHE.putIfAbsent(clazz, created);
+            byParam = prev != null ? prev : created;
+        }
+        ParamMethodKey lookupKey = new ParamMethodKey(classKey, rawMethodName, -1, parameterTypes);
+        Object cached = byParam.get(lookupKey);
+        if (cached != null) {
+            return cached == MISSING_SENTINEL ? null : (Method) cached;
+        }
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
         Method m = findNonStaticInHierarchy(clazz, mapped, parameterTypes);
         if (m == null && !rawMethodName.equals(mapped)) {
@@ -430,6 +490,8 @@ public final class MappedReflect {
         if (m == null && classKey != null) {
             recordRuntimeMiss("M:", classKey, rawMethodName);
         }
+        ParamMethodKey storedKey = new ParamMethodKey(classKey, rawMethodName, -1, parameterTypes.clone());
+        byParam.putIfAbsent(storedKey, m != null ? m : MISSING_SENTINEL);
         return m;
     }
 
@@ -469,6 +531,19 @@ public final class MappedReflect {
             byMember.putIfAbsent(rawMethodName, m != null ? m : MISSING_SENTINEL);
             return m;
         }
+        syncMappingEpoch();
+        int staticMode = requireStatic == null ? 0 : (requireStatic ? 1 : -1);
+        ConcurrentHashMap<ParamMethodKey, Object> byParam = PARAM_EXACT_METHOD_CACHE.get(clazz);
+        if (byParam == null) {
+            ConcurrentHashMap<ParamMethodKey, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<ParamMethodKey, Object> prev = PARAM_EXACT_METHOD_CACHE.putIfAbsent(clazz, created);
+            byParam = prev != null ? prev : created;
+        }
+        ParamMethodKey lookupKey = new ParamMethodKey(classKey, rawMethodName, staticMode, parameterTypes);
+        Object cached = byParam.get(lookupKey);
+        if (cached != null) {
+            return cached == MISSING_SENTINEL ? null : (Method) cached;
+        }
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
         Method m = findExactWithModifier(clazz, mapped, requireStatic, parameterTypes);
         if (m == null && !rawMethodName.equals(mapped)) {
@@ -477,6 +552,8 @@ public final class MappedReflect {
         if (m == null && recordMiss && classKey != null) {
             recordRuntimeMiss("M:", classKey, rawMethodName);
         }
+        ParamMethodKey storedKey = new ParamMethodKey(classKey, rawMethodName, staticMode, parameterTypes.clone());
+        byParam.putIfAbsent(storedKey, m != null ? m : MISSING_SENTINEL);
         return m;
     }
 
@@ -495,17 +572,29 @@ public final class MappedReflect {
      */
     public static Object invoke(Object target, String classKey, String rawMethodName, Object... args) {
         if (target == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        Object[] safeArgs = args != null ? args : EMPTY_ARGS;
+        Class<?>[] argTypes;
+        if (safeArgs.length == 0) {
+            argTypes = EMPTY_CLASSES;
+        } else {
+            argTypes = new Class<?>[safeArgs.length];
+            for (int i = 0; i < safeArgs.length; i++) {
+                argTypes[i] = safeArgs[i] != null ? safeArgs[i].getClass() : null;
+            }
+        }
+        Class<?> cls = target.getClass();
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
-        if (mapped != null && !mapped.isEmpty()) {
-            try {
-                return ReflectHelper.callMethod(target, mapped, args);
-            } catch (Throwable ignored) {}
+        Method m = (mapped != null && !mapped.isEmpty())
+                ? ReflectHelper.findMethodBestMatchIfExists(cls, mapped, argTypes, false)
+                : null;
+        if (m == null && !rawMethodName.equals(mapped)) {
+            m = ReflectHelper.findMethodBestMatchIfExists(cls, rawMethodName, argTypes, false);
         }
-        if (!rawMethodName.equals(mapped)) {
-            try {
-                return ReflectHelper.callMethod(target, rawMethodName, args);
-            } catch (Throwable ignored) {}
+        if (m == null) return null;
+        try {
+            return m.invoke(target, safeArgs);
+        } catch (Throwable ignored) {
+            return null;
         }
-        return null;
     }
 }

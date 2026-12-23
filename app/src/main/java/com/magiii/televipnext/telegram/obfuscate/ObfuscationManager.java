@@ -56,9 +56,9 @@ public class ObfuscationManager {
                     Utils.sourceDir,
                     Utils.classLoader
             );
+            attemptedLoad = true;
             if (resolved != null) {
                 currentClientData = resolved;
-                attemptedLoad = true;
             }
             return currentClientData;
         }

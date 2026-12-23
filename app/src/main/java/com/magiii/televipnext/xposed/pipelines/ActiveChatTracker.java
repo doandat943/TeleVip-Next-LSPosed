@@ -1,12 +1,12 @@
 package com.magiii.televipnext.xposed.pipelines;
 
 import android.content.Context;
+import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -32,6 +32,15 @@ public final class ActiveChatTracker {
         void onChatViewCreated(Object chatFragment, int account, long dialogId);
     }
 
+    public interface CreateViewBeforeListener {
+        /** Returns a replacement view to short-circuit {@code ChatActivity#createView}, or {@code null}. */
+        View onBeforeChatCreateView(Object chatFragment, Context context);
+    }
+
+    public interface CreateViewAnyListener {
+        void onChatViewCreatedAny(Object chatFragment, int account, long dialogId);
+    }
+
     private static final Object ACTIVE_LOCK = new Object();
     private static volatile WeakReference<Object> activeChatRef = new WeakReference<>(null);
     private static volatile int activeAccount = -1;
@@ -39,6 +48,8 @@ public final class ActiveChatTracker {
 
     private static final Map<String, WeakReference<Object>> FRAGMENTS_BY_DIALOG = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<CreateViewListener> CREATE_VIEW_LISTENERS = new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<CreateViewBeforeListener> CREATE_VIEW_BEFORE_LISTENERS = new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<CreateViewAnyListener> CREATE_VIEW_ANY_LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile boolean initialized = false;
 
     private ActiveChatTracker() {}
@@ -58,6 +69,26 @@ public final class ActiveChatTracker {
             if (cv != null) {
                 HMethod.hookMethod(cv, new BaseMethodHook() {
                     @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (CREATE_VIEW_BEFORE_LISTENERS.isEmpty()) return;
+                        Object frag = param.thisObject;
+                        if (frag == null || !chatCls.isInstance(frag)) return;
+                        Context ctx = (param.args != null && param.args.length > 0 && param.args[0] instanceof Context)
+                                ? (Context) param.args[0] : null;
+                        for (CreateViewBeforeListener l : CREATE_VIEW_BEFORE_LISTENERS) {
+                            try {
+                                View replacement = l.onBeforeChatCreateView(frag, ctx);
+                                if (replacement != null) {
+                                    param.setResult(replacement);
+                                    return;
+                                }
+                            } catch (Throwable t) {
+                                Logger.e(t);
+                            }
+                        }
+                    }
+
+                    @Override
                     protected void afterMethod(MethodHookParam param) {
                         Object frag = param.thisObject;
                         if (frag == null || !chatCls.isInstance(frag)) return;
@@ -65,6 +96,13 @@ public final class ActiveChatTracker {
                         int account = chat.getCurrentAccount();
                         long dialogId = chat.getDialogId();
                         record(frag, account, dialogId);
+                        for (CreateViewAnyListener l : CREATE_VIEW_ANY_LISTENERS) {
+                            try {
+                                l.onChatViewCreatedAny(frag, account, dialogId);
+                            } catch (Throwable t) {
+                                Logger.e(t);
+                            }
+                        }
                         if (dialogId != 0L) {
                             for (CreateViewListener l : CREATE_VIEW_LISTENERS) {
                                 try {
@@ -78,50 +116,22 @@ public final class ActiveChatTracker {
                 });
             }
 
-            Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-            if (bfCls == null) return;
-
-            String resumeName = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
-            Method onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, resumeName);
-            if (onResumeM == null && !"onResume".equals(resumeName)) {
-                onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, "onResume");
-            }
-            if (onResumeM != null) {
-                HMethod.hookMethod(onResumeM, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        Object frag = param.thisObject;
-                        if (frag == null) return;
-                        if (chatCls.isInstance(frag)) {
-                            record(frag);
-                        } else {
-                            clearActiveForeground();
-                        }
+            FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+                if (chatCls.isInstance(frag)) {
+                    record(frag);
+                } else {
+                    clearActiveForeground();
+                }
+            });
+            FragmentLifecyclePipeline.registerOnDestroyBefore(frag -> {
+                synchronized (ACTIVE_LOCK) {
+                    if (activeChatRef.get() == frag) {
+                        activeChatRef = new WeakReference<>(null);
+                        activeAccount = -1;
+                        activeDialogId = 0L;
                     }
-                });
-            }
-
-            String destroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
-            Method onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, destroyName);
-            if (onDestroyM == null && !"onFragmentDestroy".equals(destroyName)) {
-                onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, "onFragmentDestroy");
-            }
-            if (onDestroyM != null) {
-                HMethod.hookMethod(onDestroyM, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        Object frag = param.thisObject;
-                        if (frag == null) return;
-                        synchronized (ACTIVE_LOCK) {
-                            if (activeChatRef.get() == frag) {
-                                activeChatRef = new WeakReference<>(null);
-                                activeAccount = -1;
-                                activeDialogId = 0L;
-                            }
-                        }
-                    }
-                });
-            }
+                }
+            });
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -131,6 +141,18 @@ public final class ActiveChatTracker {
         if (listener == null) return;
         ensureInitialized();
         CREATE_VIEW_LISTENERS.addIfAbsent(listener);
+    }
+
+    public static void registerCreateViewBeforeListener(CreateViewBeforeListener listener) {
+        if (listener == null) return;
+        ensureInitialized();
+        CREATE_VIEW_BEFORE_LISTENERS.addIfAbsent(listener);
+    }
+
+    public static void registerCreateViewAnyListener(CreateViewAnyListener listener) {
+        if (listener == null) return;
+        ensureInitialized();
+        CREATE_VIEW_ANY_LISTENERS.addIfAbsent(listener);
     }
 
     public static void record(Object chatFrag) {

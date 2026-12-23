@@ -44,52 +44,88 @@ public class LocaleController {
         } catch (Throwable ignored) {}
     }
 
+    private static final class LocaleAccessor {
+        static final LocaleAccessor MISSING = new LocaleAccessor(null, null);
+        final Method method;
+        final Field field;
+
+        LocaleAccessor(Method method, Field field) {
+            this.method = method;
+            this.field = field;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, LocaleAccessor> LOCALE_ACCESSOR_CACHE =
+            new ConcurrentHashMap<>();
+
     public Locale getCurrentLocale() {
         ensureInstance();
         if (localeController != null) {
+            syncMappingEpoch();
             Class<?> cls = localeController.getClass();
-            try {
-                String mappedMethod = Obfuscate.getMethodName("LocaleController", "getCurrentLocale");
-                if (ReflectHelper.findMethodExactIfExists(cls, mappedMethod) != null) {
-                    Object val = ReflectHelper.callMethod(localeController, mappedMethod);
+            LocaleAccessor acc = LOCALE_ACCESSOR_CACHE.get(cls);
+            if (acc == null) {
+                acc = resolveLocaleAccessor(cls);
+                LocaleAccessor prev = LOCALE_ACCESSOR_CACHE.putIfAbsent(cls, acc);
+                if (prev != null) acc = prev;
+            }
+            if (acc != LocaleAccessor.MISSING) {
+                try {
+                    Object val = acc.method != null
+                            ? acc.method.invoke(localeController)
+                            : acc.field.get(localeController);
                     if (val instanceof Locale) return (Locale) val;
-                }
-                if (!"getCurrentLocale".equals(mappedMethod)
-                        && ReflectHelper.findMethodExactIfExists(cls, "getCurrentLocale") != null) {
-                    Object val = ReflectHelper.callMethod(localeController, "getCurrentLocale");
-                    if (val instanceof Locale) return (Locale) val;
-                }
-                Method singleGetter = null;
-                int count = 0;
-                for (Method m : cls.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers())
-                            && m.getParameterTypes().length == 0
-                            && m.getReturnType() == Locale.class) {
-                        singleGetter = m;
-                        count++;
-                    }
-                }
-                if (count == 1 && singleGetter != null) {
-                    singleGetter.setAccessible(true);
-                    Object val = singleGetter.invoke(localeController);
-                    if (val instanceof Locale) return (Locale) val;
-                }
-            } catch (Throwable ignored) {}
-
-            Object byField = MappedReflect.getObject(localeController, "LocaleController", "currentLocale");
-            if (byField instanceof Locale) return (Locale) byField;
-
-            try {
-                for (Field f : cls.getDeclaredFields()) {
-                    if (f.getType() == Locale.class && !Modifier.isStatic(f.getModifiers())) {
-                        f.setAccessible(true);
-                        Object val = f.get(localeController);
-                        if (val instanceof Locale) return (Locale) val;
-                    }
-                }
-            } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {}
+            }
         }
         return Locale.getDefault();
+    }
+
+    private static LocaleAccessor resolveLocaleAccessor(Class<?> cls) {
+        try {
+            String mappedMethod = Obfuscate.getMethodName("LocaleController", "getCurrentLocale");
+            Method m = ReflectHelper.findMethodExactIfExists(cls, mappedMethod);
+            if (m != null && m.getReturnType() == Locale.class) {
+                m.setAccessible(true);
+                return new LocaleAccessor(m, null);
+            }
+            if (!"getCurrentLocale".equals(mappedMethod)) {
+                m = ReflectHelper.findMethodExactIfExists(cls, "getCurrentLocale");
+                if (m != null && m.getReturnType() == Locale.class) {
+                    m.setAccessible(true);
+                    return new LocaleAccessor(m, null);
+                }
+            }
+            Method singleGetter = null;
+            int count = 0;
+            for (Method cand : ReflectHelper.getDeclaredMethodsSafe(cls)) {
+                if (!Modifier.isStatic(cand.getModifiers())
+                        && cand.getParameterTypes().length == 0
+                        && cand.getReturnType() == Locale.class) {
+                    singleGetter = cand;
+                    count++;
+                }
+            }
+            if (count == 1 && singleGetter != null) {
+                singleGetter.setAccessible(true);
+                return new LocaleAccessor(singleGetter, null);
+            }
+        } catch (Throwable ignored) {}
+
+        Field byField = MappedReflect.resolveField(cls, "LocaleController", "currentLocale");
+        if (byField != null && byField.getType() == Locale.class) {
+            return new LocaleAccessor(null, byField);
+        }
+
+        try {
+            for (Field f : cls.getDeclaredFields()) {
+                if (f.getType() == Locale.class && !Modifier.isStatic(f.getModifiers())) {
+                    f.setAccessible(true);
+                    return new LocaleAccessor(null, f);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return LocaleAccessor.MISSING;
     }
 
     public static boolean isRTL() {
@@ -124,6 +160,7 @@ public class LocaleController {
                     binaryResIdsLoaded = false;
                     binaryHashToResId = null;
                     GET_STRING_METHOD_CACHE.clear();
+                    LOCALE_ACCESSOR_CACHE.clear();
                     cachedMappingEpoch = cur;
                 }
             }
