@@ -104,9 +104,27 @@ public class Keys {
     public static final String WelcomeNoticeDisclaimerDesc = "WelcomeNoticeDisclaimerDesc";
     public static final String WelcomeNoticeTipsTitle = "WelcomeNoticeTipsTitle";
     public static final String WelcomeNoticeTipsDesc = "WelcomeNoticeTipsDesc";
-    public static final String WelcomeJoinChannel = "WelcomeJoinChannel";
-    public static final String WelcomeJoinDesc = "WelcomeJoinDesc";
-    public static final String WelcomeAlreadyJoined = "WelcomeAlreadyJoined";
+    public static final String WelcomeJoinCommunity = "WelcomeJoinCommunity";
+    public static final String WelcomeAlreadyJoinedAll = "WelcomeAlreadyJoinedAll";
+    public static final String WelcomeChildJoined = "WelcomeChildJoined";
+    public static final String WelcomeSelectCommunityHint = "WelcomeSelectCommunityHint";
+    public static final String WelcomeOptionalSelected = "WelcomeOptionalSelected";
+    public static final String WelcomeSetupTitle = "WelcomeSetupTitle";
+    public static final String WelcomeSetupSubtitle = "WelcomeSetupSubtitle";
+    public static final String WelcomeSetupHeader = "WelcomeSetupHeader";
+    public static final String WelcomeSetupKeepCurrent = "WelcomeSetupKeepCurrent";
+    public static final String WelcomeSetupKeepCurrentDesc = "WelcomeSetupKeepCurrentDesc";
+    public static final String WelcomeSetupFresh = "WelcomeSetupFresh";
+    public static final String WelcomeSetupFreshDesc = "WelcomeSetupFreshDesc";
+    public static final String WelcomeSetupFreshResetDesc = "WelcomeSetupFreshResetDesc";
+    public static final String WelcomeSetupRecommended = "WelcomeSetupRecommended";
+    public static final String WelcomeSetupRecommendedDesc = "WelcomeSetupRecommendedDesc";
+    public static final String WelcomeSetupNativeActive = "WelcomeSetupNativeActive";
+    public static final String WelcomeSetupFinish = "WelcomeSetupFinish";
+    public static final String WelcomeSetupDone = "WelcomeSetupDone";
+    public static final String WelcomeSetupApply = "WelcomeSetupApply";
+    public static final String WelcomeSetupAppliedToast = "WelcomeSetupAppliedToast";
+    public static final String WelcomeSetupFreshToast = "WelcomeSetupFreshToast";
     public static final String WelcomeContinue = "WelcomeContinue";
     public static final String WelcomeJoining = "WelcomeJoining";
     public static final String WelcomeClose = "WelcomeClose";
@@ -1404,6 +1422,8 @@ public class Keys {
     public static final String DesignAtmosphere = "DesignAtmosphere";
     public static final String DesignAtmosphereOff = "DesignAtmosphereOff";
     public static final String DesignAtmosphereAuto = "DesignAtmosphereAuto";
+    public static final String DesignAtmosphereBackdrop = "DesignAtmosphereBackdrop";
+    public static final String DesignAtmosphereBackdropDesc = "DesignAtmosphereBackdropDesc";
     public static final String DesignAtmosphereIntensity = "DesignAtmosphereIntensity";
     public static final String DesignAtmosphereTelegramOverlay = "DesignAtmosphereTelegramOverlay";
     public static final String DesignAtmosphereTelegramOverlayDesc = "DesignAtmosphereTelegramOverlayDesc";
@@ -2164,6 +2184,13 @@ public class Keys {
     public static final String CommonCountBadge = "CommonCountBadge";
     public static final String CommonLabelParen = "CommonLabelParen";
     public static final String BubbleTranslateFailedToast = "BubbleTranslateFailedToast";
+    public static final String CreditsChannelRole = "CreditsChannelRole";
+    public static final String CreditsTelegramCommunity = "CreditsTelegramCommunity";
+    public static final String CreditsTelegramCommunityRole = "CreditsTelegramCommunityRole";
+    public static final String CreditsChatGroup = "CreditsChatGroup";
+    public static final String CreditsChatGroupRole = "CreditsChatGroupRole";
+    public static final String CreditsAssetsChannel = "CreditsAssetsChannel";
+    public static final String CreditsAssetsChannelRole = "CreditsAssetsChannelRole";
     public static final String CreditsSourceCode = "CreditsSourceCode";
     public static final String AiNoMatchingModels = "AiNoMatchingModels";
     public static final String ChatComposerCropFailedToast = "ChatComposerCropFailedToast";
@@ -2250,4 +2277,9 @@ public class Keys {
     public static final String PickerRelativeHours = "PickerRelativeHours";
     public static final String PickerRelativeWeeks = "PickerRelativeWeeks";
     public static final String PickerRelativeMonths = "PickerRelativeMonths";
+
+    // Embedded patched build locks & update channel
+    public static final String HideUpdateAppLockedEmbedded = "HideUpdateAppLockedEmbedded";
+    public static final String AutoUpdateCheckEmbeddedDesc = "AutoUpdateCheckEmbeddedDesc";
+    public static final String UpdateOpenAssetsChannelAction = "UpdateOpenAssetsChannelAction";
 }
