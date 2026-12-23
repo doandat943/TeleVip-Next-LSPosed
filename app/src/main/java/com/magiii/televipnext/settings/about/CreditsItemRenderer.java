@@ -2,12 +2,10 @@ package com.magiii.televipnext.settings.about;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,10 +21,9 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.JsonAssetReader;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.virtuals.messenger.browser.Browser;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -120,6 +117,17 @@ final class CreditsItemRenderer {
             boolean initialChecked,
             SwitchToggleListener onToggle,
             Consumer<String> toastSink) {
+        return createSwitchRow(activity, p, opt, initialChecked, null, onToggle, toastSink);
+    }
+
+    static View createSwitchRow(
+            Activity activity,
+            UiDesign.Palette p,
+            UiOptionSpec opt,
+            boolean initialChecked,
+            String overrideDesc,
+            SwitchToggleListener onToggle,
+            Consumer<String> toastSink) {
         final boolean rtl = Translator.isRtl();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -146,7 +154,7 @@ final class CreditsItemRenderer {
         textCol.addView(titleTv);
 
         TextView subTv = new TextView(activity);
-        subTv.setText(Translator.get(opt.descKey));
+        subTv.setText(!TextUtils.isEmpty(overrideDesc) ? overrideDesc : Translator.get(opt.descKey));
         subTv.setTextColor(p.textSecondary);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         subTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
@@ -410,21 +418,188 @@ final class CreditsItemRenderer {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
                 card.addView(UiSheetComponents.createDivider(activity, p));
-                View row = buildItemRow(activity, p, mediumTf, boldTf, item, dialog);
-                String nameKey = item.optString("nameKey", "");
-                if (!nameKey.isEmpty() && sheet != null) {
-                    String itemLabel = resolveLocalized(item, "nameKey", "name", "");
-                    UiOptionSpec opt = resolveSectionOptionSpec(nameKey);
-                    sheet.bindOption(row, opt != null ? opt.id : nameKey, itemLabel);
+                JSONArray children = item.optJSONArray("children");
+                if (children != null && children.length() > 0) {
+                    card.addView(buildExpandableItemGroup(activity, p, mediumTf, boldTf, item, children, dialog, sheet));
+                } else {
+                    View row = buildItemRow(activity, p, mediumTf, boldTf, item, dialog);
+                    String nameKey = item.optString("nameKey", "");
+                    if (!nameKey.isEmpty() && sheet != null) {
+                        String itemLabel = resolveLocalized(item, "nameKey", "name", "");
+                        UiOptionSpec opt = resolveSectionOptionSpec(nameKey);
+                        sheet.bindOption(row, opt != null ? opt.id : nameKey, itemLabel);
+                    }
+                    card.addView(row);
                 }
-                card.addView(row);
             }
         }
         return card;
     }
 
+    private static View buildExpandableItemGroup(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            Typeface boldTf,
+            JSONObject item,
+            JSONArray children,
+            Dialog dialog,
+            UiBottomSheet sheet) {
+        final boolean rtl = Translator.isRtl();
+        String name = resolveLocalized(item, "nameKey", "name", "");
+        String role = resolveItemRole(item);
+        String iconName = item.optString("icon", "");
+        int avatarBg = resolveAvatarColor(item, name, p.accentBlue);
+
+        LinearLayout wrapper = new LinearLayout(activity);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout parentRow = new LinearLayout(activity);
+        parentRow.setOrientation(LinearLayout.HORIZONTAL);
+        parentRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        parentRow.setGravity(Gravity.CENTER_VERTICAL);
+        parentRow.setPadding(
+                UiSheetComponents.dp(activity, rtl ? 14 : 16),
+                UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, rtl ? 16 : 14),
+                UiSheetComponents.dp(activity, 11));
+        parentRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView iv = new ImageView(activity);
+        iv.setImageDrawable(UiDesign.badgeDrawable(
+                p, avatarBg, UiSheetComponents.dp(activity, 10), resolveIconType(iconName), ContrastGuard.bestOnColor(avatarBg)));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(
+                UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        LinearLayout nameLine = new LinearLayout(activity);
+        nameLine.setOrientation(LinearLayout.HORIZONTAL);
+        nameLine.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        nameLine.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+
+        TextView nameTv = new TextView(activity);
+        nameTv.setText(name);
+        nameTv.setTextColor(p.textPrimary);
+        nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        nameTv.setTypeface(mediumTf);
+        nameTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+
+        final UiDesign.ValuePillBadge countBadge = UiDesign.createCompactExpandableCountPill(
+                activity, p, String.valueOf(children.length()), rtl);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (rtl) {
+            badgeLp.rightMargin = UiSheetComponents.dp(activity, 8);
+            nameLine.addView(countBadge.root, badgeLp);
+            nameLine.addView(nameTv, nameLp);
+        } else {
+            badgeLp.leftMargin = UiSheetComponents.dp(activity, 8);
+            nameLine.addView(nameTv, nameLp);
+            nameLine.addView(countBadge.root, badgeLp);
+        }
+        LinearLayout.LayoutParams nameLineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nameLineLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(nameLine, nameLineLp);
+
+        if (!role.isEmpty()) {
+            TextView roleTv = new TextView(activity);
+            roleTv.setText(role);
+            roleTv.setTextColor(p.textSecondary);
+            roleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            roleTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
+            roleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            roleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rLp.topMargin = UiSheetComponents.dp(activity, 2);
+            textCol.addView(roleTv, rLp);
+        }
+
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            rowAddReversed(parentRow, textCol, colLp, iv, avLp, UiSheetComponents.dp(activity, 12));
+        } else {
+            avLp.rightMargin = UiSheetComponents.dp(activity, 12);
+            parentRow.addView(iv, avLp);
+            parentRow.addView(textCol, colLp);
+        }
+
+        final boolean[] expanded = new boolean[]{false};
+        final LinearLayout childrenContainer = new LinearLayout(activity);
+        childrenContainer.setOrientation(LinearLayout.VERTICAL);
+        childrenContainer.setVisibility(View.GONE);
+        countBadge.chevron.setRotation(0f);
+
+        for (int i = 0; i < children.length(); i++) {
+            JSONObject child = children.optJSONObject(i);
+            if (child == null) continue;
+            childrenContainer.addView(UiSheetComponents.createDivider(activity, p, 32));
+            View childRow = buildItemRow(activity, p, mediumTf, boldTf, child, dialog, true, true);
+            String childNameKey = child.optString("nameKey", "");
+            if (!childNameKey.isEmpty() && sheet != null) {
+                String childLabel = resolveLocalized(child, "nameKey", "name", "");
+                UiOptionSpec childOpt = resolveSectionOptionSpec(childNameKey);
+                sheet.bindOption(childRow, childOpt != null ? childOpt.id : childNameKey, childLabel);
+            }
+            childrenContainer.addView(childRow);
+        }
+
+        Runnable expandNow = () -> {
+            if (!expanded[0]) {
+                expanded[0] = true;
+                childrenContainer.setVisibility(View.VISIBLE);
+                countBadge.chevron.setRotation(180f);
+            }
+        };
+        UiSheetComponents.setRevealRunner(childrenContainer, expandNow);
+
+        parentRow.setOnClickListener(v -> {
+            expanded[0] = !expanded[0];
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            childrenContainer.setVisibility(expanded[0] ? View.VISIBLE : View.GONE);
+            countBadge.chevron.animate()
+                    .rotation(expanded[0] ? 180f : 0f)
+                    .setDuration(180)
+                    .start();
+        });
+
+        String nameKey = item.optString("nameKey", "");
+        if (!nameKey.isEmpty() && sheet != null) {
+            UiOptionSpec opt = resolveSectionOptionSpec(nameKey);
+            sheet.bindOption(parentRow, opt != null ? opt.id : nameKey, name);
+        }
+
+        wrapper.addView(parentRow);
+        wrapper.addView(childrenContainer);
+        return wrapper;
+    }
+
+    private static void rowAddReversed(
+            LinearLayout row,
+            View textCol,
+            LinearLayout.LayoutParams colLp,
+            View avatarView,
+            LinearLayout.LayoutParams avLp,
+            int avatarMarginLeft) {
+        row.addView(textCol, colLp);
+        avLp.leftMargin = avatarMarginLeft;
+        row.addView(avatarView, avLp);
+    }
+
     private static UiOptionSpec resolveSectionOptionSpec(String nameKey) {
+        if (Keys.CreditsTelegramCommunity.equals(nameKey)) return CreditsSheet.OPT_COMMUNITY;
         if (Keys.DeveloperChannel.equals(nameKey)) return CreditsSheet.OPT_CHANNEL;
+        if (Keys.CreditsChatGroup.equals(nameKey)) return CreditsSheet.OPT_CHAT;
+        if (Keys.CreditsAssetsChannel.equals(nameKey)) return CreditsSheet.OPT_ASSETS;
         if (Keys.CreditsSourceCode.equals(nameKey)) return CreditsSheet.OPT_SOURCE_CODE;
         return null;
     }
@@ -436,7 +611,7 @@ final class CreditsItemRenderer {
             Typeface boldTf,
             JSONObject item,
             Dialog dialog) {
-        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, true);
+        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, true, false);
     }
 
     static View buildItemRow(
@@ -447,6 +622,18 @@ final class CreditsItemRenderer {
             JSONObject item,
             Dialog dialog,
             boolean interactive) {
+        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, interactive, false);
+    }
+
+    static View buildItemRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            Typeface boldTf,
+            JSONObject item,
+            Dialog dialog,
+            boolean interactive,
+            boolean indented) {
 
         String name = resolveLocalized(item, "nameKey", "name", "");
         String handle = interactive ? item.optString("handle", "") : "";
@@ -461,11 +648,13 @@ final class CreditsItemRenderer {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        int startPad = indented ? 30 : 16;
+        int endPad = 14;
         row.setPadding(
-                UiSheetComponents.dp(activity, rtl ? 14 : 16),
-                UiSheetComponents.dp(activity, 11),
-                UiSheetComponents.dp(activity, rtl ? 16 : 14),
-                UiSheetComponents.dp(activity, 11));
+                UiSheetComponents.dp(activity, rtl ? endPad : startPad),
+                UiSheetComponents.dp(activity, indented ? 10 : 11),
+                UiSheetComponents.dp(activity, rtl ? startPad : endPad),
+                UiSheetComponents.dp(activity, indented ? 10 : 11));
         if (clickable) {
             row.setBackground(UiDesign.createRowRipple(p.ripple));
         } else {
@@ -473,11 +662,13 @@ final class CreditsItemRenderer {
             row.setFocusable(false);
         }
 
+        int avatarSize = indented ? 30 : 34;
+        int badgeCorner = indented ? 9 : 10;
         View avatarView;
         if (!iconName.isEmpty()) {
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(UiDesign.badgeDrawable(
-                    p, avatarBg, UiSheetComponents.dp(activity, 10), resolveIconType(iconName), ContrastGuard.bestOnColor(avatarBg)));
+                    p, avatarBg, UiSheetComponents.dp(activity, badgeCorner), resolveIconType(iconName), ContrastGuard.bestOnColor(avatarBg)));
             avatarView = iv;
         } else {
             TextView mono = new TextView(activity);
@@ -490,7 +681,7 @@ final class CreditsItemRenderer {
             avatarView = mono;
         }
         LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(
-                UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
+                UiSheetComponents.dp(activity, avatarSize), UiSheetComponents.dp(activity, avatarSize));
 
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -521,7 +712,7 @@ final class CreditsItemRenderer {
             handleTv.setTypeface(mediumTf);
             handleTv.setSingleLine(true);
             handleTv.setEllipsize(TextUtils.TruncateAt.END);
-            handleTv.setMaxWidth(UiSheetComponents.dp(activity, 130));
+            handleTv.setMaxWidth(UiSheetComponents.dp(activity, 170));
             handleTv.setPadding(
                     UiSheetComponents.dp(activity, 7),
                     UiSheetComponents.dp(activity, 2),
@@ -573,7 +764,10 @@ final class CreditsItemRenderer {
         if (clickable) {
             chev = new ImageView(activity);
             chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
-            row.setOnClickListener(v -> openUrl(activity, url, dialog));
+            row.setOnClickListener(v -> {
+                if (dialog != null) dialog.dismiss();
+                NativeFeatureNavigator.openUrl(activity, url);
+            });
         }
 
         if (rtl) {
@@ -600,25 +794,6 @@ final class CreditsItemRenderer {
         }
 
         return row;
-    }
-
-    static void openUrl(Activity activity, String url, Dialog dialog) {
-        try {
-            if (dialog != null) dialog.dismiss();
-            if (url.contains("t.me/")) {
-                Browser.openUrl(activity, url);
-                return;
-            }
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(intent);
-        } catch (Throwable t) {
-            try {
-                Browser.openUrl(activity, url);
-            } catch (Throwable ignored) {
-                Logger.e(t);
-            }
-        }
     }
 
     static JSONObject loadCreditsData() {
@@ -693,6 +868,11 @@ final class CreditsItemRenderer {
 
     private static int resolveIconType(String iconName) {
         if ("telegram".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_TELEGRAM;
+        if ("messages".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_MESSAGES;
+        if ("vault".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_VAULT;
+        if ("update".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_UPDATE;
+        if ("backup".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_BACKUP;
+        if ("bug".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_BUG;
         if ("code".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_CODE;
         if ("ghost".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_GHOST;
         if ("language".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_LANGUAGE;

@@ -3,6 +3,7 @@ package com.magiii.televipnext.core.config;
 import android.content.Context;
 
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardHooks;
@@ -607,7 +608,8 @@ public class ConfigManager {
         // =====================================================================
         List<ConfigItem> childrenHidePrompts = new ArrayList<>();
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true,
-                ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
+                ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init)
+                .lockedEnabledWhen(XposedCompat::isEmbeddedMode, Keys.HideUpdateAppLockedEmbedded));
         suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
                 ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
         quietContactsNag = new ConfigItem(ConfigItem.SWITCH, Keys.QuietContactsNag,

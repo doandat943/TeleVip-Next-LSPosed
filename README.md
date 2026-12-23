@@ -125,7 +125,9 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 ## 📢 Community & Updates
 
 - Telegram Channel: https://t.me/televipnext
-- Bug Report Bot: https://t.me/televipnext_bot
+- Telegram Chat Group: https://t.me/televipnext_chat
+- Build & Assets Channel: https://t.me/televipnext_assets
+- Bug Report & Request Bot: https://t.me/televipnext_bot
 - Source Code: https://github.com/doandat943/TeleVip-Next-LSPosed
 
 ---

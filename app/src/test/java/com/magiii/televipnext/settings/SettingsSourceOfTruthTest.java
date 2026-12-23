@@ -218,6 +218,14 @@ public class SettingsSourceOfTruthTest {
         assertFalse(r6.isEmpty());
         assertEquals("ChatComposer.MentionById", r6.get(0).key);
 
+        List<SettingsSearchIndex.Entry> r7 = SettingsSearchIndex.search(entries, "televipnext_chat");
+        assertFalse(r7.isEmpty());
+        assertEquals("Credits.Chat", r7.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r8 = SettingsSearchIndex.search(entries, "televipnext_assets");
+        assertFalse(r8.isEmpty());
+        assertEquals("Credits.Assets", r8.get(0).key);
+
         // Stealth check: HiddenChats options remain marked stealth-protected
         assertTrue(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", true));
         assertFalse(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", false));

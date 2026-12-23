@@ -205,11 +205,35 @@ public class LocalizationTest {
 
         assertTrue(credits.has("sections") && credits.get("sections").isJsonArray());
         com.google.gson.JsonArray sections = credits.getAsJsonArray("sections");
+        JsonObject linksSection = null;
         for (JsonElement secEl : sections) {
             JsonObject sec = secEl.getAsJsonObject();
+            String titleKey = sec.get("titleKey").getAsString();
             assertFalse("Team & Authors section must be removed",
-                    "CreditsAuthors".equals(sec.get("titleKey").getAsString()));
+                    "CreditsAuthors".equals(titleKey));
+            if ("CreditsLinks".equals(titleKey)) {
+                linksSection = sec;
+            }
         }
+        assertTrue("CreditsLinks section must exist", linksSection != null);
+        com.google.gson.JsonArray linkItems = linksSection.getAsJsonArray("items");
+        JsonObject communityGroup = null;
+        for (JsonElement el : linkItems) {
+            JsonObject item = el.getAsJsonObject();
+            if ("CreditsTelegramCommunity".equals(item.get("nameKey").getAsString())) {
+                communityGroup = item;
+                break;
+            }
+        }
+        assertTrue("CreditsTelegramCommunity expandable group must exist", communityGroup != null);
+        com.google.gson.JsonArray communityChildren = communityGroup.getAsJsonArray("children");
+        assertEquals(3, communityChildren.size());
+        assertEquals("@televipnext", communityChildren.get(0).getAsJsonObject().get("handle").getAsString());
+        assertEquals("https://t.me/televipnext", communityChildren.get(0).getAsJsonObject().get("url").getAsString());
+        assertEquals("@televipnext_chat", communityChildren.get(1).getAsJsonObject().get("handle").getAsString());
+        assertEquals("https://t.me/televipnext_chat", communityChildren.get(1).getAsJsonObject().get("url").getAsString());
+        assertEquals("@televipnext_assets", communityChildren.get(2).getAsJsonObject().get("handle").getAsString());
+        assertEquals("https://t.me/televipnext_assets", communityChildren.get(2).getAsJsonObject().get("url").getAsString());
 
         assertTrue(credits.has("contributorMeta") && credits.get("contributorMeta").isJsonObject());
         JsonObject contributorMeta = credits.getAsJsonObject("contributorMeta");

@@ -26,13 +26,16 @@ import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.net.CoreHttpClient;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.updater.ui.UpdateBanner;
 import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -52,7 +55,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -68,6 +71,8 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
  * SHA-256 & package verification, and 1-tap Liquid Glass notification banners.
  */
 public final class UpdateManager {
+
+    public static final String EMBEDDED_ASSETS_CHANNEL_URL = "https://t.me/televipnext_assets";
 
     public enum State {
         IDLE,
@@ -130,10 +135,10 @@ public final class UpdateManager {
     private static final long RESUME_DEBOUNCE_MS = 20_000L;
     private static final long TELEVIPNEXT_OPEN_DEBOUNCE_MS = 15_000L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final ExecutorService EXECUTOR = ModuleStorage.ioPool();
     private static final CopyOnWriteArrayList<WeakReference<Listener>> LISTENERS = new CopyOnWriteArrayList<>();
 
-    private static final OkHttpClient API_CLIENT = new OkHttpClient.Builder()
+    private static final OkHttpClient API_CLIENT = CoreHttpClient.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build();
@@ -160,6 +165,7 @@ public final class UpdateManager {
     private static volatile ModuleSnapshot startupBaseline = null;
     private static volatile boolean receiversRegistered = false;
     private static WeakReference<Dialog> activeReleaseDialog = null;
+    private static WeakReference<Dialog> activeCreditsDialog = null;
     private static volatile long lastAutoCheckMs = 0L;
     private static final AtomicBoolean CHECK_RUNNING = new AtomicBoolean(false);
 
@@ -177,15 +183,25 @@ public final class UpdateManager {
         ensureReceiversRegistered(appCtx);
     }
 
+    static boolean isEmbeddedMode() {
+        return XposedCompat.isEmbeddedMode();
+    }
+
     private static void ensureBaselineCaptured(Context context) {
+        if (isEmbeddedMode()) return;
         if (startupBaseline != null || context == null) return;
-        synchronized (UpdateManager.class) {
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        EXECUTOR.execute(() -> {
             if (startupBaseline != null) return;
-            startupBaseline = ModuleSnapshot.capture(context, MODULE_PACKAGE, Utils.modulePath);
-        }
+            synchronized (UpdateManager.class) {
+                if (startupBaseline != null) return;
+                startupBaseline = ModuleSnapshot.capture(appCtx, MODULE_PACKAGE, Utils.modulePath);
+            }
+        });
     }
 
     private static void ensureReceiversRegistered(Context appCtx) {
+        if (isEmbeddedMode()) return;
         if (receiversRegistered || appCtx == null) return;
         synchronized (UpdateManager.class) {
             if (receiversRegistered) return;
@@ -238,6 +254,7 @@ public final class UpdateManager {
     }
 
     private static void onModuleUpdatedBroadcast(Context ctx, Intent intent) {
+        if (isEmbeddedMode()) return;
         if (ctx == null || intent == null || !ACTION_MODULE_UPDATED.equals(intent.getAction())) {
             return;
         }
@@ -431,6 +448,10 @@ public final class UpdateManager {
 
     public static void launchInstall(Activity activity) {
         if (activity == null || latestRelease == null) return;
+        if (isEmbeddedMode()) {
+            openEmbeddedAssetsChannel(activity);
+            return;
+        }
         try {
             ReleaseInfo info = latestRelease;
             Intent intent = new Intent()
@@ -472,7 +493,7 @@ public final class UpdateManager {
             if (launchDirectHostApkInstall(activity, readyApkAuthority, readyApkFile)) {
                 return;
             }
-            if (!openReleaseFallbackInBrowser(activity, latestRelease)) {
+            if (latestRelease == null || !NativeFeatureNavigator.openUrl(activity, latestRelease.htmlUrl)) {
                 Toast.makeText(activity, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
             }
         }
@@ -497,21 +518,29 @@ public final class UpdateManager {
         }
     }
 
-    private static boolean openReleaseFallbackInBrowser(Activity activity, ReleaseInfo info) {
-        if (activity == null || info == null || TextUtils.isEmpty(info.htmlUrl)) return false;
-        try {
-            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl));
-            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(view);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
+    public static void setActiveCreditsDialog(Dialog dialog) {
+        activeCreditsDialog = dialog != null ? new WeakReference<>(dialog) : null;
+    }
+
+    private static void openEmbeddedAssetsChannel(Activity activity) {
+        Dialog credits = activeCreditsDialog != null ? activeCreditsDialog.get() : null;
+        if (credits != null && credits.isShowing()) {
+            try {
+                credits.dismiss();
+            } catch (Throwable ignored) {}
         }
+        activeCreditsDialog = null;
+        NativeFeatureNavigator.openUrl(activity, EMBEDDED_ASSETS_CHANNEL_URL);
     }
 
     private static boolean isAutoCheckEnabled() {
-        return !ConfigPreferences.contains(Keys.AutoUpdateCheck)
-                || ConfigPreferences.getBoolean(Keys.AutoUpdateCheck);
+        return isAutoCheckEnabled(
+                ConfigPreferences.contains(Keys.AutoUpdateCheck),
+                ConfigPreferences.getBoolean(Keys.AutoUpdateCheck));
+    }
+
+    static boolean isAutoCheckEnabled(boolean hasPreference, boolean preferenceValue) {
+        return !hasPreference || preferenceValue;
     }
 
     private static void checkAndPreDownload(Activity activity, boolean manual) {
@@ -566,11 +595,40 @@ public final class UpdateManager {
                     return;
                 }
 
-                if (!UpdateVersion.isAllowedDownloadUrl(release.apkUrl)) {
+                if (TextUtils.isEmpty(release.apkUrl)) {
+                    readyApkFile = null;
+                    readyApkAuthority = null;
+                    if (isEmbeddedMode() && !TextUtils.isEmpty(release.htmlUrl)) {
+                        updateState(State.READY_TO_INSTALL, release);
+                    } else {
+                        updateState(State.IDLE, null);
+                    }
+                } else if (!UpdateVersion.isAllowedDownloadUrl(release.apkUrl)) {
                     readyApkFile = null;
                     readyApkAuthority = null;
                     Logger.w("UpdateManager: blocked non-allowlisted release URL");
                     updateState(State.IDLE, null);
+                    return;
+                }
+
+                if (TextUtils.isEmpty(release.apkUrl)) {
+                    final boolean pendingRestart = checkPendingRestart(appCtx);
+                    MainThread.post(() -> {
+                        Activity fg = resolveForegroundActivity(actRef.get());
+                        if (fg == null) return;
+                        if (pendingRestart) {
+                            showRestartBanner(fg);
+                            return;
+                        }
+                        if (manual) {
+                            dismissedBannerTag = null;
+                            if (!showReleaseDialog(fg, release)) {
+                                showReadyBanner(fg, release);
+                            }
+                        } else if (!release.tag.equals(dismissedBannerTag)) {
+                            showReadyBanner(fg, release);
+                        }
+                    });
                     return;
                 }
 
@@ -737,6 +795,10 @@ public final class UpdateManager {
     }
 
     static ReleaseInfo parseReleaseJson(String raw) {
+        return parseReleaseJson(raw, isEmbeddedMode());
+    }
+
+    static ReleaseInfo parseReleaseJson(String raw, boolean embeddedMode) {
         if (raw == null || raw.trim().isEmpty()) return null;
         try {
             JsonElement root = JsonParser.parseString(raw);
@@ -755,6 +817,11 @@ public final class UpdateManager {
             String apkName = null;
             long apkSize = 0L;
             String apkSha256 = null;
+
+            if (embeddedMode) {
+                // Patched embedded APKs are distributed exclusively on @televipnext_assets, never GitHub Releases.
+                return new ReleaseInfo(tag, version, changelog, null, null, 0L, null, EMBEDDED_ASSETS_CHANNEL_URL);
+            }
 
             JsonElement assetsEl = obj.get("assets");
             if (assetsEl != null && assetsEl.isJsonArray()) {
@@ -779,7 +846,9 @@ public final class UpdateManager {
                 }
             }
 
-            if (apkUrl == null) return null;
+            if (apkUrl == null) {
+                return null;
+            }
             return new ReleaseInfo(tag, version, changelog, apkUrl, apkName, apkSize, apkSha256, htmlUrl);
         } catch (Throwable ignored) {
             return null;
@@ -839,6 +908,9 @@ public final class UpdateManager {
             }
 
             String version = UpdateVersion.normalize(tag);
+            if (isEmbeddedMode()) {
+                return new ReleaseInfo(tag, version, "", null, null, 0L, null, EMBEDDED_ASSETS_CHANNEL_URL);
+            }
             String apkName = "TeleVip-Next-" + tag + ".apk";
             String apkUrl = UpdateVersion.ALLOWED_DOWNLOAD_PREFIX + tag + "/" + apkName;
             if (!UpdateVersion.isAllowedDownloadUrl(apkUrl)) return null;
@@ -1049,6 +1121,7 @@ public final class UpdateManager {
     }
 
     private static boolean checkPendingRestart(Context context) {
+        if (isEmbeddedMode()) return false;
         if (currentState == State.INSTALLED_NEEDS_RESTART) return true;
         if (context == null) return false;
         try {
@@ -1114,7 +1187,9 @@ public final class UpdateManager {
         if (activity == null || info == null) return;
         String title = Translator.get(Keys.UpdateReadyTitle, info.tag);
         String subtitle = Translator.get(Keys.UpdateReadySubtitle);
-        String action = Translator.get(Keys.UpdateInstallAction);
+        String action = isEmbeddedMode()
+                ? Translator.get(Keys.UpdateOpenAssetsChannelAction)
+                : Translator.get(Keys.UpdateInstallAction);
         UpdateBanner.show(
                 activity,
                 false,
@@ -1154,11 +1229,15 @@ public final class UpdateManager {
         Dialog existing = activeReleaseDialog != null ? activeReleaseDialog.get() : null;
         if (existing != null && existing.isShowing()) return true;
 
+        String positiveLabel = isEmbeddedMode()
+                ? Translator.get(Keys.UpdateOpenAssetsChannelAction)
+                : null;
         Dialog dialog = UpdateReleaseDialog.show(
                 fg,
                 info.tag,
                 info.changelog,
                 info.apkSize,
+                positiveLabel,
                 () -> {
                     activeReleaseDialog = null;
                     launchInstall(fg);

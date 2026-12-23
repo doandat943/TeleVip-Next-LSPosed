@@ -22,9 +22,6 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.NativeFeatureRegistry;
-import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
-import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
-import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -51,18 +48,30 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.settings.SettingsController;
+import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.xposed.XposedCompat;
 /**
  * Credits & About bottom sheet with module/client versions,
  * update controls, language selector, and data-driven sections from {@code assets/credits.json}.
  */
 public final class CreditsSheet {
 
+    static final UiOptionSpec OPT_COMMUNITY = UiOptionSpec.of(
+            "Community", Keys.CreditsTelegramCommunity, Keys.CreditsTelegramCommunityRole,
+            "community telegram channel chat group assets televipnext");
     static final UiOptionSpec OPT_CHANNEL = UiOptionSpec.of(
-            "Channel", Keys.DeveloperChannel, null,
+            "Channel", Keys.DeveloperChannel, Keys.CreditsChannelRole,
             "channel telegram televipnext news updates");
+    static final UiOptionSpec OPT_CHAT = UiOptionSpec.of(
+            "Chat", Keys.CreditsChatGroup, Keys.CreditsChatGroupRole,
+            "chat group discussion community support televipnext_chat");
+    static final UiOptionSpec OPT_ASSETS = UiOptionSpec.of(
+            "Assets", Keys.CreditsAssetsChannel, Keys.CreditsAssetsChannelRole,
+            "assets builds apk patched ci dev televipnext_assets");
     static final UiOptionSpec OPT_SOURCE_CODE = UiOptionSpec.of(
             "SourceCode", Keys.CreditsSourceCode, null,
             "github source code repository open source");
@@ -95,7 +104,10 @@ public final class CreditsSheet {
                     Keys.Credits, UiSheetSpec.TAB_TOOLS, Keys.Credits)
             .keywords("about credits version info module televip")
             .options(
+                    OPT_COMMUNITY,
                     OPT_CHANNEL,
+                    OPT_CHAT,
+                    OPT_ASSETS,
                     OPT_SOURCE_CODE,
                     OPT_LANGUAGE,
                     OPT_CHECK_FOR_UPDATES,
@@ -131,7 +143,9 @@ public final class CreditsSheet {
                         .setFixedHeight(true);
                 final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
                 Dialog dialog = sheet.dialog;
+                UpdateManager.setActiveCreditsDialog(dialog);
                 dialog.setOnDismissListener(d -> {
+                    UpdateManager.setActiveCreditsDialog(null);
                     if (updateListenerHolder[0] != null) {
                         UpdateManager.removeListener(updateListenerHolder[0]);
                         updateListenerHolder[0] = null;
@@ -399,7 +413,7 @@ public final class CreditsSheet {
         }
         hero.addView(topRow);
 
-        // Host client + version pill below header (+ festive greeting pill during Christmas)
+        // Host client + version pill and active runtime environment pill (LSPosed, Standalone LSPlant, etc.)
         LinearLayout pillsRow = new LinearLayout(activity);
         pillsRow.setOrientation(LinearLayout.HORIZONTAL);
         pillsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -418,61 +432,35 @@ public final class CreditsSheet {
         clientBg.setColor(p.pillFillTop);
         clientPill.setBackground(clientBg);
 
-        AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
-        if (activePack.isActive()) {
-            clientPill.setMaxWidth(UiSheetComponents.dp(activity, 185));
-            LinearLayout holidayPill = new LinearLayout(activity);
-            holidayPill.setOrientation(LinearLayout.HORIZONTAL);
-            holidayPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            holidayPill.setGravity(Gravity.CENTER_VERTICAL);
-            holidayPill.setPadding(UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 4.5f), UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 4.5f));
-            int rawTint = p.light ? activePack.accentLight : activePack.accentDark;
-            int cardSurface = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
-            int tintText = ContrastGuard.ensureContrast(rawTint, cardSurface, ContrastGuard.MIN_TEXT_CONTRAST);
-            GradientDrawable holBg = new GradientDrawable();
-            holBg.setCornerRadius(UiSheetComponents.dp(activity, 8));
-            holBg.setColor(ContrastGuard.withAlpha(rawTint, p.light ? 26 : 42));
-            holBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
-                    ContrastGuard.withAlpha(rawTint, p.light ? 64 : 92));
-            holidayPill.setBackground(holBg);
-
-            ImageView flakeIv = new ImageView(activity);
-            flakeIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, tintText));
-            LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 14));
-
-            String greetText = !activePack.greetingKey.isEmpty()
-                    ? Translator.get(activePack.greetingKey)
-                    : Translator.get(activePack.titleKey);
-            TextView holTv = new TextView(activity);
-            holTv.setText(greetText);
-            holTv.setTextColor(tintText);
-            holTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            holTv.setTypeface(mediumTf);
-            holTv.setSingleLine(true);
-            holTv.setEllipsize(TextUtils.TruncateAt.END);
-
-            if (rtl) {
-                flakeLp.leftMargin = UiSheetComponents.dp(activity, 5);
-                holidayPill.addView(holTv);
-                holidayPill.addView(flakeIv, flakeLp);
-            } else {
-                flakeLp.rightMargin = UiSheetComponents.dp(activity, 5);
-                holidayPill.addView(flakeIv, flakeLp);
-                holidayPill.addView(holTv);
-            }
+        String envSummary = XposedCompat.getFrameworkBadgeLabel();
+        if (!TextUtils.isEmpty(envSummary)) {
+            TextView envPill = new TextView(activity);
+            envPill.setText(envSummary);
+            envPill.setTextColor(p.tokens.accentText);
+            envPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            envPill.setTypeface(mediumTf);
+            envPill.setSingleLine(true);
+            envPill.setEllipsize(TextUtils.TruncateAt.END);
+            envPill.setPadding(UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 5), UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 5));
+            GradientDrawable envBg = new GradientDrawable();
+            envBg.setCornerRadius(UiSheetComponents.dp(activity, 8));
+            envBg.setColor(p.accentSoft);
+            envBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
+                    ContrastGuard.withAlpha(p.accentBlue, p.light ? 64 : 92));
+            envPill.setBackground(envBg);
 
             LinearLayout.LayoutParams clientPillLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            LinearLayout.LayoutParams holLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams envLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
-                holLp.rightMargin = UiSheetComponents.dp(activity, 8);
-                pillsRow.addView(holidayPill, holLp);
+                envLp.rightMargin = UiSheetComponents.dp(activity, 8);
+                pillsRow.addView(envPill, envLp);
                 pillsRow.addView(clientPill, clientPillLp);
             } else {
-                holLp.leftMargin = UiSheetComponents.dp(activity, 8);
+                envLp.leftMargin = UiSheetComponents.dp(activity, 8);
                 pillsRow.addView(clientPill, clientPillLp);
-                pillsRow.addView(holidayPill, holLp);
+                pillsRow.addView(envPill, envLp);
             }
         } else {
             pillsRow.addView(clientPill, new LinearLayout.LayoutParams(
@@ -491,11 +479,13 @@ public final class CreditsSheet {
         hero.addView(pillsScroll, pillsRowLp);
 
         hero.setOnClickListener(v -> {
-            String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
-            String copyText = appName + " " + versionLabel + " • " + clientFull
-                    + (!TextUtils.isEmpty(pkg) ? " (" + pkg + ")" : "");
-            AndroidHelpers.copyToClipboard(activity, "TeleVip Next Info", copyText);
-            sheet.showToast(Translator.get(Keys.CreditsCopiedInfo));
+            if (sheet.dialog != null && sheet.dialog.isShowing()) {
+                sheet.dialog.dismiss();
+            }
+            SettingsController sc = SettingsManager.getSettingsController();
+            if (sc != null) {
+                sc.openWelcomeScreen();
+            }
         });
 
         return hero;
@@ -656,11 +646,15 @@ public final class CreditsSheet {
 
         // Row 3: Auto-Check & Download Updates
         card.addView(UiSheetComponents.createDivider(activity, p));
+        boolean embedded = XposedCompat.isEmbeddedMode();
         boolean autoEnabled = !ConfigPreferences.contains(Keys.AutoUpdateCheck)
                 || ConfigPreferences.getBoolean(Keys.AutoUpdateCheck);
         View autoUpdateRow = CreditsItemRenderer.createSwitchRow(
                 activity, p, OPT_AUTO_UPDATE_CHECK,
-                autoEnabled, next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next), sheet::showToast);
+                autoEnabled,
+                embedded ? Translator.get(Keys.AutoUpdateCheckEmbeddedDesc) : null,
+                next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next),
+                sheet::showToast);
         ui.bind(autoUpdateRow, OPT_AUTO_UPDATE_CHECK);
         card.addView(autoUpdateRow);
 
@@ -990,7 +984,9 @@ public final class CreditsSheet {
         int readyGreen = p.tokens.successGreen;
         int readyBg = ContrastGuard.withAlpha(readyGreen, p.light ? 28 : 40);
         if (state == UpdateManager.State.READY_TO_INSTALL && info != null) {
-            pillTv.setText(Translator.get(Keys.UpdateInstallAction) + " " + info.tag);
+            pillTv.setText(XposedCompat.isEmbeddedMode()
+                    ? Translator.get(Keys.UpdateOpenAssetsChannelAction)
+                    : (Translator.get(Keys.UpdateInstallAction) + " " + info.tag));
             pillTv.setTextColor(readyGreen);
             pillBg.setColor(readyBg);
         } else if (state == UpdateManager.State.INSTALLED_NEEDS_RESTART) {

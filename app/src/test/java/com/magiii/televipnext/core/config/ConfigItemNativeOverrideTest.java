@@ -101,6 +101,29 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
+    public void lockedEnabledChildStaysOnIgnoresSetEnableAndCountsAsEnabled() {
+        ConfigItem locked = new ConfigItem(ConfigItem.SWITCH, "HideUpdateApp", false, null)
+                .lockedEnabledWhen(() -> true, Keys.HideUpdateAppLockedEmbedded);
+        ConfigItem normal = new ConfigItem(ConfigItem.SWITCH, "QuietContactsNag", false, null);
+
+        assertTrue(locked.isSupported());
+        assertTrue(locked.isLockedEnabled());
+        assertTrue(locked.isEnable());
+        assertEquals(Keys.HideUpdateAppLockedEmbedded, locked.getLockedEnabledReasonKey());
+
+        locked.setEnable(false);
+        assertTrue(locked.isEnable());
+
+        ConfigItem parent = new ConfigItem(
+                ConfigItem.EXPANDABLE_SWITCH,
+                "HidePrompts",
+                Arrays.asList(locked, normal));
+        assertEquals(2, parent.getActiveSwitchChildCount());
+        assertEquals(1, parent.getEnabledActiveSwitchChildCount());
+        assertTrue(parent.isEnable());
+    }
+
+    @Test
     public void registryHasAnyForClientMatchesClientsWithAndWithoutNativeFeatures() {
         ClientManager.Client[] noNativeClients = {
                 ClientManager.Client.Telegram,

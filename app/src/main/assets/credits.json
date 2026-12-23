@@ -9,12 +9,36 @@
       "badgeColor": "#28A8EA",
       "items": [
         {
-          "nameKey": "DeveloperChannel",
-          "handle": "@televipnext",
-          "roleKey": "CreditsChannelRole",
+          "nameKey": "CreditsTelegramCommunity",
+          "roleKey": "CreditsTelegramCommunityRole",
           "icon": "telegram",
           "avatarBg": "#28A8EA",
-          "url": "https://t.me/televipnext"
+          "children": [
+            {
+              "nameKey": "DeveloperChannel",
+              "handle": "@televipnext",
+              "roleKey": "CreditsChannelRole",
+              "icon": "telegram",
+              "avatarBg": "#28A8EA",
+              "url": "https://t.me/televipnext"
+            },
+            {
+              "nameKey": "CreditsChatGroup",
+              "handle": "@televipnext_chat",
+              "roleKey": "CreditsChatGroupRole",
+              "icon": "messages",
+              "avatarBg": "#34C759",
+              "url": "https://t.me/televipnext_chat"
+            },
+            {
+              "nameKey": "CreditsAssetsChannel",
+              "handle": "@televipnext_assets",
+              "roleKey": "CreditsAssetsChannelRole",
+              "icon": "vault",
+              "avatarBg": "#FF9F0A",
+              "url": "https://t.me/televipnext_assets"
+            }
+          ]
         },
         {
           "nameKey": "CreditsSourceCode",

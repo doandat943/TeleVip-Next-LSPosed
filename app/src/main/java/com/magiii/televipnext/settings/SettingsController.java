@@ -42,6 +42,13 @@ public class SettingsController {
         openViewInternal(null, normalized);
     }
 
+    public void openWelcomeScreen() {
+        SettingsActivity current = activeUiRef != null ? activeUiRef.get() : null;
+        if (current != null && current.isViewAttached()) {
+            current.showWelcomeScreen();
+        }
+    }
+
     private void openViewInternal(String initialCreditsDestination, String initialSettingKey) {
         try {
             Activity act = Utils.getCurrentActivity();
@@ -88,8 +95,12 @@ public class SettingsController {
                         TeleVipNextFragmentFactory.setFragmentView(fragHolder[0], v);
                         activeUiRef = new WeakReference<>(ui);
                         if (!ui.isWelcomeGateActive()) {
-                            UpdateManager.onTeleVipNextOpened(act);
-                            UpdateBanner.bringToFrontIfShown(act);
+                            com.magiii.televipnext.core.utils.MainThread.postDelayed(() -> {
+                                if (!ui.isWelcomeGateActive() && !act.isFinishing() && !act.isDestroyed()) {
+                                    UpdateManager.onTeleVipNextOpened(act);
+                                    UpdateBanner.bringToFrontIfShown(act);
+                                }
+                            }, 360L);
                             if ((pendingKey[0] != null && !pendingKey[0].isEmpty())
                                     || (pendingDest[0] != null && !pendingDest[0].isEmpty())) {
                                 com.magiii.televipnext.core.utils.MainThread.post(runPendingNavigation);
@@ -132,13 +143,22 @@ public class SettingsController {
 
     private boolean canSwipeBack(SettingsActivity ui, MotionEvent ev) {
         if (ui != null && ui.isWelcomeGateActive()) {
-            return true;
+            return !ui.isWelcomeOverlayFromCredits() && ui.canSwipeBack(ev);
         }
         return ui == null || ui.canSwipeBack(ev);
     }
 
     private boolean handleBackRequest(SettingsActivity ui, boolean invoked) {
         if (ui != null && ui.isWelcomeGateActive()) {
+            if (ui.handleBackPress(invoked)) {
+                return false;
+            }
+            if (ui.isWelcomeOverlayFromCredits()) {
+                if (invoked) {
+                    ui.dismissWelcomeScreen();
+                }
+                return false;
+            }
             return true;
         }
         return ui == null || !ui.handleBackPress(invoked);

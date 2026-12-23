@@ -23,12 +23,15 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
+import com.magiii.televipnext.design.atmosphere.core.AmbientScene;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.settings.SettingsDeepLink;
 import com.magiii.televipnext.settings.SettingsScreenSchema;
@@ -64,6 +67,7 @@ public class SettingsActivity {
     final Context context;
 
     private static final int TAB_COUNT = 4;
+    private static final Map<String, Integer> CACHED_HEADER_HEIGHTS = new HashMap<>();
 
     private FrameLayout rootView;
     private int currentTab = TAB_PRIVACY;
@@ -94,6 +98,7 @@ public class SettingsActivity {
     private Runnable onWelcomeUnlocked;
     private WelcomeGate welcomeGate;
     private boolean welcomeUnlockedForSession = false;
+    private boolean welcomeOpenedFromCredits = false;
     private boolean destroyed = false;
     private Runnable pendingThemeRebuild;
     private boolean lastLightTheme;
@@ -101,6 +106,15 @@ public class SettingsActivity {
     private LinearLayout headerBox;
     private int headerTopExtraPx = 0;
     private View atmosphereHeaderDecor;
+    private final boolean[] tabBuilt = new boolean[TAB_COUNT];
+    private boolean catalogSubOptionsIndexed = false;
+    private int uiBuildGen = 0;
+    private UiDesign.Palette activeContentPalette;
+    private boolean activeBackdropMode = false;
+    private boolean searchOverlayAttached = false;
+    private int activeSearchStatusH = 0;
+    private UiDesign.Palette activeSearchPalette;
+    private final List<Runnable> pendingTabBuilds = new ArrayList<>();
 
     final Map<String, Runnable> rowUiSyncRunners = new HashMap<>();
 
@@ -147,6 +161,8 @@ public class SettingsActivity {
             @Override public View createHairlineDivider(UiDesign.Palette p) { return SettingsActivity.this.createHairlineDivider(p); }
             @Override public String buildSubtitleText(ConfigItem item) { return SettingsRowBuilder.buildSubtitleText(item); }
             @Override public void showFloatingToast(String text, long durationMs) { SettingsActivity.this.showFloatingToast(text, durationMs); }
+            @Override public void ensureAllTabsBuilt() { SettingsActivity.this.ensureAllTabsBuilt(); }
+            @Override public void ensureSearchOverlayAttached() { SettingsActivity.this.ensureSearchOverlayAttached(); }
         });
     }
 
@@ -162,9 +178,80 @@ public class SettingsActivity {
         return welcomeGate != null && welcomeGate.isActive();
     }
 
+    public boolean isWelcomeOverlayFromCredits() {
+        return welcomeOpenedFromCredits && isWelcomeGateActive();
+    }
+
+    public void showWelcomeScreen() {
+        if (destroyed || rootView == null || isWelcomeGateActive()) return;
+        destroyWelcomeGate();
+        UiDesign.Palette p = currentPalette != null ? currentPalette : UiDesign.Palette.of(Theme.isLight());
+        int statusH = appliedStatusInsetTop >= 0 ? appliedStatusInsetTop : getDimenPx("status_bar_height");
+        int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getDimenPx("navigation_bar_height");
+        welcomeOpenedFromCredits = true;
+        welcomeGate = new WelcomeGate(
+                context, p, statusH, navH, true,
+                new WelcomeGate.Callbacks() {
+                    @Override
+                    public void onUnlocked(boolean justJoined) {
+                        welcomeUnlockedForSession = true;
+                        welcomeOpenedFromCredits = false;
+                        welcomeGate = null;
+                        if (justJoined) {
+                            showFloatingToast(Translator.get(Keys.JoinedTeleVip), 2200L);
+                        }
+                    }
+
+                    @Override
+                    public void onSetupApplied(WelcomeSetupPreset.ApplyResult result) {
+                        if (!destroyed && rootView != null && result != null && result.changedCount > 0) {
+                            rebuildUi();
+                            String msgKey = result.mode == WelcomeSetupPreset.SetupMode.FRESH
+                                    ? Keys.WelcomeSetupFreshToast
+                                    : Keys.WelcomeSetupAppliedToast;
+                            showFloatingToast(Translator.get(msgKey, result.changedCount), 2400L);
+                        }
+                    }
+
+                    @Override
+                    public void onJoinedInBackground() {
+                        if (!destroyed && rootView != null) {
+                            showFloatingToast(Translator.get(Keys.JoinedTeleVip), 2200L);
+                        }
+                    }
+
+                    @Override
+                    public void onCloseRequested() {
+                        dismissWelcomeScreen();
+                    }
+                });
+        int insertIdx = rootView.getChildCount();
+        if (floatingToastView != null) {
+            int toastIdx = rootView.indexOfChild(floatingToastView);
+            if (toastIdx >= 0 && toastIdx < insertIdx) {
+                insertIdx = toastIdx;
+            }
+        }
+        rootView.addView(welcomeGate.getView(), insertIdx, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    public void dismissWelcomeScreen() {
+        WelcomeGate gate = welcomeGate;
+        welcomeGate = null;
+        welcomeOpenedFromCredits = false;
+        if (gate != null) {
+            View v = gate.getView();
+            if (v != null && v.getParent() instanceof ViewGroup) {
+                ((ViewGroup) v.getParent()).removeView(v);
+            }
+            gate.destroy();
+        }
+    }
+
     public boolean canSwipeBack(MotionEvent ev) {
         if (isWelcomeGateActive()) {
-            return true;
+            return welcomeGate == null || !welcomeGate.isOnSecondStep();
         }
         if (searchController.isSearchActive()) {
             return false;
@@ -183,7 +270,7 @@ public class SettingsActivity {
 
     public boolean handleBackPress(boolean invoked) {
         if (isWelcomeGateActive()) {
-            return false;
+            return welcomeGate != null && welcomeGate.handleBackPress(invoked);
         }
         if (searchController.isSearchActive()) {
             if (invoked) {
@@ -205,6 +292,7 @@ public class SettingsActivity {
     public void onHostDestroy() {
         destroyed = true;
         cancelPendingThemeRebuild();
+        cancelPendingTabBuilds();
         destroyWelcomeGate();
         searchController.onHostDestroy();
         clearTransientFeedback();
@@ -218,7 +306,21 @@ public class SettingsActivity {
         headerBox = null;
         headerTopExtraPx = 0;
         atmosphereHeaderDecor = null;
+        activeBackdropMode = false;
+        searchOverlayAttached = false;
+        activeSearchPalette = null;
         rootView = null;
+    }
+
+    private void cancelPendingTabBuilds() {
+        Handler h = com.magiii.televipnext.core.utils.MainThread.handler();
+        for (int i = 0; i < pendingTabBuilds.size(); i++) {
+            Runnable r = pendingTabBuilds.get(i);
+            if (h != null && r != null) {
+                h.removeCallbacks(r);
+            }
+        }
+        pendingTabBuilds.clear();
     }
 
     private void cancelPendingThemeRebuild() {
@@ -234,7 +336,8 @@ public class SettingsActivity {
         SettingsSheetNavigationHost.install();
         destroyed = false;
         this.onBackClick = onBackClick;
-        if (!ConfigManager.isAllowNativeClientFeatures()) {
+        if (!ConfigManager.isAllowNativeClientFeatures()
+                && NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent())) {
             ConfigManager.reconcileMutualExclusion(context);
         }
         restartTracker.ensureBaselineCaptured(ConfigManager.getItems());
@@ -350,6 +453,7 @@ public class SettingsActivity {
         if (SettingsDeepLink.KEY_OPEN_ROOT.equalsIgnoreCase(target.parentKey) && !target.hasOption()) {
             return;
         }
+        ensureAllTabsBuilt();
         if (!searchController.navigateToDeepLink(target, coldOpen)) {
             showFloatingToast(Translator.get(Keys.SettingsLinkUnavailable), 2400L);
         }
@@ -362,6 +466,11 @@ public class SettingsActivity {
     private void rebuildUi(boolean light) {
         if (destroyed || rootView == null) return;
         cancelPendingThemeRebuild();
+        cancelPendingTabBuilds();
+        uiBuildGen++;
+        java.util.Arrays.fill(tabBuilt, false);
+        catalogSubOptionsIndexed = false;
+        activeContentPalette = null;
         clearTransientFeedback();
         nativeChipController.clear();
         if (updateListener != null) {
@@ -388,12 +497,16 @@ public class SettingsActivity {
         }
 
         lastLightTheme = light;
+        final DesignConfig.State designCfg = DesignConfig.getState();
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        activeBackdropMode = DesignLayerPolicy.shouldShowSettingsBackdrop(designCfg, activePack);
+        searchOverlayAttached = false;
         final UiDesign.Palette basePalette = UiDesign.Palette.of(light);
-        final UiDesign.Palette p = activePack.hasBackdrop()
-                ? basePalette.withTranslucentCardsForBackdrop()
+        final UiDesign.Palette p = activeBackdropMode
+                ? UiDesign.Palette.of(light, activePack)
                 : basePalette;
         currentPalette = basePalette;
+        activeSearchPalette = p;
         cachedClientName = ClientManager.getCurrentDisplayName(context);
         nativeChipController.reset(p, isRtl, cachedClientName);
         rootView.setBackground(UiDesign.createAuroraBackground(basePalette));
@@ -402,16 +515,41 @@ public class SettingsActivity {
             int statusH = resolveInitialTopInset();
             int navH = resolveInitialNavInset();
             int imeH = Math.max(0, appliedImeInsetBottom);
-            lastHeaderPadTop = statusH + dp(108);
+            activeSearchStatusH = statusH;
+            final boolean initialRestartBannerVis =
+                    restartTracker.countPendingChanges(ConfigManager.getItems()) > 0
+                            || UpdateManager.getState() == UpdateManager.State.INSTALLED_NEEDS_RESTART;
+            final String headerHeightKey = p.usesFloatingChrome + "|" + p.tokens.spec.useSegmentedTabs
+                    + "|" + activePack.isActive() + "|" + statusH + "|" + initialRestartBannerVis;
+            Integer cachedHeaderH = CACHED_HEADER_HEIGHTS.get(headerHeightKey);
+            float density = context.getResources().getDisplayMetrics().density;
+            int initialHeaderH = (cachedHeaderH != null && cachedHeaderH > 0)
+                    ? cachedHeaderH
+                    : estimateInitialHeaderHeightPx(
+                            p.usesFloatingChrome, p.tokens.spec.useSegmentedTabs, activePack.isActive(), statusH, density);
+            lastHeaderPadTop = activeBackdropMode ? initialHeaderH : (initialHeaderH + dp(12));
             lastNavPadBottom = navH + dp(28);
             searchController.resetForRebuild(statusH + dp(70), Math.max(navH, imeH) + dp(28));
 
             // 0. Full-bleed living thematic world backdrop behind scrollable cards
-            if (activePack.hasBackdrop()) {
+            if (activeBackdropMode) {
                 AtmosphereArtwork.AtmosphereBackdropView backdropView =
                         new AtmosphereArtwork.AtmosphereBackdropView(context);
                 backdropView.configure(activePack, p.light);
                 rootView.addView(backdropView, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+
+            final boolean fireworkBehindCards = activePack.motionKind == AtmospherePack.MotionKind.FIREWORK_BURST;
+            final float pDensity = activePack.isActive()
+                    ? AtmosphereEngine.resolveEffectiveParticleDensity(designCfg, activePack)
+                    : 0f;
+            if (fireworkBehindCards && pDensity > 0.02f) {
+                ParticleOverlayView particles = new ParticleOverlayView(context);
+                particles.setPresentation(AmbientScene.Presentation.BACKGROUND_CALM);
+                particles.setSceneAlpha(p.light ? 0.76f : 0.86f);
+                particles.configure(activePack, p.light, pDensity);
+                rootView.addView(particles, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
 
@@ -422,7 +560,9 @@ public class SettingsActivity {
                 @Override public void setCurrentTab(int tab) { currentTab = tab; }
                 @Override public UiDesign.TabBar getTabBar() { return tabBar; }
                 @Override public boolean isRtl() { return isRtl; }
+                @Override public void ensureTabBuilt(int tab) { SettingsActivity.this.ensureTabBuilt(tab); }
             });
+            int initialTab = Math.max(0, Math.min(TAB_COUNT - 1, currentTab));
             for (int i = 0; i < TAB_COUNT; i++) {
                 LinearLayout pageCol = new LinearLayout(context);
                 pageCol.setOrientation(LinearLayout.VERTICAL);
@@ -430,8 +570,15 @@ public class SettingsActivity {
                 ScrollView sv = searchController.createPullToSearchScrollView(pageCol, p);
                 sv.setVerticalScrollBarEnabled(false);
                 sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
-                sv.setClipToPadding(false);
-                sv.setPadding(0, lastHeaderPadTop, 0, lastNavPadBottom);
+                sv.setVisibility(i == initialTab ? View.VISIBLE : View.GONE);
+                if (activeBackdropMode) {
+                    sv.setClipToPadding(true);
+                    sv.setPadding(0, lastHeaderPadTop, 0, 0);
+                    pageCol.setPadding(0, dp(12), 0, lastNavPadBottom);
+                } else {
+                    sv.setClipToPadding(false);
+                    sv.setPadding(0, lastHeaderPadTop, 0, lastNavPadBottom);
+                }
                 sv.addView(pageCol, new ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -445,15 +592,12 @@ public class SettingsActivity {
 
             populateContent(p);
 
-            if (activePack.isActive()) {
-                float pDensity = AtmosphereEngine.resolveEffectiveParticleDensity(DesignConfig.getState(), activePack);
-                if (pDensity > 0.02f) {
-                    ParticleOverlayView particles = new ParticleOverlayView(context);
-                    particles.configure(activePack, p.light, pDensity);
-                    particles.setAlpha(activePack.hasBackdrop() ? 0.84f : 1.0f);
-                    rootView.addView(particles, new FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-                }
+            if (!fireworkBehindCards && activePack.isActive() && pDensity > 0.02f) {
+                ParticleOverlayView particles = new ParticleOverlayView(context);
+                particles.setSceneAlpha(activeBackdropMode ? 0.84f : 1.0f);
+                particles.configure(activePack, p.light, pDensity);
+                rootView.addView(particles, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
 
             // 2. Pull-to-Search floating hint pill (shown while pulling down at top)
@@ -461,18 +605,11 @@ public class SettingsActivity {
             FrameLayout.LayoutParams pullLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            pullLp.topMargin = lastHeaderPadTop + dp(4);
+            pullLp.topMargin = activeBackdropMode ? (lastHeaderPadTop + dp(10)) : (lastHeaderPadTop + dp(4));
             rootView.addView(pullHintPill, pullLp);
 
-            // 3. Top Header + Tab Bar overlay
+            // 3. Top Header + Tab Bar overlay (scrim adapts automatically to backdropActive tokens)
             normalHeader = buildFloatingHeader(p, statusH);
-            if (activePack.hasBackdrop()) {
-                int scrimTop = p.light ? 0x55FFFFFF : 0x66000000;
-                int scrimMid = p.light ? 0x22FFFFFF : 0x28000000;
-                normalHeader.setBackground(new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{scrimTop, scrimMid, 0x00000000}));
-            }
             rootView.addView(normalHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
@@ -486,16 +623,13 @@ public class SettingsActivity {
                 atmosphereHeaderDecor = headerDecor;
             }
 
-            // 4. Fullscreen Search Overlay (results + header, supports reverse Pull-to-Search dismiss)
-            FrameLayout searchOverlay = searchController.createSearchOverlay(p, statusH);
-            rootView.addView(searchOverlay, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            // 4. Fullscreen Search Overlay is lazily inflated on first openSearch() call.
 
             // 5. Full-screen first-run Welcome notice screen (with optional pre-checked @televipnext join)
             destroyWelcomeGate();
             if (!welcomeUnlockedForSession && WelcomeGate.shouldShowGate()) {
                 welcomeGate = new WelcomeGate(
-                        context, p, statusH, navH,
+                        context, p, statusH, navH, false,
                         new WelcomeGate.Callbacks() {
                             @Override
                             public void onUnlocked(boolean justJoined) {
@@ -506,6 +640,17 @@ public class SettingsActivity {
                                 }
                                 if (onWelcomeUnlocked != null) {
                                     onWelcomeUnlocked.run();
+                                }
+                            }
+
+                            @Override
+                            public void onSetupApplied(WelcomeSetupPreset.ApplyResult result) {
+                                if (!destroyed && rootView != null && result != null && result.changedCount > 0) {
+                                    rebuildUi();
+                                    String msgKey = result.mode == WelcomeSetupPreset.SetupMode.FRESH
+                                            ? Keys.WelcomeSetupFreshToast
+                                            : Keys.WelcomeSetupAppliedToast;
+                                    showFloatingToast(Translator.get(msgKey, result.changedCount), 2400L);
                                 }
                             }
 
@@ -539,11 +684,19 @@ public class SettingsActivity {
 
             normalHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int h = b - t;
-                int targetTop = h + dp(12);
+                if (h > 0) {
+                    boolean curBannerVis = headerRestartBanner != null
+                            && headerRestartBanner.getVisibility() == View.VISIBLE;
+                    if (curBannerVis == initialRestartBannerVis) {
+                        CACHED_HEADER_HEIGHTS.put(headerHeightKey, h);
+                    }
+                }
+                int targetTop = activeBackdropMode ? h : (h + dp(12));
                 if (h > 0 && lastHeaderPadTop != targetTop) {
                     lastHeaderPadTop = targetTop;
                     applyTabScrollPaddingDeferred(targetTop, lastNavPadBottom);
-                    searchController.updatePullHintTopMargin(targetTop + dp(4));
+                    searchController.updatePullHintTopMargin(
+                            activeBackdropMode ? (targetTop + dp(10)) : (targetTop + dp(4)));
                 }
             });
 
@@ -556,16 +709,49 @@ public class SettingsActivity {
         }
     }
 
+    void ensureSearchOverlayAttached() {
+        if (searchOverlayAttached || destroyed || rootView == null) return;
+        searchOverlayAttached = true;
+        UiDesign.Palette p = activeSearchPalette != null ? activeSearchPalette : currentPalette;
+        if (p == null) return;
+        int statusH = appliedStatusInsetTop >= 0 ? appliedStatusInsetTop : activeSearchStatusH;
+        FrameLayout searchOverlay = searchController.createSearchOverlay(p, statusH);
+        int insertIdx = rootView.getChildCount();
+        if (welcomeGate != null && welcomeGate.getView() != null) {
+            int idx = rootView.indexOfChild(welcomeGate.getView());
+            if (idx >= 0 && idx < insertIdx) insertIdx = idx;
+        }
+        if (floatingToastView != null) {
+            int idx = rootView.indexOfChild(floatingToastView);
+            if (idx >= 0 && idx < insertIdx) insertIdx = idx;
+        }
+        rootView.addView(searchOverlay, insertIdx, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     private void applyTabScrollPaddingDeferred(int topPad, int bottomPad) {
         boolean defer = (normalHeader != null && normalHeader.isInLayout())
                 || (rootView != null && rootView.isInLayout());
+        final boolean backdrop = activeBackdropMode;
+        final int svTop = topPad;
+        final int svBot = backdrop ? 0 : bottomPad;
+        final int pageTop = dp(12);
+        final int pageBot = bottomPad;
         for (int i = 0; i < TAB_COUNT; i++) {
             final ScrollView sv = tabScrollViews[i];
             if (sv == null) continue;
-            if (sv.getPaddingTop() == topPad && sv.getPaddingBottom() == bottomPad) continue;
+            final LinearLayout pageCol = backdrop ? tabContainers[i] : null;
+            boolean svNeeds = sv.getPaddingTop() != svTop || sv.getPaddingBottom() != svBot;
+            boolean pageNeeds = pageCol != null
+                    && (pageCol.getPaddingTop() != pageTop || pageCol.getPaddingBottom() != pageBot);
+            if (!svNeeds && !pageNeeds) continue;
             Runnable apply = () -> {
-                if (sv.getPaddingTop() != topPad || sv.getPaddingBottom() != bottomPad) {
-                    sv.setPadding(0, topPad, 0, bottomPad);
+                if (sv.getPaddingTop() != svTop || sv.getPaddingBottom() != svBot) {
+                    sv.setPadding(0, svTop, 0, svBot);
+                }
+                if (pageCol != null
+                        && (pageCol.getPaddingTop() != pageTop || pageCol.getPaddingBottom() != pageBot)) {
+                    pageCol.setPadding(0, pageTop, 0, pageBot);
                 }
             };
             if (defer || sv.isInLayout()) {
@@ -645,8 +831,6 @@ public class SettingsActivity {
     void onDesignChanged() {
         if (rootView == null) return;
         rebuildUi();
-        rootView.setAlpha(0.88f);
-        rootView.animate().alpha(1f).setDuration(140).start();
     }
 
     private LinearLayout buildFloatingHeader(UiDesign.Palette p, int statusH) {
@@ -982,6 +1166,7 @@ public class SettingsActivity {
         }
 
         tabBar.setOnTabSelectedListener(index -> {
+            ensureTabBuilt(index);
             if (tabPager != null) {
                 tabPager.springToTab(index, 0f);
             }
@@ -1076,24 +1261,55 @@ public class SettingsActivity {
     }
 
     private void populateContent(UiDesign.Palette p) {
+        activeContentPalette = p;
+        int initialTab = Math.max(0, Math.min(TAB_COUNT - 1, currentTab));
+        ensureTabBuilt(initialTab);
+
+        final int gen = uiBuildGen;
+        Handler h = com.magiii.televipnext.core.utils.MainThread.handler();
+        List<Integer> remaining = new ArrayList<>(TAB_COUNT - 1);
+        for (int dist = 1; dist < TAB_COUNT; dist++) {
+            int right = initialTab + dist;
+            int left = initialTab - dist;
+            if (right < TAB_COUNT) remaining.add(right);
+            if (left >= 0) remaining.add(left);
+        }
+        if (h == null) {
+            for (int tabIdx : remaining) {
+                ensureTabBuilt(tabIdx);
+            }
+            return;
+        }
+        for (int i = 0; i < remaining.size(); i++) {
+            final int tabIdx = remaining.get(i);
+            Runnable task = () -> {
+                if (destroyed || rootView == null || gen != uiBuildGen) return;
+                ensureTabBuilt(tabIdx);
+            };
+            pendingTabBuilds.add(task);
+            h.postDelayed(task, 380L + i * 90L);
+        }
+    }
+
+    private void ensureTabBuilt(int tabIndex) {
+        if (tabIndex < 0 || tabIndex >= TAB_COUNT || tabBuilt[tabIndex]) return;
+        UiDesign.Palette p = activeContentPalette;
+        LinearLayout pageCol = tabContainers[tabIndex];
+        if (p == null || pageCol == null) return;
+        tabBuilt[tabIndex] = true;
+
         int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
         int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
 
         if (FeatureHookBootstrapper.isTeleVipPaused()) {
-            for (int i = 0; i < TAB_COUNT; i++) {
-                if (tabContainers[i] != null) {
-                    tabContainers[i].addView(
-                            SettingsEntryCardBuilder.buildSafeModeWarningBanner(this, p),
-                            marginLp(hMargin, 0, hMargin, bMargin));
-                }
-            }
+            pageCol.addView(
+                    SettingsEntryCardBuilder.buildSafeModeWarningBanner(this, p),
+                    marginLp(hMargin, 0, hMargin, bMargin));
         }
 
+        String tabTitle = getTabTitle(tabIndex);
         for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
-            LinearLayout pageCol = tabContainers[tab.tabIndex];
-            if (pageCol == null) continue;
-            String tabTitle = getTabTitle(tab.tabIndex);
-
+            if (tab.tabIndex != tabIndex) continue;
             for (SettingsScreenSchema.BlockSpec block : tab.blocks) {
                 if (!SettingsScreenSchema.isVisible(block.visibility)) continue;
 
@@ -1117,7 +1333,21 @@ public class SettingsActivity {
                 }
             }
         }
+    }
 
+    private void ensureAllTabsBuilt() {
+        cancelPendingTabBuilds();
+        for (int i = 0; i < TAB_COUNT; i++) {
+            ensureTabBuilt(i);
+        }
+        ensureCatalogSubOptionsIndexed();
+    }
+
+    private void ensureCatalogSubOptionsIndexed() {
+        if (catalogSubOptionsIndexed) return;
+        final UiDesign.Palette p = activeContentPalette;
+        if (p == null) return;
+        catalogSubOptionsIndexed = true;
         searchController.indexCatalogSubOptions(this::getTabTitle, () -> SettingsSheetRouter.openSheet(
                 context, Keys.Credits, null, p, new SettingsSheetRouter.HostCallbacks() {
                     @Override
@@ -1329,6 +1559,7 @@ public class SettingsActivity {
     }
 
     private void destroyWelcomeGate() {
+        welcomeOpenedFromCredits = false;
         if (welcomeGate != null) {
             WelcomeGate gate = welcomeGate;
             welcomeGate = null;
@@ -1373,6 +1604,21 @@ public class SettingsActivity {
     private int getDimenPx(String name) {
         int id = context.getResources().getIdentifier(name, "dimen", "android");
         return id > 0 ? context.getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    static int estimateInitialHeaderHeightPx(
+            boolean floatingChrome, boolean segmentedTabs, boolean hasAtm, int statusH, float density) {
+        float d = (Float.isNaN(density) || Float.isInfinite(density) || density <= 0f) ? 2f : density;
+        if (floatingChrome) {
+            return statusH + Math.round((hasAtm ? 16f : 8f) * d) + Math.round(42f * d)
+                    + Math.round(10f * d) + Math.round(42f * d) + Math.round(10f * d);
+        }
+        if (segmentedTabs) {
+            return statusH + Math.round((hasAtm ? 12f : 0f) * d) + Math.round(52f * d)
+                    + Math.round(4f * d) + Math.round(42f * d) + Math.round(8f * d);
+        }
+        return statusH + Math.round((hasAtm ? 12f : 0f) * d) + Math.round(52f * d)
+                + Math.round(42f * d) + Math.max(1, Math.round(0.75f * d));
     }
 
     int dp(float v) {

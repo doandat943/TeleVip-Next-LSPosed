@@ -77,10 +77,14 @@ final class SettingsSearchOverlayController {
         View createHairlineDivider(UiDesign.Palette p);
         String buildSubtitleText(ConfigItem item);
         void showFloatingToast(String text, long durationMs);
+        void ensureAllTabsBuilt();
+        void ensureSearchOverlayAttached();
     }
 
     private static final float PULL_MAX_DP = 96f;
     private static final float PULL_TRIGGER_DP = 62f;
+    private static final long SEARCH_DEBOUNCE_MS = 120L;
+    private static final int MAX_VISIBLE_RESULTS = 40;
 
     private final Host host;
     private final List<SettingsSearchIndex.Entry> searchEntries = new ArrayList<>();
@@ -104,6 +108,7 @@ final class SettingsSearchOverlayController {
     private Boolean lastPullHintReady = null;
     private int lastSearchHeaderPadTop = 0;
     private int lastSearchPadBottom = 0;
+    private Runnable pendingSearchRunnable;
 
     private int indexingTab = 0;
     private String indexingSectionTitle = "";
@@ -117,7 +122,18 @@ final class SettingsSearchOverlayController {
         return isSearchActive;
     }
 
+    private void cancelPendingSearch() {
+        if (pendingSearchRunnable != null) {
+            Handler h = host.getUiHandler();
+            if (h != null) {
+                h.removeCallbacks(pendingSearchRunnable);
+            }
+            pendingSearchRunnable = null;
+        }
+    }
+
     void resetForRebuild(int initialHeaderPadTop, int initialBottomPad) {
+        cancelPendingSearch();
         hideSearchKeyboard();
         isSearchActive = false;
         searchAnimGeneration++;
@@ -169,6 +185,20 @@ final class SettingsSearchOverlayController {
                 key, indexingTab, title, subtitle,
                 indexingSectionTitle, indexingTabTitle,
                 key, parentKey, extraTerms));
+    }
+
+    void registerDeferredSearchEntry(String key, String title, String subtitle, String parentKey) {
+        if (key == null || key.isEmpty()) return;
+        searchEntries.add(new SettingsSearchIndex.Entry(
+                key, indexingTab, title, subtitle,
+                indexingSectionTitle, indexingTabTitle,
+                key, parentKey, null));
+    }
+
+    void bindSearchRowView(String key, View targetRow) {
+        if (key != null && !key.isEmpty() && targetRow != null) {
+            searchableRowViews.put(key, targetRow);
+        }
     }
 
     void registerActionEntry(
@@ -228,6 +258,19 @@ final class SettingsSearchOverlayController {
      * sub-tab, smoothly glides to that row, and pulses the two-beat spotlight.
      */
     void indexCatalogSubOptions(IntFunction<String> tabTitleResolver, Runnable openCreditsAction) {
+        for (int i = 0; i < searchEntries.size(); i++) {
+            SettingsSearchIndex.Entry e = searchEntries.get(i);
+            if (e != null && (e.extraTerms == null || e.extraTerms.isEmpty())
+                    && sheetOpenRunners.containsKey(e.key)) {
+                String extra = SettingsSheetRouter.resolveExtraSearchTerms(e.key);
+                if (extra != null && !extra.isEmpty()) {
+                    searchEntries.set(i, new SettingsSearchIndex.Entry(
+                            e.key, e.tabIndex, e.title, e.subtitle,
+                            e.sectionTitle, e.tabTitle,
+                            e.canonicalKey, e.parentKey, extra));
+                }
+            }
+        }
         boolean hasNativeForClient = NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent());
 
         String creditsTitle = Translator.get(Keys.Credits);
@@ -283,8 +326,17 @@ final class SettingsSearchOverlayController {
         if (Keys.CheckForUpdates.equals(opt.titleKey)) {
             return Translator.get(Keys.CheckForUpdatesDesc, UpdateManager.getCurrentVersionTag());
         }
+        if (Keys.CreditsTelegramCommunity.equals(opt.titleKey)) {
+            return "@televipnext \u00b7 @televipnext_chat \u00b7 @televipnext_assets";
+        }
         if (Keys.DeveloperChannel.equals(opt.titleKey)) {
             return "@televipnext";
+        }
+        if (Keys.CreditsChatGroup.equals(opt.titleKey)) {
+            return "@televipnext_chat";
+        }
+        if (Keys.CreditsAssetsChannel.equals(opt.titleKey)) {
+            return "@televipnext_assets";
         }
         if (Keys.CreditsSourceCode.equals(opt.titleKey)) {
             return "GitHub";
@@ -551,11 +603,27 @@ final class SettingsSearchOverlayController {
 
             @Override
             public void afterTextChanged(Editable s) {
-                String q = s != null ? s.toString() : "";
+                final String q = s != null ? s.toString() : "";
                 if (searchClearBtn != null) {
                     searchClearBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
                 }
-                renderSearchResults(q);
+                cancelPendingSearch();
+                if (q.trim().isEmpty()) {
+                    renderSearchResults("");
+                    return;
+                }
+                Handler h = host.getUiHandler();
+                if (h == null) {
+                    renderSearchResults(q);
+                    return;
+                }
+                pendingSearchRunnable = () -> {
+                    pendingSearchRunnable = null;
+                    if (isSearchActive) {
+                        renderSearchResults(q);
+                    }
+                };
+                h.postDelayed(pendingSearchRunnable, SEARCH_DEBOUNCE_MS);
             }
         });
         searchInput.setOnEditorActionListener((v, actionId, event) -> {
@@ -649,6 +717,8 @@ final class SettingsSearchOverlayController {
     }
 
     void openSearch() {
+        host.ensureAllTabsBuilt();
+        host.ensureSearchOverlayAttached();
         LinearLayout normalHeader = host.getNormalHeader();
         SettingsTabPagerView tabPager = host.getTabPager();
         if (isSearchActive || searchOverlay == null || searchHeader == null || searchResultsScroll == null
@@ -701,6 +771,7 @@ final class SettingsSearchOverlayController {
     }
 
     void closeSearch() {
+        cancelPendingSearch();
         if (!isSearchActive) return;
         isSearchActive = false;
         searchAnimGeneration++;
@@ -756,13 +827,38 @@ final class SettingsSearchOverlayController {
             return;
         }
 
+        renderSearchHits(hits, MAX_VISIBLE_RESULTS, p, hMargin);
+    }
+
+    private void renderSearchHits(
+            final List<SettingsSearchIndex.Entry> hits, int maxVisible, final UiDesign.Palette p, final int hMargin) {
+        if (searchResultsContainer == null || p == null) return;
+        searchResultsContainer.removeAllViews();
+
+        int visibleCount = Math.min(hits.size(), maxVisible);
         LinearLayout card = host.createSurfaceCard(p);
-        for (int i = 0; i < hits.size(); i++) {
+        for (int i = 0; i < visibleCount; i++) {
             final SettingsSearchIndex.Entry entry = hits.get(i);
             if (i > 0) {
                 card.addView(host.createHairlineDivider(p));
             }
             card.addView(buildSearchResultRow(entry, p));
+        }
+        int remaining = hits.size() - visibleCount;
+        if (remaining > 0) {
+            card.addView(host.createHairlineDivider(p));
+            TextView moreRow = new TextView(host.getContext());
+            moreRow.setText("Show more (+" + remaining + ")");
+            moreRow.setTextColor(p.tokens.accentText);
+            moreRow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            moreRow.setTypeface(AndroidHelpers.mediumTypeface());
+            moreRow.setGravity(Gravity.CENTER);
+            moreRow.setPadding(dp(16), dp(13), dp(16), dp(13));
+            moreRow.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(10)));
+            UiDesign.attachPressScale(moreRow);
+            moreRow.setOnClickListener(v -> renderSearchHits(hits, hits.size(), p, hMargin));
+            card.addView(moreRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -931,6 +1027,7 @@ final class SettingsSearchOverlayController {
 
     boolean navigateToDeepLink(SettingsDeepLink.Target target, boolean coldOpen) {
         if (target == null || target.parentKey == null || target.parentKey.isEmpty()) return false;
+        host.ensureAllTabsBuilt();
         SettingsSearchIndex.Entry matched = findEntryByKey(target.parentKey);
         if (matched == null) return false;
 
