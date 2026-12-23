@@ -1,5 +1,10 @@
 package com.magiii.televipnext.settings;
 
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.i18n.Keys;
+
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -12,6 +17,24 @@ public class ModuleEntryStealthTest {
     @Before
     public void setUp() {
         ModuleEntryStealth.resetTapStateForTests();
+        ConfigManager.pauseTeleVipHooks = null;
+        ConfigManager.hideModuleEntry = null;
+    }
+
+    @After
+    public void tearDown() {
+        ConfigManager.pauseTeleVipHooks = null;
+        ConfigManager.hideModuleEntry = null;
+    }
+
+    @Test
+    public void safeModeForcesModuleEntryVisibleEvenWhenStealthEnabled() {
+        ConfigManager.hideModuleEntry = new ConfigItem(ConfigItem.SWITCH, Keys.HideModuleEntry, true, null);
+        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
+        assertTrue(ModuleEntryStealth.isHidden());
+
+        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true, null);
+        assertFalse(ModuleEntryStealth.isHidden());
     }
 
     @Test

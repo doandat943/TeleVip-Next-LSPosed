@@ -32,6 +32,8 @@ public class ConfigItem {
     private NativeFeatureTarget nativeTarget;
     private BooleanSupplier supportedSupplier;
     private String unsupportedReasonKey;
+    private BooleanSupplier lockedEnabledSupplier;
+    private String lockedEnabledReasonKey;
 
     public ConfigItem(int type, String key, String value, boolean enable, Runnable runnable) {
         this.type = type;
@@ -164,6 +166,20 @@ public class ConfigItem {
         return unsupportedReasonKey;
     }
 
+    public ConfigItem lockedEnabledWhen(BooleanSupplier lockedEnabledSupplier, String reasonKey) {
+        this.lockedEnabledSupplier = lockedEnabledSupplier;
+        this.lockedEnabledReasonKey = reasonKey;
+        return this;
+    }
+
+    public boolean isLockedEnabled() {
+        return lockedEnabledSupplier != null && lockedEnabledSupplier.getAsBoolean();
+    }
+
+    public String getLockedEnabledReasonKey() {
+        return lockedEnabledReasonKey;
+    }
+
     public void syncEnableFromChildren() {
         if (children == null || type != EXPANDABLE_SWITCH) return;
         this.enable = getEnabledActiveSwitchChildCount() > 0;
@@ -232,6 +248,9 @@ public class ConfigItem {
         if (!isSupported()) {
             return false;
         }
+        if (isLockedEnabled()) {
+            return true;
+        }
         if (activeSupplier != null) {
             return activeSupplier.getAsBoolean();
         }
@@ -241,7 +260,7 @@ public class ConfigItem {
     public boolean isRestartRequired() { return restartRequired; }
 
     public void setEnable(boolean value) {
-        if (activeSupplier != null) {
+        if (isLockedEnabled() || activeSupplier != null) {
             return;
         }
         this.enable = value;

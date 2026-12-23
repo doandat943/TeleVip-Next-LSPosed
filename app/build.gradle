@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+evaluationDependsOn(':embedded:native')
 
 def runGitCommand = { List<String> cmd ->
     try {
@@ -27,7 +28,7 @@ if (describeMatcher.find()) {
 }
 
 android {
-    namespace 'com.magiii.televipnext'
+    namespace = 'com.magiii.televipnext'
     compileSdk 36
 
     defaultConfig {
@@ -40,10 +41,12 @@ android {
         def expectedReleaseTag = "v" + versionName
         def isReleaseDevBuild = gitDirty || gitExactTag != expectedReleaseTag
 
+        def lsplantVersion = project(':embedded:native').ext.lsplantVersion.toString().trim()
         buildConfigField "boolean", "IS_DEV_BUILD", "${isReleaseDevBuild}"
         buildConfigField "String", "GIT_COMMIT", "\"${gitCommitShort.replace('"', '')}\""
         buildConfigField "int", "GIT_COMMITS_AHEAD", "${gitCommitsAhead}"
         buildConfigField "boolean", "GIT_DIRTY", "${gitDirty}"
+        buildConfigField "String", "LSPLANT_VERSION", "\"${lsplantVersion.replace('"', '')}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -72,7 +75,7 @@ android {
     }
 
     buildFeatures {
-        buildConfig true
+        buildConfig = true
     }
 
     buildTypes {
@@ -81,10 +84,10 @@ android {
         }
         release {
             if (hasReleaseSigning) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -107,6 +110,8 @@ android {
 apply from: rootProject.file("gradle/bundled-json-assets.gradle")
 
 dependencies {
+    compileOnly project(':embedded:bootstrap')
+    implementation(libs.hiddenapibypass)
     implementation(libs.okhttp)
     implementation(libs.jcal)
     compileOnly libs.libxposed.api

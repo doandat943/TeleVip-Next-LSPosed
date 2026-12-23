@@ -1,0 +1,79 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'com.magiii.televipnext.embedded.bootstrap'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 29
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def bootstrapDexDir = layout.buildDirectory.dir("outputs/bootstrap")
+def bootstrapDexFile = bootstrapDexDir.map { it.file("bootstrap.dex") }
+
+interface BootstrapExecOps {
+    @javax.inject.Inject
+    org.gradle.process.ExecOperations getExecOps()
+}
+def bootstrapExecOps = objects.newInstance(BootstrapExecOps).execOps
+
+tasks.register('buildBootstrapDex') {
+    def jarTasks = tasks.matching { it.name == 'bundleLibCompileToJarRelease' }
+    dependsOn jarTasks
+    inputs.files(jarTasks)
+    outputs.file(bootstrapDexFile)
+
+    doLast {
+        def jarFiles = jarTasks.collectMany { it.outputs.files.files }.findAll { it.name.endsWith('.jar') }
+        if (jarFiles.size() != 1) {
+            throw new GradleException("Expected 1 classes.jar from bundleLibCompileToJarRelease, found: ${jarFiles}")
+        }
+        def inputJarFile = jarFiles[0]
+        def outDir = bootstrapDexDir.get().asFile
+        outDir.mkdirs()
+        def outDex = bootstrapDexFile.get().asFile
+        if (outDex.exists()) {
+            outDex.delete()
+        }
+        def sdkDir = android.sdkDirectory
+        def buildToolsBase = new File(sdkDir, "build-tools")
+        def d8Bin = new File(buildToolsBase, "36.0.0/d8")
+        if (!d8Bin.exists()) {
+            def versions = buildToolsBase.listFiles()?.findAll { it.isDirectory() && new File(it, "d8").exists() }
+                    ?.sort { a, b -> b.name <=> a.name }
+            if (!versions || versions.isEmpty()) {
+                throw new GradleException("Could not find d8 in ${buildToolsBase}")
+            }
+            d8Bin = new File(versions[0], "d8")
+        }
+        def tmpDir = new File(outDir, "tmp")
+        tmpDir.deleteDir()
+        tmpDir.mkdirs()
+        bootstrapExecOps.exec {
+            commandLine d8Bin.absolutePath,
+                    "--min-api", "29",
+                    "--release",
+                    "--output", tmpDir.absolutePath,
+                    inputJarFile.absolutePath
+        }
+        def produced = new File(tmpDir, "classes.dex")
+        if (!produced.exists()) {
+            throw new GradleException("d8 did not produce classes.dex in ${tmpDir}")
+        }
+        produced.renameTo(outDex)
+        tmpDir.deleteDir()
+    }
+}

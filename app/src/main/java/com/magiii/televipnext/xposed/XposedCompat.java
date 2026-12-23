@@ -4,13 +4,15 @@ import android.util.Log;
 
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Framework hooking &amp; logging dispatcher backed by the Modern libxposed API 101+ backend.
+ * Framework hooking &amp; logging dispatcher backed by the Modern libxposed API 101+ backend
+ * or the embedded standalone LSPlant backend.
  */
 public final class XposedCompat {
 
@@ -18,6 +20,14 @@ public final class XposedCompat {
         void hookMethod(Method method, BaseMethodHook callback);
 
         default void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {}
+
+        default boolean deoptimize(Executable executable) {
+            return false;
+        }
+
+        default boolean isEmbeddedMode() {
+            return false;
+        }
 
         default Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args)
                 throws Throwable {
@@ -28,6 +38,10 @@ public final class XposedCompat {
 
         default String getFrameworkSummary() {
             return "Unknown";
+        }
+
+        default String getFrameworkBadgeLabel() {
+            return getFrameworkSummary();
         }
     }
 
@@ -61,12 +75,51 @@ public final class XposedCompat {
         return b.getClass().getSimpleName();
     }
 
+    /**
+     * Returns a concise {@code "Name vVersion"} label for compact UI pills (e.g. Credits header),
+     * omitting {@code versionCode}, {@code API}, and {@code ABI} details.
+     */
+    public static String getFrameworkBadgeLabel() {
+        Backend b = backend;
+        if (b == null) return "Unknown";
+        try {
+            String label = b.getFrameworkBadgeLabel();
+            if (label != null && !label.trim().isEmpty()) {
+                return label.trim();
+            }
+        } catch (Throwable ignored) {}
+        return b.getClass().getSimpleName();
+    }
+
+    /** Formats a concise framework badge label ({@code "Name vVersion"}) for libxposed backends. */
+    public static String formatModernFrameworkBadgeLabel(
+            String frameworkName,
+            String frameworkVersion,
+            String implClassName) {
+        return buildModernFrameworkNameAndVersion(frameworkName, frameworkVersion, implClassName);
+    }
+
     /** Formats framework metadata reported by libxposed API 100/101/102 backends. */
     public static String formatModernFrameworkSummary(
             String frameworkName,
             String frameworkVersion,
             long versionCode,
             int apiVersion,
+            String implClassName) {
+        StringBuilder sb = new StringBuilder(
+                buildModernFrameworkNameAndVersion(frameworkName, frameworkVersion, implClassName));
+        if (versionCode > 0L) {
+            sb.append(" (").append(versionCode).append(')');
+        }
+        if (apiVersion > 0) {
+            sb.append(" · API ").append(apiVersion);
+        }
+        return sb.toString();
+    }
+
+    private static String buildModernFrameworkNameAndVersion(
+            String frameworkName,
+            String frameworkVersion,
             String implClassName) {
         String name = frameworkName != null ? frameworkName.trim() : "";
         if (name.isEmpty()) {
@@ -83,12 +136,6 @@ public final class XposedCompat {
                 sb.append('v');
             }
             sb.append(ver);
-        }
-        if (versionCode > 0L) {
-            sb.append(" (").append(versionCode).append(')');
-        }
-        if (apiVersion > 0) {
-            sb.append(" · API ").append(apiVersion);
         }
         return sb.toString();
     }
@@ -115,6 +162,17 @@ public final class XposedCompat {
         Backend b = backend;
         if (b == null || constructor == null || callback == null) return;
         b.hookConstructor(constructor, callback);
+    }
+
+    public static boolean deoptimize(Executable executable) {
+        Backend b = backend;
+        if (b == null || executable == null) return false;
+        return b.deoptimize(executable);
+    }
+
+    public static boolean isEmbeddedMode() {
+        Backend b = backend;
+        return b != null && b.isEmbeddedMode();
     }
 
     public static Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args)

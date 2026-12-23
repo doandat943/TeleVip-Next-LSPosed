@@ -120,6 +120,7 @@ public class SettingsHook {
             }
 
             ClassicProfileSettingsHook.refreshActiveClassicProfiles();
+            IntroEntryBadgeHook.refreshActiveBadgeVisibility();
         });
     }
 
@@ -291,7 +292,7 @@ public class SettingsHook {
                             if (rawItem != null) {
                                 UItem uItem = new UItem(rawItem);
                                 if (uItem.getID() == TELEVIPNEXT_ITEM_ID) {
-                                    Logger.l("SettingsHook: opening TeleVip Settings via " + param.method.getName());
+                                    Logger.l("SettingsHook: opening TeleVip Next Settings via " + param.method.getName());
                                     settingsController.openView();
                                 }
                             }
@@ -1075,7 +1076,7 @@ public class SettingsHook {
                     }
                 }
 
-                Logger.l("SettingsHook: opening TeleVip Settings via drawer");
+                Logger.l("SettingsHook: opening TeleVip Next Settings via drawer");
                 settingsController.openView();
                 param.setResult(null);
             }

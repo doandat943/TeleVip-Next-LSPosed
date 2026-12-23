@@ -65,6 +65,17 @@ public final class UpdateReleaseDialog {
             long apkSizeBytes,
             Runnable onInstall,
             Runnable onDismissWithoutInstall) {
+        return show(activity, tag, rawChangelog, apkSizeBytes, null, onInstall, onDismissWithoutInstall);
+    }
+
+    public static Dialog show(
+            Activity activity,
+            String tag,
+            String rawChangelog,
+            long apkSizeBytes,
+            String positiveButtonLabel,
+            Runnable onInstall,
+            Runnable onDismissWithoutInstall) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
         try {
             boolean light = Theme.isLight();
@@ -205,7 +216,10 @@ public final class UpdateReleaseDialog {
                     .setTitle(title)
                     .setScrollableView(box);
             if (onInstall != null) {
-                builder.setPositiveButton(Translator.get(Keys.UpdateInstallAction), () -> {
+                String positiveLabel = !TextUtils.isEmpty(positiveButtonLabel)
+                        ? positiveButtonLabel
+                        : Translator.get(Keys.UpdateInstallAction);
+                builder.setPositiveButton(positiveLabel, () -> {
                     installTriggered[0] = true;
                     onInstall.run();
                 }).setNegativeButton(Translator.get(Keys.Cancel), null);

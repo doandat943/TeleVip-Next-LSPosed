@@ -66,7 +66,8 @@ public class HideUpdateApp {
     }
 
     private static boolean isHideUpdateEnabled() {
-        return ConfigManager.hideUpdateApp != null && ConfigManager.hideUpdateApp.isEnable();
+        return XposedCompat.isEmbeddedMode()
+                || (ConfigManager.hideUpdateApp != null && ConfigManager.hideUpdateApp.isEnable());
     }
 
     private static void clearCachedUpdates() {

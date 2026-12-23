@@ -1,0 +1,265 @@
+interface NativeExecOps {
+    @javax.inject.Inject
+    org.gradle.process.ExecOperations getExecOps()
+}
+def nativeExecOps = objects.newInstance(NativeExecOps).execOps
+
+configurations {
+    dobbyAar
+    libcxxAar
+}
+
+dependencies {
+    dobbyAar libs.dobby
+    libcxxAar libs.libcxx
+}
+
+def localPropsFile = rootProject.file("local.properties")
+def embeddedNdkDirProp = project.findProperty("embeddedNdkDir")?.toString()
+def cppSrcDirFile = file("src/main/cpp")
+def cmakeBuildRootDir = layout.buildDirectory.dir("cmake")
+
+def resolveSdkDir = { ->
+    if (localPropsFile.exists()) {
+        def props = new Properties()
+        localPropsFile.withInputStream { props.load(it) }
+        def sdk = props.getProperty("sdk.dir")
+        if (sdk && new File(sdk).isDirectory()) {
+            return new File(sdk)
+        }
+    }
+    def envSdk = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
+    if (envSdk && new File(envSdk).isDirectory()) {
+        return new File(envSdk)
+    }
+    def fallback = new File(System.getProperty("user.home"), "Android/Sdk")
+    if (fallback.isDirectory()) {
+        return fallback
+    }
+    throw new GradleException("Could not locate Android SDK directory")
+}
+
+def resolveNdkDir = { File sdkDir ->
+    if (embeddedNdkDirProp && new File(embeddedNdkDirProp).isDirectory()) {
+        return new File(embeddedNdkDirProp)
+    }
+    def ndkBase = new File(sdkDir, "ndk")
+    def preferred = new File(ndkBase, "30.0.16248370")
+    if (preferred.isDirectory() && new File(preferred, "build/cmake/android.toolchain.cmake").exists()) {
+        return preferred
+    }
+    def candidates = ndkBase.listFiles()?.findAll {
+        if (!it.isDirectory() || !new File(it, "build/cmake/android.toolchain.cmake").exists()) {
+            return false
+        }
+        def m = (it.name =~ /^(\d+)\..*/)
+        return m.matches() && Integer.parseInt(m.group(1)) >= 30
+    }?.sort { a, b ->
+        def av = a.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+        def bv = b.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+        for (int i = 0; i < Math.max(av.size(), bv.size()); i++) {
+            int diff = (i < bv.size() ? bv[i] : 0) <=> (i < av.size() ? av[i] : 0)
+            if (diff != 0) return diff
+        }
+        return 0
+    }
+    if (candidates && !candidates.isEmpty()) {
+        return candidates[0]
+    }
+    throw new GradleException(
+            "Android NDK r30+ is required for LSPlant master (C++23 modules). "
+                    + "Install ndk;30.0.16248370 via sdkmanager or pass -PembeddedNdkDir=<path>.")
+}
+
+def resolveCmakeTool = { File sdkDir, String name ->
+    def sdkCmakeDir = new File(sdkDir, "cmake/3.31.6/bin")
+    def candidate = new File(sdkCmakeDir, name)
+    if (candidate.exists()) {
+        return candidate.absolutePath
+    }
+    def cmakeBase = new File(sdkDir, "cmake")
+    if (cmakeBase.isDirectory()) {
+        def found = cmakeBase.listFiles()?.findAll {
+            it.isDirectory() && new File(it, "bin/${name}").exists()
+        }?.sort { a, b -> b.name <=> a.name }
+        if (found && !found.isEmpty()) {
+            return new File(found[0], "bin/${name}").absolutePath
+        }
+    }
+    def sysTool = new File("/usr/bin/${name}")
+    if (sysTool.exists()) {
+        return sysTool.absolutePath
+    }
+    return name
+}
+
+def thirdPartyDir = file(".third_party")
+def lsplantDir = new File(thirdPartyDir, "LSPlant")
+def xdlDir = new File(thirdPartyDir, "xDL")
+def dobbyExtractDir = layout.buildDirectory.dir("dobby-prefab")
+def libcxxExtractDir = layout.buildDirectory.dir("cxx-prefab")
+def jniLibsOutDir = layout.buildDirectory.dir("outputs/jniLibs")
+
+ext.lsplantVersion = "v6.4+40cb194"
+def lsplantCommit = "40cb19489f4bc2fae19907d7f924d6f58869e0a1"
+def xdlCommit = "6ab03d9d8976b5aa2d264f435ea3a4c4c5b3e67c"
+
+tasks.register('extractDobbyPrefab', Copy) {
+    from {
+        zipTree(configurations.dobbyAar.singleFile)
+    }
+    include 'prefab/modules/dobby/**'
+    into dobbyExtractDir
+}
+
+tasks.register('extractLibcxxPrefab', Copy) {
+    from {
+        zipTree(configurations.libcxxAar.singleFile)
+    }
+    include 'prefab/modules/cxx/**'
+    into libcxxExtractDir
+}
+
+tasks.register('syncEmbeddedThirdParty') {
+    inputs.property("lsplantCommit", lsplantCommit)
+    inputs.property("xdlCommit", xdlCommit)
+    outputs.dir(lsplantDir)
+    outputs.dir(xdlDir)
+
+    doLast {
+        thirdPartyDir.mkdirs()
+
+        if (!new File(lsplantDir, ".git").exists()) {
+            lsplantDir.deleteDir()
+            nativeExecOps.exec {
+                commandLine "git", "clone", "--depth", "1",
+                        "https://github.com/LSPosed/LSPlant.git", lsplantDir.absolutePath
+            }
+        }
+
+        // Wipe any leftover working-tree edits (e.g. from older v6.4 patch) before checkout.
+        nativeExecOps.exec {
+            workingDir lsplantDir
+            commandLine "git", "reset", "--hard"
+        }
+        nativeExecOps.exec {
+            workingDir lsplantDir
+            commandLine "git", "clean", "-fd"
+        }
+
+        def currentLsplant = new ByteArrayOutputStream()
+        nativeExecOps.exec {
+            workingDir lsplantDir
+            commandLine "git", "rev-parse", "HEAD"
+            standardOutput = currentLsplant
+        }
+        if (currentLsplant.toString("UTF-8").trim() != lsplantCommit) {
+            nativeExecOps.exec {
+                workingDir lsplantDir
+                commandLine "git", "fetch", "--depth", "1", "origin", lsplantCommit
+            }
+            nativeExecOps.exec {
+                workingDir lsplantDir
+                commandLine "git", "checkout", "--force", lsplantCommit
+            }
+        }
+
+        // Only init dex_builder; avoid test/src/main/jni/external/lsparself (uses SSH URL).
+        nativeExecOps.exec {
+            workingDir lsplantDir
+            commandLine "git", "submodule", "update", "--init", "--recursive",
+                    "lsplant/src/main/jni/external/dex_builder"
+        }
+
+        if (!new File(xdlDir, ".git").exists()) {
+            xdlDir.deleteDir()
+            nativeExecOps.exec {
+                commandLine "git", "clone", "--depth", "1", "--branch", "v2.4.0",
+                        "https://github.com/hexhacking/xDL.git", xdlDir.absolutePath
+            }
+        }
+
+        def currentXdl = new ByteArrayOutputStream()
+        nativeExecOps.exec {
+            workingDir xdlDir
+            commandLine "git", "rev-parse", "HEAD"
+            standardOutput = currentXdl
+        }
+        if (currentXdl.toString("UTF-8").trim() != xdlCommit) {
+            nativeExecOps.exec {
+                workingDir xdlDir
+                commandLine "git", "fetch", "--depth", "1", "origin", xdlCommit
+            }
+            nativeExecOps.exec {
+                workingDir xdlDir
+                commandLine "git", "checkout", "--force", xdlCommit
+            }
+        }
+    }
+}
+
+tasks.register('buildNativeLibs') {
+    dependsOn 'syncEmbeddedThirdParty', 'extractDobbyPrefab', 'extractLibcxxPrefab'
+    def abisProp = project.findProperty("patchAbis")?.toString() ?: "arm64-v8a,armeabi-v7a,x86,x86_64"
+    inputs.dir(cppSrcDirFile)
+    inputs.property("lsplantCommit", lsplantCommit)
+    inputs.property("patchAbis", abisProp)
+    outputs.dir(jniLibsOutDir)
+
+    doLast {
+        def sdkDir = resolveSdkDir()
+        def ndkDir = resolveNdkDir(sdkDir)
+        def cmakeBin = resolveCmakeTool(sdkDir, "cmake")
+        def ninjaBin = resolveCmakeTool(sdkDir, "ninja")
+        def toolchain = new File(ndkDir, "build/cmake/android.toolchain.cmake").absolutePath
+        def dobbyPrefabDir = new File(dobbyExtractDir.get().asFile, "prefab/modules/dobby").absolutePath
+        def cxxPrefabDir = new File(libcxxExtractDir.get().asFile, "prefab/modules/cxx").absolutePath
+        def cppSrcDir = cppSrcDirFile.absolutePath
+        def outRoot = jniLibsOutDir.get().asFile
+
+        def abis = abisProp.split(",").collect { it.trim() }.findAll { !it.isEmpty() }
+        if (abis.isEmpty()) {
+            throw new GradleException("patchAbis resolved to an empty list")
+        }
+
+        abis.each { abi ->
+            def abiBuildDir = new File(cmakeBuildRootDir.get().asFile, abi)
+            abiBuildDir.mkdirs()
+            logger.lifecycle("Building libtelevipnext.so for ${abi} using NDK ${ndkDir.name}")
+            nativeExecOps.exec {
+                commandLine cmakeBin,
+                        "-S", cppSrcDir,
+                        "-B", abiBuildDir.absolutePath,
+                        "-G", "Ninja",
+                        "-DCMAKE_MAKE_PROGRAM=${ninjaBin}",
+                        "-DCMAKE_TOOLCHAIN_FILE=${toolchain}",
+                        "-DANDROID_ABI=${abi}",
+                        "-DANDROID_PLATFORM=android-29",
+                        "-DANDROID_STL=none",
+                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                        "-DLSPLANT_STANDALONE=ON",
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DCMAKE_CXX_FLAGS=-Wno-gnu-string-literal-operator-template -fno-exceptions -fno-rtti",
+                        "-DLSPLANT_DIR=${lsplantDir.absolutePath}",
+                        "-DXDL_DIR=${xdlDir.absolutePath}",
+                        "-DDOBBY_PREFAB_DIR=${dobbyPrefabDir}",
+                        "-DCXX_PREFAB_DIR=${cxxPrefabDir}",
+                        "-Dcxx_DIR=${cppSrcDir}/cmake"
+            }
+            nativeExecOps.exec {
+                commandLine cmakeBin, "--build", abiBuildDir.absolutePath, "--config", "Release"
+            }
+            def builtSo = new File(abiBuildDir, "libtelevipnext.so")
+            if (!builtSo.exists()) {
+                throw new GradleException("CMake did not produce ${builtSo}")
+            }
+            def destDir = new File(outRoot, abi)
+            destDir.mkdirs()
+            java.nio.file.Files.copy(
+                    builtSo.toPath(),
+                    new File(destDir, builtSo.name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+}

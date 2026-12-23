@@ -152,6 +152,16 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
     }
 
     @Override
+    public String getFrameworkBadgeLabel() {
+        String name = "";
+        String ver = "";
+        try { name = xposed.getFrameworkName(); } catch (Throwable ignored) {}
+        try { ver = xposed.getFrameworkVersion(); } catch (Throwable ignored) {}
+        String implClass = xposed != null ? xposed.getClass().getName() : "";
+        return XposedCompat.formatModernFrameworkBadgeLabel(name, ver, implClass);
+    }
+
+    @Override
     public String getFrameworkSummary() {
         String name = "";
         String ver = "";

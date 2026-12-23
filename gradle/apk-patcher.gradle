@@ -1,0 +1,162 @@
+interface PatcherExecOps {
+    @javax.inject.Inject
+    org.gradle.process.ExecOperations getExecOps()
+}
+def patcherExecOps = objects.newInstance(PatcherExecOps).execOps
+
+tasks.register('patchApk', JavaExec) {
+    def buildType = (project.findProperty('patchBuildType')?.toString() ?: 'release').toLowerCase()
+    def appAssembleTask = buildType == 'debug' ? ':app:assembleDebug' : ':app:assembleRelease'
+    def payloadApkPath = buildType == 'debug'
+            ? "app/build/outputs/apk/debug/app-debug.apk"
+            : "app/build/outputs/apk/release/app-release.apk"
+
+    dependsOn ':embedded:bootstrap:buildBootstrapDex',
+            ':embedded:native:buildNativeLibs',
+            appAssembleTask,
+            ':embedded:patcher:classes'
+
+    group = 'patcher'
+    description = 'Patches a Telegram or fork APK with embedded TeleVip Next + LSPlant'
+
+    classpath = project(':embedded:patcher').sourceSets.main.runtimeClasspath
+    mainClass = 'com.magiii.televipnext.patcher.PatcherMain'
+
+    def inputApkPath = project.findProperty('inputApk')?.toString()
+    def inputApk = inputApkPath ? file(inputApkPath) : null
+    def appProjectDir = project(':app').projectDir
+    def verName = project(':app').extensions.getByName('android').defaultConfig.versionName ?: 'unknown'
+    def bootstrapDexProvider = project(':embedded:bootstrap').layout.buildDirectory.file('outputs/bootstrap/bootstrap.dex')
+    def payloadApk = rootProject.file(payloadApkPath)
+    def nativeLibsDirProvider = project(':embedded:native').layout.buildDirectory.dir('outputs/jniLibs')
+    def abis = project.findProperty('patchAbis')?.toString() ?: 'arm64-v8a,armeabi-v7a,x86,x86_64'
+    def targetPkg = project.hasProperty('patchPackageName')
+            ? project.findProperty('patchPackageName').toString().trim()
+            : 'org.telegram.messenger.next'
+    def targetAppLabel = project.hasProperty('patchAppLabel')
+            ? project.findProperty('patchAppLabel').toString().trim()
+            : (targetPkg.isEmpty() ? '' : 'Telegram Next')
+    def allowDebugSign = project.findProperty('allowDebugSign')?.toString() == 'true'
+    def outputApkProp = project.findProperty('outputApk')?.toString()
+    def explicitOutputApk = outputApkProp ? file(outputApkProp) : null
+    def keystorePropsFile = rootProject.file('keystore.properties')
+    def namingScriptFile = rootProject.file('.github/scripts/apk_naming.py')
+    def rootDirFile = rootProject.projectDir
+    def patchedOutDir = rootProject.file('build/outputs/patched')
+
+    doFirst {
+        if (!inputApkPath) {
+            throw new GradleException("Provide -PinputApk=/path/to/Telegram.apk")
+        }
+        if (!inputApk.isFile()) {
+            throw new GradleException("inputApk not found: ${inputApk}")
+        }
+
+        def bootstrapDex = bootstrapDexProvider.get().asFile
+        def nativeLibsDir = nativeLibsDirProvider.get().asFile
+
+        def keystoreProps = new Properties()
+        if (keystorePropsFile.exists()) {
+            keystorePropsFile.withInputStream { keystoreProps.load(it) }
+        }
+        def storeFilePath = System.getenv('RELEASE_STORE_FILE') ?: keystoreProps.getProperty('storeFile')
+        def storePassword = System.getenv('RELEASE_STORE_PASSWORD') ?: keystoreProps.getProperty('storePassword')
+        def keyAlias = System.getenv('RELEASE_KEY_ALIAS') ?: keystoreProps.getProperty('keyAlias')
+        def keyPassword = System.getenv('RELEASE_KEY_PASSWORD') ?: keystoreProps.getProperty('keyPassword')
+
+        boolean usedDebugSign = false
+        def resolvedStore = storeFilePath ? (new File(storeFilePath).isAbsolute() ? new File(storeFilePath) : new File(appProjectDir, storeFilePath)) : null
+        if (!resolvedStore || !resolvedStore.isFile() || !storePassword || !keyAlias || !keyPassword) {
+            if (allowDebugSign) {
+                usedDebugSign = true
+                resolvedStore = new File(System.getProperty('user.home'), '.android/debug.keystore')
+                storePassword = 'android'
+                keyAlias = 'androiddebugkey'
+                keyPassword = 'android'
+                if (!resolvedStore.isFile()) {
+                    resolvedStore.parentFile?.mkdirs()
+                    def keytoolFile = new File(System.getProperty('java.home'), 'bin/keytool')
+                    def keytoolBin = keytoolFile.isFile() ? keytoolFile.absolutePath : 'keytool'
+                    patcherExecOps.exec {
+                        commandLine keytoolBin,
+                                '-genkeypair', '-noprompt',
+                                '-keystore', resolvedStore.absolutePath,
+                                '-storepass', storePassword,
+                                '-alias', keyAlias,
+                                '-keypass', keyPassword,
+                                '-keyalg', 'RSA',
+                                '-keysize', '2048',
+                                '-validity', '10000',
+                                '-dname', 'CN=Android Debug,O=Android,C=US'
+                    }
+                    if (!resolvedStore.isFile()) {
+                        throw new GradleException("Failed to generate debug keystore at ${resolvedStore}")
+                    }
+                }
+            } else {
+                throw new GradleException(
+                        "Missing release signing credentials (RELEASE_STORE_* or keystore.properties). "
+                                + "Pass -PallowDebugSign=true for local debug signing.")
+            }
+        }
+
+        def outputApk
+        if (explicitOutputApk != null) {
+            outputApk = explicitOutputApk
+        } else {
+            def abiList = abis.split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+            def abiTag = abiList.size() == 1 ? abiList[0] : 'universal'
+            def resolvedFileName = ''
+            try {
+                def namingOut = new ByteArrayOutputStream()
+                def pyArgs = [
+                        'python3',
+                        namingScriptFile.absolutePath,
+                        'patched-name',
+                        '--apk', inputApk.absolutePath,
+                        '--abi', abiTag
+                ]
+                if (usedDebugSign) {
+                    pyArgs.add('--debug')
+                }
+                def res = patcherExecOps.exec {
+                    workingDir rootDirFile
+                    commandLine pyArgs
+                    standardOutput = namingOut
+                    ignoreExitValue = true
+                }
+                if (res.exitValue == 0) {
+                    resolvedFileName = namingOut.toString('UTF-8').trim()
+                }
+            } catch (Throwable ignored) {
+                resolvedFileName = ''
+            }
+            if (!resolvedFileName) {
+                def debugSuffix = usedDebugSign ? '-debug' : ''
+                resolvedFileName = "Telegram+TeleVip-Next-v${verName}-${abiTag}${debugSuffix}.apk"
+            }
+            outputApk = new File(patchedOutDir, resolvedFileName)
+        }
+
+        def cmdArgs = [
+                '--input', inputApk.absolutePath,
+                '--output', outputApk.absolutePath,
+                '--bootstrap-dex', bootstrapDex.absolutePath,
+                '--payload-apk', payloadApk.absolutePath,
+                '--native-libs-dir', nativeLibsDir.absolutePath,
+                '--abis', abis,
+                '--keystore', resolvedStore.absolutePath,
+                '--store-password', storePassword,
+                '--key-alias', keyAlias,
+                '--key-password', keyPassword,
+                '--version', verName
+        ]
+        if (!targetPkg.isEmpty()) {
+            cmdArgs.addAll(['--package-name', targetPkg])
+        }
+        if (!targetAppLabel.isEmpty()) {
+            cmdArgs.addAll(['--app-label', targetAppLabel])
+        }
+        args cmdArgs
+    }
+}

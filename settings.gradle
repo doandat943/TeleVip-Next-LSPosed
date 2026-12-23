@@ -1,2 +1,5 @@
 rootProject.name = "TeleVip-Next"
 include ':app'
+include ':embedded:bootstrap'
+include ':embedded:native'
+include ':embedded:patcher'

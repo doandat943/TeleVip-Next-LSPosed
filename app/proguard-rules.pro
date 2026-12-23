@@ -34,3 +34,14 @@
 -keep class com.magiii.televipnext.features.ai.actions.AiAction { *; }
 -keep class com.magiii.televipnext.features.ai.actions.AiAction$* { *; }
 -keep class com.magiii.televipnext.features.ai.actions.AiActionRegistry$* { *; }
+
+# Embedded LSPlant entry points
+-keep class com.magiii.televipnext.embedded.EmbeddedEntry {
+    public static void init(java.lang.ClassLoader, android.content.pm.ApplicationInfo, java.lang.String);
+    public static void init(java.lang.ClassLoader, android.content.pm.ApplicationInfo, java.lang.String, java.lang.String);
+}
+-keep public class com.magiii.televipnext.embedded.EmbeddedLsplantBackend$HookSlot {
+    public java.lang.Object callback(java.lang.Object[]);
+}
+-keep class com.magiii.televipnext.embedded.bootstrap.** { *; }
+-keep class org.lsposed.hiddenapibypass.** { *; }

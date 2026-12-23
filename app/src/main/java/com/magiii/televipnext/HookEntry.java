@@ -29,6 +29,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsController;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.settings.IntroEntryBadgeHook;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.TeleVipLauncherContract;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -112,6 +113,13 @@ public final class HookEntry {
                     isStart = true;
                 }
             }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (param.thisObject instanceof Activity) {
+                    IntroEntryBadgeHook.tryAttachToActivity((Activity) param.thisObject);
+                }
+            }
         });
 
         HMethod.hookMethod(launchClass, "onNewIntent", Intent.class, new BaseMethodHook() {
@@ -155,6 +163,7 @@ public final class HookEntry {
                     Activity act = (Activity) param.thisObject;
                     if (targetLaunchCls.isInstance(act)) {
                         Utils.setCurrentActivity(act);
+                        IntroEntryBadgeHook.tryAttachToActivity(act);
                         if (isStart) {
                             if (!ConfigManager.isTeleVipPaused()) {
                                 LiquidGlass.onLaunchActivityResumed(act);

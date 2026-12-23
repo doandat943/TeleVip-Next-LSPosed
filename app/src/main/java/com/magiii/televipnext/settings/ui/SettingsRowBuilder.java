@@ -80,9 +80,13 @@ final class SettingsRowBuilder {
         textCol.addView(titleTv);
 
         boolean supported = item.isSupported();
+        boolean lockedOn = supported && item.isLockedEnabled();
         String subtitle = buildSubtitleText(item);
         if (!supported && item.getUnsupportedReasonKey() != null) {
             String reason = Translator.get(item.getUnsupportedReasonKey());
+            subtitle = (subtitle != null && !subtitle.isEmpty()) ? (subtitle + "\n" + reason) : reason;
+        } else if (lockedOn && item.getLockedEnabledReasonKey() != null) {
+            String reason = Translator.get(item.getLockedEnabledReasonKey());
             subtitle = (subtitle != null && !subtitle.isEmpty()) ? (subtitle + "\n" + reason) : reason;
         }
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -98,10 +102,10 @@ final class SettingsRowBuilder {
             subLp.topMargin = host.dp(2.5f);
             textCol.addView(subTv, subLp);
         }
-        if (supported && item.isRestartRequired()) {
+        if (supported && !lockedOn && item.isRestartRequired()) {
             attachRestartRequiredBadge(host, textCol, p);
         }
-        if (supported && item.hasNativeEquivalent()) {
+        if (supported && !lockedOn && item.hasNativeEquivalent()) {
             host.nativeChipController.attachNativeHintChip(textCol, item, item.getNativeTarget(), p);
         }
 
@@ -119,13 +123,13 @@ final class SettingsRowBuilder {
         }
 
         final String itemKey = item.getKey();
-        if (supported && itemKey != null) {
+        if (supported && !lockedOn && itemKey != null) {
             host.rowUiSyncRunners.put(itemKey, () -> sw.setChecked(item.isEnable(), true));
         }
 
-        if (!supported) {
+        if (!supported || lockedOn) {
             sw.setDisabled(true);
-            row.setAlpha(0.45f);
+            row.setAlpha(lockedOn ? 0.52f : 0.45f);
             row.setEnabled(false);
             row.setClickable(false);
             row.setBackground(null);
@@ -319,7 +323,26 @@ final class SettingsRowBuilder {
             host.rowUiSyncRunners.put(parentItem.getKey(), syncExpandableUi);
         }
 
+        final boolean[] childrenBuilt = {false};
         if (children != null) {
+            for (int i = 0; i < children.size(); i++) {
+                ConfigItem child = children.get(i);
+                boolean childSupported = child.isSupported();
+                boolean childLockedOn = childSupported && child.isLockedEnabled();
+                if (childSupported && !childLockedOn && child.getKey() != null) {
+                    host.rowUiSyncRunners.put(child.getKey(), syncExpandableUi);
+                }
+                host.searchController.registerDeferredSearchEntry(
+                        child.getKey(),
+                        Translator.get(child.getKey()),
+                        formatChildSubtitle(child, childSupported, childLockedOn),
+                        parentItem.getKey());
+            }
+        }
+
+        final Runnable ensureChildrenBuilt = () -> {
+            if (childrenBuilt[0] || children == null) return;
+            childrenBuilt[0] = true;
             for (int i = 0; i < children.size(); i++) {
                 final ConfigItem child = children.get(i);
 
@@ -349,11 +372,8 @@ final class SettingsRowBuilder {
                 childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 cTextCol.addView(childTitle);
                 boolean childSupported = child.isSupported();
-                String childSub = buildSubtitleText(child);
-                if (!childSupported && child.getUnsupportedReasonKey() != null) {
-                    String reason = Translator.get(child.getUnsupportedReasonKey());
-                    childSub = (childSub != null && !childSub.isEmpty()) ? (childSub + "\n" + reason) : reason;
-                }
+                boolean childLockedOn = childSupported && child.isLockedEnabled();
+                String childSub = formatChildSubtitle(child, childSupported, childLockedOn);
                 if (childSub != null && !childSub.isEmpty()) {
                     TextView childSubTv = new TextView(host.context);
                     childSubTv.setText(childSub);
@@ -367,18 +387,15 @@ final class SettingsRowBuilder {
                     csLp.topMargin = host.dp(2f);
                     cTextCol.addView(childSubTv, csLp);
                 }
-                if (childSupported && child.isRestartRequired()) {
+                if (childSupported && !childLockedOn && child.isRestartRequired()) {
                     attachRestartRequiredBadge(host, cTextCol, p);
                 }
-                if (childSupported && child.hasNativeEquivalent()) {
+                if (childSupported && !childLockedOn && child.hasNativeEquivalent()) {
                     host.nativeChipController.attachNativeHintChip(cTextCol, child, child.getNativeTarget(), p);
                 }
 
                 UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(host.context, childSupported && child.isEnable(), p);
                 childSwitches[i] = childSw;
-                if (childSupported && child.getKey() != null) {
-                    host.rowUiSyncRunners.put(child.getKey(), syncExpandableUi);
-                }
                 LinearLayout.LayoutParams cTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 LinearLayout.LayoutParams cSwLp = new LinearLayout.LayoutParams(host.dp(48), host.dp(28));
                 if (host.isRtl) {
@@ -391,9 +408,9 @@ final class SettingsRowBuilder {
                     childRow.addView(childSw, cSwLp);
                 }
 
-                if (!childSupported) {
+                if (!childSupported || childLockedOn) {
                     childSw.setDisabled(true);
-                    childRow.setAlpha(0.45f);
+                    childRow.setAlpha(childLockedOn ? 0.52f : 0.45f);
                     childRow.setEnabled(false);
                     childRow.setClickable(false);
                     childRow.setBackground(null);
@@ -418,27 +435,24 @@ final class SettingsRowBuilder {
                         childRow, host.context, child.getKey(), Translator.get(child.getKey()),
                         msg -> host.showFloatingToast(msg, 2100L));
                 childrenContainer.addView(childRow);
-                host.searchController.registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()),
-                        childSub, parentItem.getKey(), null);
+                host.searchController.bindSearchRowView(child.getKey(), childRow);
             }
-        }
+        };
 
         parentSwHitZone.setOnClickListener(v -> {
             boolean next = !parentSw.isChecked();
-            parentSw.setChecked(next, true);
             parentSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            parentItem.setEnable(next);
             if (children != null) {
                 for (int i = 0; i < children.size(); i++) {
                     ConfigItem c = children.get(i);
-                    if (c.getType() != ConfigItem.SWITCH || !c.isSupported()) continue;
+                    if (c.getType() != ConfigItem.SWITCH || !c.isSupported() || c.isLockedEnabled()) continue;
                     c.setEnable(next);
                     runAndRefreshLiveUi(c);
-                    if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
                 }
-                if (countBadge != null) {
-                    countBadge.label.setText((next ? totalSwitchChildren : 0) + "/" + totalSwitchChildren);
-                }
+                syncExpandableUi.run();
+            } else {
+                parentItem.setEnable(next);
+                parentSw.setChecked(next, true);
             }
             if (next) {
                 host.nativeChipController.onTeleVipItemEnabled(parentItem);
@@ -450,6 +464,9 @@ final class SettingsRowBuilder {
 
         parentRow.setOnClickListener(v -> {
             boolean show = childrenContainer.getVisibility() != View.VISIBLE;
+            if (show) {
+                ensureChildrenBuilt.run();
+            }
             setChildrenExpanded(childrenContainer, countBadge != null ? countBadge.chevron : null, show, true);
         });
         String parentTitle = Translator.get(parentItem.getKey());
@@ -463,6 +480,7 @@ final class SettingsRowBuilder {
         host.searchController.registerSearchEntry(parentItem.getKey(), parentRow, Translator.get(parentItem.getKey()), subtitle,
                 null, host.searchController.collectChildrenSearchTerms(children));
         host.searchController.registerExpandableOpenRunner(parentItem.getKey(), animate -> {
+            ensureChildrenBuilt.run();
             if (childrenContainer.getVisibility() != View.VISIBLE) {
                 setChildrenExpanded(
                         childrenContainer, countBadge != null ? countBadge.chevron : null, true, animate);
@@ -470,6 +488,18 @@ final class SettingsRowBuilder {
         });
 
         return wrapper;
+    }
+
+    private static String formatChildSubtitle(ConfigItem child, boolean childSupported, boolean childLockedOn) {
+        String childSub = buildSubtitleText(child);
+        if (!childSupported && child.getUnsupportedReasonKey() != null) {
+            String reason = Translator.get(child.getUnsupportedReasonKey());
+            childSub = (childSub != null && !childSub.isEmpty()) ? (childSub + "\n" + reason) : reason;
+        } else if (childLockedOn && child.getLockedEnabledReasonKey() != null) {
+            String reason = Translator.get(child.getLockedEnabledReasonKey());
+            childSub = (childSub != null && !childSub.isEmpty()) ? (childSub + "\n" + reason) : reason;
+        }
+        return childSub;
     }
 
     private static final int TAG_EXPAND_ANIM = 0x5456_5421;
@@ -844,8 +874,7 @@ final class SettingsRowBuilder {
                 row, host.context, key, Translator.get(key),
                 msg -> host.showFloatingToast(msg, 2100L));
         wrapper.addView(row);
-        String extraTerms = SettingsSheetRouter.resolveExtraSearchTerms(key);
-        host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
+        host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, null);
         return wrapper;
     }
 

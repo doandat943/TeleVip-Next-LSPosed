@@ -31,3 +31,11 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Embedded patcher third-party checkouts and outputs
+embedded/native/.third_party/
+build/outputs/patched/
+
+# Python caches
+__pycache__/
+*.pyc
