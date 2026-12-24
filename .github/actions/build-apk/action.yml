@@ -40,7 +40,9 @@ runs:
 
     - name: Run unit tests
       shell: bash
-      run: ./gradlew :app:testDebugUnitTest --no-daemon
+      run: |
+        ./gradlew :app:testDebugUnitTest :embedded:patcher:test --no-daemon
+        python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 
     - name: Decode release keystore
       id: keystore

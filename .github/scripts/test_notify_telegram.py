@@ -284,6 +284,70 @@ class TelegramChangelogTests(unittest.TestCase):
         self.assertFalse(kwargs["link_preview"])
         self.assertEqual("Telegram-Next-universal.apk", kwargs["attributes"][0].file_name)
 
+    def test_curated_release_notes_lookup_markdown_and_telegram_formatting(self) -> None:
+        import tempfile
+
+        sample_md = (
+            "### Highlights\n"
+            "- **AI Core:** Multi-provider chat & vision (`GPT / Gemini / Claude`)\n"
+            "- **Privacy & Ghost:** Screen Privacy Mode, Hidden Chats & <strict> guards\n\n"
+            "### Fixes\n"
+            "- Fixed Bubble Translate on R8 clients\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            notes_dir = Path(td)
+            (notes_dir / "v2.0.0.md").write_text(sample_md, encoding="utf-8")
+
+            self.assertEqual(sample_md.strip(), changelog.find_curated_release_notes("v2.0.0", notes_dir))
+            self.assertEqual(sample_md.strip(), changelog.find_curated_release_notes("2.0.0", notes_dir))
+            self.assertIsNone(changelog.find_curated_release_notes("v9.9.9", notes_dir))
+            self.assertIsNone(changelog.find_curated_release_notes("../v2.0.0", notes_dir))
+
+            md = changelog.render_release_markdown(
+                changelog.GroupedChangelog(),
+                repo="doandat943/TeleVip-Next-LSPosed",
+                prev_tag="v1.5.2",
+                current_tag="v2.0.0",
+                curated_md=sample_md,
+            )
+            self.assertIn("### Highlights", md)
+            self.assertIn(
+                "**Full Changelog**: https://github.com/doandat943/TeleVip-Next-LSPosed/compare/v1.5.2...v2.0.0",
+                md,
+            )
+
+            messages, short_caption = notify_telegram.build_curated_telegram_messages(
+                "doandat943/TeleVip-Next-LSPosed",
+                "v2.0.0",
+                "tag",
+                "abc1234",
+                "42",
+                sample_md,
+            )
+            self.assertEqual(1, len(messages))
+            self._assert_valid_chunks(messages, notify_telegram.TELEGRAM_CAPTION_LIMIT)
+            self._assert_valid_chunks([short_caption], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+            self.assertIn("<b>Highlights</b>", messages[0])
+            self.assertIn("<b>AI Core:</b>", messages[0])
+            self.assertIn("<code>GPT / Gemini / Claude</code>", messages[0])
+            self.assertIn("&lt;strict&gt;", messages[0])
+
+    def test_v2_curated_release_notes_file_fits_single_telegram_message(self) -> None:
+        curated = changelog.find_curated_release_notes("v2.0.0")
+        self.assertIsNotNone(curated)
+        assert curated is not None
+        messages, short_caption = notify_telegram.build_curated_telegram_messages(
+            "doandat943/TeleVip-Next-LSPosed",
+            "v2.0.0",
+            "tag",
+            "abc1234",
+            "42",
+            curated,
+        )
+        self.assertEqual(1, len(messages))
+        self._assert_valid_chunks(messages, notify_telegram.TELEGRAM_MESSAGE_LIMIT)
+        self._assert_valid_chunks([short_caption], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+
 
 if __name__ == "__main__":
     unittest.main()

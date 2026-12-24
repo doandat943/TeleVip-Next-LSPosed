@@ -13,6 +13,8 @@ from pathlib import Path
 
 CONVENTIONAL_RE = re.compile(r"^([a-zA-Z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+DEFAULT_RELEASE_NOTES_DIR = Path(__file__).resolve().parent.parent / "release-notes"
+_MD_INLINE_RE = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*")
 
 
 @dataclass
@@ -35,7 +37,7 @@ class GroupedChangelog:
 
 def find_previous_tag() -> str:
     res = subprocess.run(
-        ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
+        ["git", "describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^"],
         capture_output=True,
         text=True,
     )
@@ -119,6 +121,33 @@ def group_commits(entries: list[tuple[str, str]]) -> GroupedChangelog:
     return grouped
 
 
+def find_curated_release_notes(
+    tag: str,
+    notes_dir: Path = DEFAULT_RELEASE_NOTES_DIR,
+) -> str | None:
+    """Return curated Markdown release notes from .github/release-notes/<tag>.md if present."""
+    clean = (tag or "").strip()
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        return None
+    candidates = [clean]
+    if not clean.startswith("v"):
+        candidates.append(f"v{clean}")
+    for name in candidates:
+        path = notes_dir / f"{name}.md"
+        if path.is_file():
+            content = path.read_text(encoding="utf-8").strip()
+            if content:
+                return content
+    return None
+
+
+def _append_full_changelog_link(body: str, repo: str, prev_tag: str, current_tag: str) -> str:
+    if repo and prev_tag and current_tag and "Full Changelog" not in body:
+        compare_url = f"https://github.com/{repo}/compare/{prev_tag}...{current_tag}"
+        body += f"\n\n**Full Changelog**: {compare_url}"
+    return body
+
+
 def render_markdown(
     grouped: GroupedChangelog,
     repo: str = "",
@@ -142,10 +171,71 @@ def render_markdown(
         sections.append("\n".join(lines))
 
     body = "\n\n".join(sections) if sections else "- Release build"
-    if repo and prev_tag and current_tag:
-        compare_url = f"https://github.com/{repo}/compare/{prev_tag}...{current_tag}"
-        body += f"\n\n**Full Changelog**: {compare_url}"
-    return body
+    return _append_full_changelog_link(body, repo, prev_tag, current_tag)
+
+
+def render_release_markdown(
+    grouped: GroupedChangelog,
+    *,
+    repo: str = "",
+    prev_tag: str = "",
+    current_tag: str = "",
+    curated_md: str | None = None,
+) -> str:
+    """Render release Markdown, preferring curated notes when provided."""
+    if curated_md and curated_md.strip():
+        return _append_full_changelog_link(curated_md.strip(), repo, prev_tag, current_tag)
+    return render_markdown(grouped, repo=repo, prev_tag=prev_tag, current_tag=current_tag)
+
+
+def _format_inline_markdown_to_telegram_html(text: str) -> str:
+    parts: list[str] = []
+    last = 0
+    for m in _MD_INLINE_RE.finditer(text):
+        if m.start() > last:
+            parts.append(html.escape(text[last:m.start()]))
+        if m.group(1) is not None:
+            parts.append(f"<code>{html.escape(m.group(1))}</code>")
+        else:
+            parts.append(f"<b>{html.escape(m.group(2))}</b>")
+        last = m.end()
+    if last < len(text):
+        parts.append(html.escape(text[last:]))
+    return "".join(parts)
+
+
+def parse_curated_markdown_for_telegram(curated_md: str) -> list[tuple[str, list[str]]]:
+    """Convert curated Markdown headings and bullets into Telegram HTML (title, lines) sections."""
+    sections: list[tuple[str, list[str]]] = []
+    current_title = ""
+    current_lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal current_title, current_lines
+        if current_title or current_lines:
+            sections.append((current_title, current_lines))
+        current_title = ""
+        current_lines = []
+
+    for raw in curated_md.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            heading = line.lstrip("#").strip()
+            if heading:
+                flush()
+                current_title = f"<b>{html.escape(heading)}</b>"
+            continue
+        if line.startswith("- ") or line.startswith("* "):
+            body = line[2:].strip()
+            if body:
+                current_lines.append(f"• {_format_inline_markdown_to_telegram_html(body)}")
+            continue
+        current_lines.append(_format_inline_markdown_to_telegram_html(line))
+
+    flush()
+    return sections
 
 
 def telegram_visible_len(html_text: str) -> int:
@@ -250,15 +340,19 @@ def render_telegram_html(grouped: GroupedChangelog, max_items: int | None = None
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate grouped release changelog.")
     parser.add_argument("--output", help="Path to write generated Markdown notes")
+    parser.add_argument("--tag", help="Release tag override for curated notes lookup")
     args = parser.parse_args()
 
+    current_tag = (args.tag or os.environ.get("GITHUB_REF_NAME", "")).strip()
+    curated_md = find_curated_release_notes(current_tag)
     prev_tag, entries = collect_release_commits()
     grouped = group_commits(entries)
-    md = render_markdown(
+    md = render_release_markdown(
         grouped,
         repo=os.environ.get("GITHUB_REPOSITORY", "").strip(),
         prev_tag=prev_tag,
-        current_tag=os.environ.get("GITHUB_REF_NAME", "").strip(),
+        current_tag=current_tag,
+        curated_md=curated_md,
     )
 
     if args.output:

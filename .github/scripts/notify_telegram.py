@@ -54,6 +54,94 @@ def _build_header_and_footer(
     return header, footer
 
 
+def build_curated_telegram_messages(
+    repo: str,
+    ref_name: str,
+    ref_type: str,
+    sha: str,
+    run_id: str,
+    curated_md: str,
+    message_limit: int = TELEGRAM_MESSAGE_LIMIT,
+) -> tuple[list[str], str]:
+    header, footer = _build_header_and_footer(repo, ref_name, ref_type, sha, run_id)
+    short_caption = f"{header}{footer}"
+
+    sections = changelog.parse_curated_markdown_for_telegram(curated_md)
+    if not sections:
+        return [f"{header}\n\n• Release build{footer}"], short_caption
+
+    rendered_blocks: list[str] = []
+    for title, lines in sections:
+        if title and lines:
+            rendered_blocks.append(f"{title}\n" + "\n".join(lines))
+        elif title:
+            rendered_blocks.append(title)
+        elif lines:
+            rendered_blocks.append("\n".join(lines))
+    full_text = f"{header}\n\n" + "\n\n".join(rendered_blocks) + footer
+    if changelog.telegram_visible_len(full_text) <= message_limit:
+        return [full_text], short_caption
+
+    chunks: list[str] = []
+    current = header
+
+    for title, lines in sections:
+        if not lines and title:
+            sep = "\n\n" if current else ""
+            candidate = current + sep + title
+            if changelog.telegram_visible_len(candidate) <= message_limit:
+                current = candidate
+            else:
+                if current:
+                    chunks.append(current)
+                current = title
+            continue
+
+        section_started = False
+        section_had_output = False
+        for line in lines:
+            heading = (
+                title
+                if (title and not section_had_output)
+                else (_continuation_title(title) if title else "")
+            )
+            if not section_started:
+                sep = "\n\n" if current else ""
+                prefix = f"{sep}{heading}\n" if heading else sep
+            else:
+                prefix = "\n"
+
+            candidate = current + prefix + line
+            if changelog.telegram_visible_len(candidate) <= message_limit:
+                current = candidate
+                section_started = True
+                section_had_output = True
+                continue
+
+            if current:
+                chunks.append(current)
+                current = ""
+                section_started = False
+
+            fresh_heading = (
+                title
+                if (title and not section_had_output)
+                else (_continuation_title(title) if title else "")
+            )
+            current = f"{fresh_heading}\n{line}" if fresh_heading else line
+            section_started = True
+            section_had_output = True
+
+    if current and changelog.telegram_visible_len(current + footer) <= message_limit:
+        chunks.append(current + footer)
+    else:
+        if current:
+            chunks.append(current)
+        chunks.append(footer.lstrip("\n"))
+
+    return chunks, short_caption
+
+
 def build_telegram_messages(
     repo: str,
     ref_name: str,
@@ -393,11 +481,21 @@ def main() -> int:
     run_id = os.environ.get("GITHUB_RUN_ID", "")
     before = os.environ.get("EVENT_BEFORE", "").strip()
 
-    _, entries = changelog.collect_push_commits(before, ref_type)
-    grouped = changelog.group_commits(entries)
-    messages, short_caption = build_telegram_messages(
-        repo, ref_name, ref_type, sha, run_id, grouped
+    curated_md = (
+        changelog.find_curated_release_notes(ref_name)
+        if ref_type == "tag"
+        else None
     )
+    if curated_md:
+        messages, short_caption = build_curated_telegram_messages(
+            repo, ref_name, ref_type, sha, run_id, curated_md
+        )
+    else:
+        _, entries = changelog.collect_push_commits(before, ref_type)
+        grouped = changelog.group_commits(entries)
+        messages, short_caption = build_telegram_messages(
+            repo, ref_name, ref_type, sha, run_id, grouped
+        )
 
     has_signed = os.environ.get("HAS_RELEASE_SIGNING", "false") == "true"
     skip_primary = os.environ.get("SKIP_PRIMARY_APK", "false").lower() == "true"

@@ -79,13 +79,16 @@ def main() -> int:
             print(f"Release {xtag} already exists on {TARGET_REPO}; skipping.")
             return 0
 
+        current_tag = os.environ.get("GITHUB_REF_NAME", "").strip()
+        curated_md = changelog.find_curated_release_notes(current_tag)
         prev_tag, entries = changelog.collect_release_commits()
         grouped = changelog.group_commits(entries)
-        changelog_md = changelog.render_markdown(
+        changelog_md = changelog.render_release_markdown(
             grouped,
             repo=source_repo,
             prev_tag=prev_tag,
-            current_tag=os.environ.get("GITHUB_REF_NAME", "").strip(),
+            current_tag=current_tag,
+            curated_md=curated_md,
         )
         notes = (
             f"Release **{vname}** (versionCode {vcode})\n\n"
