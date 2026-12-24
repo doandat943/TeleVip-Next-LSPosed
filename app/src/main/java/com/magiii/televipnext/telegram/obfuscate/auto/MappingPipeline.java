@@ -25,6 +25,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.features.IMeAdsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LocalPremiumResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.SharedMediaResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.StoriesResolver;
 
 /**
@@ -75,6 +76,7 @@ public final class MappingPipeline {
         ProfileResolver.resolveUserCell(ctx, scanner);
         UiMainTabsResolver.resolveMainTabs(ctx, scanner, ctrl.userConfigDesc);
         StoriesResolver.resolveStoriesController(ctx, scanner);
+        SharedMediaResolver.resolve(ctx, scanner);
         LocalPremiumResolver.resolveLocalPremiumAllowlist(ctx, scanner);
 
         String sharedConfigDesc = SharedConfigResolver.resolveSharedConfigAndBrowser(

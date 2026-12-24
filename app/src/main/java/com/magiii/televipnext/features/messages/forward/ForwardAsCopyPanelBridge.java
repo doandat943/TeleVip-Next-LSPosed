@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.features.media.management.MediaManagementFeature;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 /**
@@ -294,10 +295,12 @@ final class ForwardAsCopyPanelBridge {
             activePickerBatch = batch;
         }
 
-        int totalCount = restrictedMsgs.size() + normalMsgs.size();
+        int totalCount = MediaManagementFeature.forwardPickerCount(
+                restrictedMsgs.size() + normalMsgs.size());
+        boolean canNativeForAnyBatch = MediaManagementFeature.forwardPickerAllowsNative(allowNative);
         boolean shown = ForwardModePickerSheet.show(
                 totalCount,
-                allowNative,
+                canNativeForAnyBatch,
                 choice -> dispatchBatch(batch, choice),
                 () -> {
                     if (activePickerBatch == batch) {

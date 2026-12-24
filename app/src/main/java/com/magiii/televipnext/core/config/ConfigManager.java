@@ -40,6 +40,7 @@ import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.KeepDisappearingMedia;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
+import com.magiii.televipnext.features.media.management.MediaManagementFeature;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -171,6 +172,7 @@ public class ConfigManager {
 
     // Tab 1 — Chats: Media & Saving
     public static volatile ConfigItem keepDisappearingMedia;
+    public static volatile ConfigItem mediaManagement;
     public static volatile ConfigItem mediaSaving;
     public static volatile ConfigItem unlockContentSaving;
     public static volatile ConfigItem enableSavingStories;
@@ -428,6 +430,14 @@ public class ConfigManager {
         built.add(ConfigItem.module(Keys.Playback, PlaybackConfig::isEnabled, PlaybackHooks::init));
 
         built.add(ConfigItem.module(Keys.MediaFileSize, MediaFileSizeConfig::isEnabled, ShowMediaFileSize::init));
+
+        mediaManagement = new ConfigItem(
+                ConfigItem.SWITCH,
+                Keys.MediaManagement,
+                true,
+                ConfigPreferences.getBoolean(Keys.MediaManagement),
+                MediaManagementFeature::init);
+        built.add(mediaManagement);
 
         built.add(bindNative(ConfigItem.module(
                 Keys.StoragePath, StoragePathConfig::isEnabled, StoragePathHooks::init)

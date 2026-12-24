@@ -149,6 +149,13 @@ public class ClassNames {
     public static final String CHAT_ACTION_CELL = "org.telegram.ui.Cells.ChatActionCell";
     public static final String ABOUT_LINK_CELL = "org.telegram.ui.Cells.AboutLinkCell";
     public static final String USER_CELL = "org.telegram.ui.Cells.UserCell";
+    public static final String SHARED_MEDIA_DATA = "org.telegram.ui.Components.SharedMediaLayout$SharedMediaData";
+    public static final String SHARED_MEDIA_PAGE = "org.telegram.ui.Components.SharedMediaLayout$MediaPage";
+    public static final String SHARED_MEDIA_LAYOUT_MANAGER = "org.telegram.ui.Components.SharedMediaLayout$LayoutManager";
+    public static final String SHARED_MEDIA_ACTION_HANDLER = "org.telegram.ui.Components.SharedMediaLayout$ActionHandler";
+    public static final String SHARED_MEDIA_FORWARD_DELEGATE = "org.telegram.ui.Components.SharedMediaLayout$ForwardDelegate";
+    public static final String SHARED_PHOTO_VIDEO_CELL2 = "org.telegram.ui.Cells.SharedPhotoVideoCell2";
+    public static final String SHARED_PHOTO_VIDEO_CELL = "org.telegram.ui.Cells.SharedPhotoVideoCell";
     public static final String FRAGMENT_CONTEXT_VIEW = "org.telegram.ui.Components.FragmentContextView";
     public static final String TLRPC_USER_PROFILE_PHOTO = "org.telegram.tgnet.TLRPC$UserProfilePhoto";
     public static final String TLRPC_CHAT_PHOTO = "org.telegram.tgnet.TLRPC$ChatPhoto";

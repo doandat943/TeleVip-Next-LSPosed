@@ -13,6 +13,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.media.management.MediaManagementFeature;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.telegram.clients.ClientManager;
@@ -196,6 +197,13 @@ public class ForwardAsCopyHelper {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
+                        return;
+                    }
+                    if (MediaManagementFeature.interceptForward(
+                            param,
+                            ForwardAsCopyHelper::resolveAccount,
+                            ForwardAsCopyHelper::isRestrictedMessage,
+                            msg -> AndroidHelpers.showToast(null, msg))) {
                         return;
                     }
                     if (param.args == null || param.args.length < 6) return;

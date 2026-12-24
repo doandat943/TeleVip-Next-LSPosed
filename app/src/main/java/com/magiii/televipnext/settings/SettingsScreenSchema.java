@@ -254,6 +254,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.toggle(Keys.KeepDisappearingMedia),
                                 RowSpec.sheet(Keys.Playback),
                                 RowSpec.sheet(Keys.MediaFileSize),
+                                RowSpec.toggle(Keys.MediaManagement),
                                 RowSpec.sheet(Keys.StoragePath)
                         )),
                 section(Keys.SendingInteractionSettings,
