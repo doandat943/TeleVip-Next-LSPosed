@@ -862,6 +862,7 @@ public final class PrivacyExtrasResolver {
             }
             String drawTimeM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTime")
                     ? "drawTime" : null;
+            String[] drawTimeParams = null;
             if (drawTimeM == null && drawTimeInternalM != null) {
                 for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
                     if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
@@ -874,14 +875,40 @@ public final class PrivacyExtrasResolver {
                             chatCellDesc, m.name, m.paramDescs, chatCellDesc)) {
                         if (drawTimeInternalM.equals(ref.name)) {
                             drawTimeM = m.name;
+                            drawTimeParams = m.paramDescs;
                             break;
                         }
                     }
                     if (drawTimeM != null) break;
                 }
+            } else if (drawTimeM != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && drawTimeM.equals(m.name) && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 3) {
+                        drawTimeParams = m.paramDescs;
+                        break;
+                    }
+                }
             }
             if (drawTimeM != null) {
                 ctx.addMethod("ChatMessageCell", "drawTime", drawTimeM);
+                String timeLayoutField = MappingContext.hasFieldNamed(scanner, chatCellDesc, "timeLayout")
+                        ? "timeLayout" : null;
+                if (timeLayoutField == null && drawTimeParams != null) {
+                    java.util.Set<String> slReads = new java.util.HashSet<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            chatCellDesc, drawTimeM, drawTimeParams, chatCellDesc)) {
+                        if ("Landroid/text/StaticLayout;".equals(rf.typeDesc)) {
+                            slReads.add(rf.name);
+                        }
+                    }
+                    if (slReads.size() == 1) {
+                        timeLayoutField = slReads.iterator().next();
+                    }
+                }
+                if (timeLayoutField != null) {
+                    ctx.addField("ChatMessageCell", "timeLayout", timeLayoutField);
+                }
             }
         }
 

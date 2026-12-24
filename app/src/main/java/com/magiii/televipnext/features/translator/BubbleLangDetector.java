@@ -321,7 +321,7 @@ public final class BubbleLangDetector {
         }
     }
 
-    static String toBaseLangCode(String rawLang) {
+    public static String toBaseLangCode(String rawLang) {
         if (rawLang == null) return "";
         String clean = rawLang.trim().replace('_', '-').toLowerCase(Locale.US);
         if (clean.isEmpty()) return "";

@@ -72,6 +72,7 @@ public final class MappingPipeline {
         ProfileResolver.resolveProfileIdDc(ctx, scanner);
         UiDialogsResolver.resolveDialogsActivityProxy(ctx, scanner, base.baseFragmentDesc, base.actionBarDesc, pc.chatActDesc);
         ChatCellResolver.resolveDialogCell(ctx, scanner, pc.msgObjDesc);
+        ProfileResolver.resolveUserCell(ctx, scanner);
         UiMainTabsResolver.resolveMainTabs(ctx, scanner, ctrl.userConfigDesc);
         StoriesResolver.resolveStoriesController(ctx, scanner);
         LocalPremiumResolver.resolveLocalPremiumAllowlist(ctx, scanner);

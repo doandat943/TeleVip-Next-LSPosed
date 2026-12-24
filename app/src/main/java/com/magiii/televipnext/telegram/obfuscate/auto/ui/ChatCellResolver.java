@@ -1255,12 +1255,42 @@ public final class ChatCellResolver {
                 String curMsgField = MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentMessageObject")
                         ? "currentMessageObject" : null;
                 if (curMsgField == null) {
+                    List<String> getMsgReads = new ArrayList<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             chatMsgCellDesc, getMsgObjM.name, new String[0], chatMsgCellDesc)) {
-                        if (msgObjDesc.equals(rf.typeDesc)) {
-                            curMsgField = rf.name;
-                            break;
+                        if (msgObjDesc.equals(rf.typeDesc) && !getMsgReads.contains(rf.name)) {
+                            getMsgReads.add(rf.name);
                         }
+                    }
+                    if (getMsgReads.size() == 1) {
+                        curMsgField = getMsgReads.get(0);
+                    } else if (getMsgReads.size() > 1) {
+                        Map<String, Integer> readCounts = new HashMap<>();
+                        for (String cand : getMsgReads) {
+                            readCounts.put(cand, 0);
+                        }
+                        for (DexScanner.MethodInfo cm : scanner.getMethods(chatMsgCellDesc)) {
+                            if (cm.isStatic || cm.codeOff == 0) continue;
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    chatMsgCellDesc, cm.name, cm.paramDescs, chatMsgCellDesc)) {
+                                if (msgObjDesc.equals(rf.typeDesc)) {
+                                    Integer prev = readCounts.get(rf.name);
+                                    if (prev != null) {
+                                        readCounts.put(rf.name, prev + 1);
+                                    }
+                                }
+                            }
+                        }
+                        String best = getMsgReads.get(getMsgReads.size() - 1);
+                        int bestCount = readCounts.getOrDefault(best, 0);
+                        for (String cand : getMsgReads) {
+                            int cnt = readCounts.getOrDefault(cand, 0);
+                            if (cnt > bestCount) {
+                                bestCount = cnt;
+                                best = cand;
+                            }
+                        }
+                        curMsgField = best;
                     }
                 }
                 if (curMsgField != null) {
@@ -1275,6 +1305,36 @@ public final class ChatCellResolver {
         resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, chatMsgCellDesc);
         LiquidGlassResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
         resolveChatMessageCellBubbleTranslateAndBounds(ctx, scanner, chatMsgCellDesc, msgObjDesc, themeDesc);
+        resolveChatActionCell(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+    }
+
+    private static void resolveChatActionCell(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/ChatActionCell;")) {
+            ctx.addClass(ClassNames.CHAT_ACTION_CELL, "Lorg/telegram/ui/Cells/ChatActionCell;");
+            return;
+        }
+        if (chatMsgCellDesc == null || msgObjDesc == null) return;
+        String baseCellDesc = scanner.getSuperClass(chatMsgCellDesc);
+        if (baseCellDesc == null || "Landroid/view/View;".equals(baseCellDesc)) return;
+        String dialogCellDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOG_CELL);
+        String irDesc = "Lorg/telegram/messenger/ImageReceiver;";
+        String actionDesc = scanner.findClassByPredicate(null, baseCellDesc, (desc, fields, methods) -> {
+            if (desc.equals(chatMsgCellDesc) || desc.equals(dialogCellDesc)) return false;
+            boolean hasMsgObj = false;
+            boolean hasIr = false;
+            int slCount = 0;
+            for (DexScanner.FieldInfo f : fields) {
+                if (f.isStatic) continue;
+                if (msgObjDesc.equals(f.typeDesc)) hasMsgObj = true;
+                else if (irDesc.equals(f.typeDesc)) hasIr = true;
+                else if ("Landroid/text/StaticLayout;".equals(f.typeDesc)) slCount++;
+            }
+            return hasMsgObj && hasIr && slCount >= 2;
+        });
+        if (actionDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ACTION_CELL, actionDesc);
+        }
     }
 
     private static void resolveChatMessageCellBubbleTranslateAndBounds(

@@ -122,10 +122,14 @@ final class MessageBubbleReflect {
 
     static Object getCellMessageObject(View cell) {
         if (cell == null) return null;
+        syncAccessorMappingEpoch();
         Field f = ensureCurrentMsgObjField(cell.getClass());
         if (f != null) {
             try {
-                return f.get(cell);
+                Object val = f.get(cell);
+                if (val != null) {
+                    return val;
+                }
             } catch (Throwable ignored) {}
         }
         Method m = ensureGetMsgObjMethod(cell.getClass());
@@ -331,6 +335,10 @@ final class MessageBubbleReflect {
                     MSG_OUT_ACCESSORS.clear();
                     GROUP_ACCESSORS.clear();
                     POS_ACCESSORS.clear();
+                    cachedCurrentMsgObjField = null;
+                    currentMsgObjFieldScanned = false;
+                    cachedGetMsgObjMethod = null;
+                    getMsgObjScanned = false;
                     cachedThemeGradientDarkenPaintField = null;
                     themeGradientDarkenPaintScanned = false;
                     cachedAccessorMappingRef = cur;

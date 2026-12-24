@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *         and MomoGram, plus MLKit errors or undetermined results).</li>
  * </ol>
  */
-final class OnDeviceLangDetector {
+public final class OnDeviceLangDetector {
 
     private static final int MAX_CACHE_ENTRIES = 1024;
     private static final float MIN_TEXT_CLASSIFIER_CONFIDENCE = 0.5f;
@@ -93,7 +93,7 @@ final class OnDeviceLangDetector {
      * Returns the cached ISO-639 base language code (or {@code "und"} when already checked with
      * no confident match), or {@code null} if {@code textKey} has not been detected yet.
      */
-    static String peekCached(String textKey) {
+    public static String peekCached(String textKey) {
         if (textKey == null || textKey.isEmpty()) return null;
         return CACHE.get(textKey);
     }
@@ -102,7 +102,7 @@ final class OnDeviceLangDetector {
      * Schedules background on-device language identification for {@code textKey} if not already
      * cached, deduplicating concurrent callers and invoking {@code onResolved} once cached.
      */
-    static void requestDetect(Context context, String textKey, Runnable onResolved) {
+    public static void requestDetect(Context context, String textKey, Runnable onResolved) {
         if (textKey == null || textKey.isEmpty()) return;
         if (CACHE.containsKey(textKey)) {
             if (onResolved != null) {

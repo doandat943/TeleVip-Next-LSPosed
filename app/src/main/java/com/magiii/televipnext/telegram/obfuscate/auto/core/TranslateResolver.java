@@ -5,7 +5,11 @@ import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolves obfuscated {@code TranslateController} methods and fields.
@@ -233,8 +237,121 @@ public final class TranslateResolver {
         }
 
         resolveBubbleTranslationMethods(ctx, scanner, tcDesc, msgObjDesc);
+        String isTranslatingDialog = ctx.methodMap.get("TranslateController#isTranslatingDialog");
+        String toggleMethod = resolveToggleTranslatingDialog(ctx, scanner, tcDesc, isTranslatingDialog);
+        resolveWholeChatTranslatePremiumGates(
+                ctx, scanner, tcDesc, userConfigDesc, isPremiumMethod,
+                isDialogTranslatable, isDialogHidden, toggleMethod);
         resolveRestrictedLanguagesSelectActivity(ctx, scanner, tcDesc, isLangRestricted);
         resolveLanguageDetector(ctx, scanner, tcDesc);
+    }
+
+    private static String resolveToggleTranslatingDialog(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tcDesc,
+            String isTranslatingDialog) {
+        String match = null;
+        DexScanner.MethodInfo uniqueCand = null;
+        int candCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc)
+                    || m.paramDescs.length != 2
+                    || !"J".equals(m.paramDescs[0])
+                    || !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if ("toggleTranslatingDialog".equals(m.name)) {
+                match = m.name;
+                break;
+            }
+            candCount++;
+            uniqueCand = m;
+            if (match == null && isTranslatingDialog != null
+                    && callsMethodNamed(scanner, tcDesc, m, tcDesc, isTranslatingDialog)) {
+                match = m.name;
+            }
+        }
+        if (match == null && candCount == 1 && uniqueCand != null) {
+            match = uniqueCand.name;
+        }
+        if (match != null) {
+            ctx.addMethod("TranslateController", "toggleTranslatingDialog", match);
+        }
+        return match;
+    }
+
+    private static void resolveWholeChatTranslatePremiumGates(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tcDesc,
+            String userConfigDesc,
+            String isPremiumMethod,
+            String isDialogTranslatable,
+            String isDialogHidden,
+            String toggleMethod) {
+        if (userConfigDesc == null || isPremiumMethod == null) return;
+        final String caDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY);
+        final Map<DexScanner.DexPart, int[]> midCache = new IdentityHashMap<>();
+        final Set<String> gates = new LinkedHashSet<>();
+
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (tcDesc.equals(desc)
+                    || desc.startsWith("Ljava/")
+                    || desc.startsWith("Landroid/")
+                    || desc.startsWith("Landroidx/")
+                    || desc.startsWith("Lkotlin/")
+                    || desc.startsWith("Lcom/google/")) {
+                return false;
+            }
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)) continue;
+                int[] mids = midCache.get(m.dex);
+                if (mids == null) {
+                    mids = new int[]{
+                            scanner.findMethodId(m.dex, userConfigDesc, isPremiumMethod, "Z"),
+                            toggleMethod != null
+                                    ? scanner.findMethodId(m.dex, tcDesc, toggleMethod, "Z", "J", "Z")
+                                    : -1,
+                            isDialogTranslatable != null
+                                    ? scanner.findMethodId(m.dex, tcDesc, isDialogTranslatable, "Z", "J")
+                                    : -1,
+                            isDialogHidden != null
+                                    ? scanner.findMethodId(m.dex, tcDesc, isDialogHidden, "Z", "J")
+                                    : -1
+                    };
+                    midCache.put(m.dex, mids);
+                }
+                if (mids[0] < 0) continue;
+
+                boolean isPinnedUpdate = desc.equals(caDesc)
+                        && "V".equals(m.returnDesc)
+                        && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0])
+                        && (m.usesString("dialog_show_translate_count")
+                        || (mids[2] >= 0 && scanner.countCallsToMethodId(m, mids[2]) > 0)
+                        || (mids[3] >= 0 && scanner.countCallsToMethodId(m, mids[3]) > 0));
+                boolean usesChatBtn = m.usesString("translate_chat_button");
+                boolean usesShowCountSmall = m.paramDescs.length <= 2
+                        && m.usesString("dialog_show_translate_count");
+                boolean callsToggle = mids[1] >= 0 && scanner.countCallsToMethodId(m, mids[1]) > 0;
+
+                if (!isPinnedUpdate && !usesChatBtn && !usesShowCountSmall && !callsToggle) {
+                    continue;
+                }
+                int maxInsns = isPinnedUpdate ? 5000 : 2000;
+                if (m.getInsnsSize() > maxInsns) continue;
+                int premCalls = scanner.countCallsToMethodId(m, mids[0]);
+                if (premCalls > 0 && premCalls <= 4) {
+                    gates.add(DexScanner.descToJava(desc) + "#" + m.name + "#" + m.paramDescs.length);
+                }
+            }
+            return false;
+        });
+
+        if (!gates.isEmpty()) {
+            ctx.addMethod("TranslateController", "wholeChatPremiumGates", String.join(";", gates));
+        }
     }
 
     private static void resolveBubbleTranslationMethods(

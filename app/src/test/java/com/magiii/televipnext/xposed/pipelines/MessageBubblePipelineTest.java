@@ -110,4 +110,38 @@ public class MessageBubblePipelineTest {
                         0f, 0f, 120f, 160f,
                         140, 40, 850, 200, tol));
     }
+
+    static final class StubTransitionCell extends View {
+        Object currentMessageObject;
+        Object messageObjectToSet;
+
+        StubTransitionCell() {
+            super(null);
+        }
+
+        public Object getMessageObject() {
+            return messageObjectToSet != null ? messageObjectToSet : currentMessageObject;
+        }
+    }
+
+    @Test
+    public void getCellMessageObjectFallsBackToGetterWhenFieldIsNullDuringTransition() {
+        com.magiii.televipnext.telegram.obfuscate.ObfuscationManager.setCurrentForTest(null);
+        try {
+            StubTransitionCell cell = new StubTransitionCell();
+            Object current = new Object();
+            Object pending = new Object();
+
+            cell.currentMessageObject = current;
+            cell.messageObjectToSet = null;
+            assertEquals(current, MessageBubbleReflect.getCellMessageObject(cell));
+
+            // During Telegram's cell-update transition, currentMessageObject can be null while messageObjectToSet is set
+            cell.currentMessageObject = null;
+            cell.messageObjectToSet = pending;
+            assertEquals(pending, MessageBubbleReflect.getCellMessageObject(cell));
+        } finally {
+            com.magiii.televipnext.telegram.obfuscate.ObfuscationManager.setCurrentForTest(null);
+        }
+    }
 }

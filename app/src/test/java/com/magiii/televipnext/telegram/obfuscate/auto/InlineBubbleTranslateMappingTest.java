@@ -891,4 +891,71 @@ public class InlineBubbleTranslateMappingTest {
         assertEquals("sle", ctx.classMap.get(ClassNames.LANGUAGE_DETECTOR));
         assertEquals("b", ctx.methodMap.get("LanguageDetector#detectLanguage"));
     }
+
+    @Test
+    public void resolvesCurrentMessageObjectInsteadOfMessageObjectToSetInGetMessageObject() throws Exception {
+        Field schemaF = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
+        schemaF.setAccessible(true);
+        assertTrue("Expected SCHEMA_VERSION >= 265", schemaF.getInt(null) >= 265);
+
+        TinyDexFixture fix = new TinyDexFixture();
+        String cellDesc = "Lg92;";
+        String moDesc = "Lw07;";
+        String grpDesc = "Lr07;";
+        fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(grpDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass("Landroid/view/View;", "Ljava/lang/Object;", 0x0001);
+        fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001);
+        fix.addClass("Landroid/graphics/Canvas;", "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec cell = fix.addClass(cellDesc, "Landroid/view/ViewGroup;", 0x0001);
+        for (int i = 0; i < 305; i++) cell.fields.add(new FieldSpec(cellDesc, "f" + i, "I", 0x0001));
+        cell.fields.add(new FieldSpec(cellDesc, "S5", moDesc, 0x0001)); // real currentMessageObject
+        cell.fields.add(new FieldSpec(cellDesc, "T5", moDesc, 0x0001)); // messageObjectToSet (null 99.99% of the time)
+
+        MethodSpec measureTime = new MethodSpec(cellDesc, "X2", new ProtoSpec("V", moDesc), 0x0001,
+                padInsns(new short[]{0x000e}, 1050), 2, 2);
+        MethodSpec setMsg = new MethodSpec(cellDesc, "w3",
+                new ProtoSpec("V", moDesc, grpDesc, "Z", "Z", "Z", "Z"), 0x0001,
+                new short[]{0x000e}, 7, 7);
+        // Mirrors Telegram's getMessageObject(): reads messageObjectToSet (T5) first, then currentMessageObject (S5)
+        MethodSpec getMsgObj = new MethodSpec(cellDesc, "getMessageObject", new ProtoSpec(moDesc), 0x0001,
+                null, 2, 1);
+        MethodSpec hasOutbounds = new MethodSpec(cellDesc, "k2", new ProtoSpec("Z"), 0x0001,
+                null, 2, 1);
+        MethodSpec drawHelper = new MethodSpec(cellDesc, "h1", new ProtoSpec("V", "Landroid/graphics/Canvas;"), 0x0001,
+                null, 3, 2);
+        cell.methods.addAll(Arrays.asList(measureTime, setMsg, getMsgObj, hasOutbounds, drawHelper));
+        for (int i = 0; i < 200; i++) {
+            cell.methods.add(new MethodSpec(cellDesc, "m" + i, new ProtoSpec("V"), 0x0001,
+                    new short[]{0x000e}, 1, 1));
+        }
+
+        fix.delayedCode.add(() -> {
+            int fS5 = fix.fieldIdx.get(cellDesc + "#S5:" + moDesc);
+            int fT5 = fix.fieldIdx.get(cellDesc + "#T5:" + moDesc);
+            // iget-object v0, p0, T5; iget-object v0, p0, S5; return-object v0
+            getMsgObj.insns = new short[]{
+                    0x0054, (short) fT5,
+                    0x0054, (short) fS5,
+                    0x0011
+            };
+            hasOutbounds.insns = new short[]{
+                    0x0054, (short) fS5,
+                    0x0012, 0x000f
+            };
+            drawHelper.insns = new short[]{
+                    0x0054, (short) fS5,
+                    0x000e
+            };
+        });
+
+        DexScanner scanner = fix.buildAndOpen();
+        MappingContext ctx = new MappingContext(
+                new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+        ChatCellResolver.resolveChatMessageCell(ctx, scanner, null, moDesc, null);
+
+        assertEquals("getMessageObject", ctx.methodMap.get("ChatMessageCell#getMessageObject"));
+        assertEquals("S5", ctx.fieldMap.get("ChatMessageCell#currentMessageObject"));
+    }
 }

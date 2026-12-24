@@ -1474,6 +1474,45 @@ public class DexScanner {
         return null;
     }
 
+    public int findMethodId(
+            DexPart part, String ownerDesc, String methodName, String returnDesc, String... paramDescs) {
+        if (part == null || ownerDesc == null || methodName == null || returnDesc == null) return -1;
+        String[] expectedParams = paramDescs != null ? paramDescs : new String[0];
+        for (int i = 0; i < part.methSz; i++) {
+            int off = part.methOff + i * 8;
+            int cIdx = part.buf.getShort(off) & 0xFFFF;
+            if (!ownerDesc.equals(part.getType(cIdx))) continue;
+            int nIdx = part.buf.getInt(off + 4);
+            if (!methodName.equals(part.getString(nIdx))) continue;
+            int pIdx = part.buf.getShort(off + 2) & 0xFFFF;
+            if (!returnDesc.equals(part.getProtoReturn(pIdx))) continue;
+            if (java.util.Arrays.equals(expectedParams, part.getProtoParams(pIdx))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public int countCallsToMethodId(MethodInfo m, int targetMethodId) {
+        if (m == null || m.codeOff == 0 || targetMethodId < 0) return 0;
+        DexPart part = m.dex;
+        int insnsSize = validInsnsSize(part, m.codeOff);
+        int insnsOff = m.codeOff + 16;
+        int count = 0;
+        int k = 0;
+        while (k < insnsSize) {
+            int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
+            if (((op >= 0x6e && op <= 0x72) || (op >= 0x74 && op <= 0x78)) && k + 1 < insnsSize) {
+                int mIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (mIdx == targetMethodId) {
+                    count++;
+                }
+            }
+            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+        }
+        return count;
+    }
+
     public List<MethodRef> getCalledMethodsInMethod(String classDesc, String methodName, String[] paramDescs, String targetOwnerDesc) {
         List<MethodRef> out = new ArrayList<>();
         if (classDesc == null || methodName == null) return out;

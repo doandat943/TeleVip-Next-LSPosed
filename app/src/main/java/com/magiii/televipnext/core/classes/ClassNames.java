@@ -146,6 +146,10 @@ public class ClassNames {
     public static final String PROFILE_LIST_ADAPTER = "org.telegram.ui.ProfileActivity$ListAdapter";
     public static final String PROFILE_DIFF_CALLBACK = "org.telegram.ui.ProfileActivity$DiffCallback";
     public static final String TEXT_DETAIL_CELL = "org.telegram.ui.Cells.TextDetailCell";
+    public static final String CHAT_ACTION_CELL = "org.telegram.ui.Cells.ChatActionCell";
+    public static final String ABOUT_LINK_CELL = "org.telegram.ui.Cells.AboutLinkCell";
+    public static final String USER_CELL = "org.telegram.ui.Cells.UserCell";
+    public static final String FRAGMENT_CONTEXT_VIEW = "org.telegram.ui.Components.FragmentContextView";
     public static final String TLRPC_USER_PROFILE_PHOTO = "org.telegram.tgnet.TLRPC$UserProfilePhoto";
     public static final String TLRPC_CHAT_PHOTO = "org.telegram.tgnet.TLRPC$ChatPhoto";
     public static final String TLRPC_PEER_SETTINGS = "org.telegram.tgnet.TLRPC$PeerSettings";

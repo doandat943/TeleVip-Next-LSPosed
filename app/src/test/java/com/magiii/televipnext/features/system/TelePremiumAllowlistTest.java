@@ -36,7 +36,11 @@ public class TelePremiumAllowlistTest {
         assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(false, false, false, true, false));
         assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(false, false, false, false, true));
 
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(false, false, false, false, false, true));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(false, false, false, false, false, false));
+
         assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(true, true, true, true, true));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(true, true, true, true, true, true));
     }
 
     @Test

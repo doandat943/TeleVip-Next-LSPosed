@@ -140,6 +140,125 @@ public final class TranslatorHooks {
     private static final Map<View, Object[]> LAST_BIND_ARGS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Integer, Object> TC_INSTANCES = new ConcurrentHashMap<>();
     private static final ThreadLocal<InlineScope> INLINE_SCOPE = new ThreadLocal<>();
+    private static final ThreadLocal<int[]> WHOLE_CHAT_PREMIUM_DEPTH =
+            ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<long[]> WHOLE_CHAT_SCOPE_STACK =
+            ThreadLocal.withInitial(() -> new long[2]);
+    private static final Set<Method> HOOKED_WHOLE_CHAT_GATES =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+
+    static final class WholeChatGateSpec {
+        final String className;
+        final String methodName;
+        final int paramCount;
+
+        WholeChatGateSpec(String className, String methodName, int paramCount) {
+            this.className = className;
+            this.methodName = methodName;
+            this.paramCount = paramCount;
+        }
+    }
+
+    /**
+     * Returns the currently displayed translated text for {@code rawMsgObj} if the bubble is
+     * actively showing a translation (not reverted to original), writing its language code to
+     * {@code outLang[0]} when provided; returns {@code null} otherwise.
+     */
+    public static String resolveDisplayedTranslation(
+            int account, long dialogId, int msgId, Object rawMsgObj, String[] outLang) {
+        if (rawMsgObj == null) return null;
+        try {
+            Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+            if (owner == null) return null;
+            if (dialogId != 0L && msgId != 0) {
+                String key = account + ":" + dialogId + ":" + msgId;
+                if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(key)) {
+                    return null;
+                }
+            }
+            String lang = MappedReflect.getString(owner, "TLRPC$Message", "translatedToLanguage");
+            if (lang == null || lang.trim().isEmpty()) {
+                return null;
+            }
+            Object twe = MappedReflect.getObject(owner, "TLRPC$Message", "translatedText");
+            if (twe == null) return null;
+            String translated = MappedReflect.getString(twe, "TL_textWithEntities", "text");
+            if (translated == null || translated.trim().isEmpty()) return null;
+            if (outLang != null && outLang.length > 0) {
+                outLang[0] = lang.trim();
+            }
+            return translated.trim();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static List<WholeChatGateSpec> parseWholeChatPremiumGates(String raw) {
+        if (raw == null || raw.isEmpty() || "wholeChatPremiumGates".equals(raw)) {
+            return Collections.emptyList();
+        }
+        List<WholeChatGateSpec> out = new ArrayList<>();
+        for (String token : raw.split(";")) {
+            String trimmed = token.trim();
+            if (trimmed.isEmpty()) continue;
+            int first = trimmed.indexOf('#');
+            if (first <= 0) continue;
+            int second = trimmed.indexOf('#', first + 1);
+            if (second <= first + 1 || second >= trimmed.length() - 1) continue;
+            if (trimmed.indexOf('#', second + 1) >= 0) continue;
+            String clsName = trimmed.substring(0, first).trim();
+            String methodName = trimmed.substring(first + 1, second).trim();
+            if (clsName.isEmpty() || methodName.isEmpty()) continue;
+            try {
+                int paramCount = Integer.parseInt(trimmed.substring(second + 1).trim());
+                if (paramCount < 0) continue;
+                out.add(new WholeChatGateSpec(clsName, methodName, paramCount));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return out;
+    }
+
+    static void enterWholeChatPremiumScope(boolean active) {
+        long[] stack = WHOLE_CHAT_SCOPE_STACK.get();
+        int sp = (int) stack[1];
+        boolean recorded = false;
+        if (sp >= 0 && sp < 64) {
+            long mask = 1L << sp;
+            stack[0] = active ? (stack[0] | mask) : (stack[0] & ~mask);
+            recorded = active;
+        }
+        stack[1] = sp + 1;
+        if (recorded) {
+            WHOLE_CHAT_PREMIUM_DEPTH.get()[0]++;
+        }
+    }
+
+    static void exitWholeChatPremiumScope() {
+        long[] stack = WHOLE_CHAT_SCOPE_STACK.get();
+        if (stack[1] <= 0L) return;
+        int sp = (int) (--stack[1]);
+        if (sp >= 0 && sp < 64) {
+            long mask = 1L << sp;
+            boolean active = (stack[0] & mask) != 0L;
+            stack[0] &= ~mask;
+            if (active) {
+                int[] depth = WHOLE_CHAT_PREMIUM_DEPTH.get();
+                if (depth[0] > 0) {
+                    depth[0]--;
+                }
+            }
+        }
+    }
+
+    static boolean isWholeChatPremiumScopeActive(boolean featureEnabled) {
+        int[] depth = WHOLE_CHAT_PREMIUM_DEPTH.get();
+        return depth != null && depth[0] > 0 && featureEnabled;
+    }
+
+    public static boolean isWholeChatPremiumScopeActive() {
+        return isWholeChatPremiumScopeActive(isFeatureEnabled());
+    }
 
     private static volatile Method cachedMoUpdateTranslation;
     private static volatile boolean moUpdateTranslationScanned = false;
@@ -1130,6 +1249,8 @@ public final class TranslatorHooks {
 
         // Always Show Translate (bypass RestrictedLanguagesSelectActivity#getRestrictedLanguages set)
         hookRestrictedLanguagesBypass();
+        com.magiii.televipnext.features.system.TelePremium.ensureUserConfigHookInstalled();
+        hookWholeChatTranslatePremiumGates();
 
         // Cache MessageObject texts & entities as they enter TranslateController#pushToTranslate
         String pushMapped = Obfuscate.getMethodName("TranslateController", "pushToTranslateMethods");
@@ -1154,6 +1275,41 @@ public final class TranslatorHooks {
             try {
                 XposedCompat.hookAllMethods(tcCls, "pushToTranslate", cacheMsgHook);
             } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void hookWholeChatTranslatePremiumGates() {
+        String raw = Obfuscate.getMethodName("TranslateController", "wholeChatPremiumGates");
+        List<WholeChatGateSpec> specs = parseWholeChatPremiumGates(raw);
+        if (specs.isEmpty()) return;
+        BaseMethodHook scopeHook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                enterWholeChatPremiumScope(isFeatureEnabled());
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                exitWholeChatPremiumScope();
+            }
+        };
+        for (WholeChatGateSpec spec : specs) {
+            try {
+                Class<?> cls = ReflectHelper.findClassIfExists(spec.className, Utils.classLoader);
+                if (cls == null) continue;
+                for (Method m : cls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(m.getModifiers())
+                            || !spec.methodName.equals(m.getName())
+                            || m.getParameterCount() != spec.paramCount) {
+                        continue;
+                    }
+                    if (HOOKED_WHOLE_CHAT_GATES.add(m)) {
+                        HMethod.hookMethod(m, scopeHook);
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 

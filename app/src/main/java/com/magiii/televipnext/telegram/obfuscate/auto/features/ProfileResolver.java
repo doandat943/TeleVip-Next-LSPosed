@@ -324,6 +324,354 @@ public final class ProfileResolver {
                 break;
             }
         }
+
+        resolveProfileMembersTargets(ctx, scanner, profileDesc, profileMethods);
+    }
+
+    /**
+     * Resolves {@code ProfileActivity#updateOnlineCount(boolean)}, {@code sortedUsers},
+     * {@code sharedMediaLayout}, {@code SharedMediaLayout#setChatInfo(ArrayList, ChatFull)},
+     * and {@code participantsMap} for group member list reordering.
+     */
+    public static void resolveProfileMembersTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String profileDesc,
+            List<DexScanner.MethodInfo> profileMethods) {
+        if (profileDesc == null || profileMethods == null || profileMethods.isEmpty()) return;
+        String chatFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_FULL);
+
+        DexScanner.MethodInfo updOnlineCount = null;
+        DexScanner.MethodInfo uniqueSortAndClear = null;
+        int sortAndClearCount = 0;
+        for (DexScanner.MethodInfo m : profileMethods) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || !"Z".equals(m.paramDescs[0]) || m.codeOff == 0) {
+                continue;
+            }
+            if ("updateOnlineCount".equals(m.name)) {
+                updOnlineCount = m;
+                break;
+            }
+            boolean callsSort = false;
+            boolean callsClear = false;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
+                if ("Ljava/util/Collections;".equals(mr.ownerDesc) && "sort".equals(mr.name)) {
+                    callsSort = true;
+                } else if ("Ljava/util/ArrayList;".equals(mr.ownerDesc) && "clear".equals(mr.name)
+                        && mr.paramDescs.length == 0) {
+                    callsClear = true;
+                }
+                if (callsSort && callsClear) break;
+            }
+            if (callsSort && callsClear) {
+                sortAndClearCount++;
+                uniqueSortAndClear = m;
+                boolean readsChatFull = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        profileDesc, m.name, m.paramDescs, profileDesc)) {
+                    if (chatFullDesc.equals(rf.typeDesc)) {
+                        readsChatFull = true;
+                        break;
+                    }
+                }
+                if (readsChatFull
+                        || m.readsFieldNamed("participants_count")
+                        || m.readsFieldNamed("online_count")) {
+                    updOnlineCount = m;
+                    break;
+                }
+            }
+        }
+        if (updOnlineCount == null && sortAndClearCount == 1) {
+            updOnlineCount = uniqueSortAndClear;
+        }
+
+        if (updOnlineCount != null) {
+            ctx.addMethod("ProfileActivity", "updateOnlineCount", updOnlineCount.name);
+
+            String sortedUsersField = MappingContext.hasFieldNamed(scanner, profileDesc, "sortedUsers")
+                    ? "sortedUsers" : null;
+            List<DexScanner.FieldInfo> readFields = scanner.getReadInstanceFieldsInMethod(
+                    profileDesc, updOnlineCount.name, updOnlineCount.paramDescs, profileDesc);
+            if (sortedUsersField == null) {
+                Map<String, Integer> arrCounts = new HashMap<>();
+                for (DexScanner.FieldInfo rf : readFields) {
+                    if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                        arrCounts.put(rf.name, arrCounts.getOrDefault(rf.name, 0) + 1);
+                    }
+                }
+                if (arrCounts.size() == 1) {
+                    sortedUsersField = arrCounts.keySet().iterator().next();
+                } else if (arrCounts.size() > 1) {
+                    String best = null;
+                    int bestCnt = 0;
+                    boolean tied = false;
+                    for (Map.Entry<String, Integer> e : arrCounts.entrySet()) {
+                        int c = e.getValue();
+                        if (c > bestCnt) {
+                            best = e.getKey();
+                            bestCnt = c;
+                            tied = false;
+                        } else if (c == bestCnt) {
+                            tied = true;
+                        }
+                    }
+                    if (!tied && bestCnt >= 2) {
+                        sortedUsersField = best;
+                    }
+                }
+            }
+            if (sortedUsersField != null) {
+                ctx.addField("ProfileActivity", "sortedUsers", sortedUsersField);
+            }
+
+            // SharedMediaLayout#setChatInfo(ArrayList, TLRPC$ChatFull)V called at the end of updateOnlineCount
+            String setChatInfoOwner = null;
+            String setChatInfoName = null;
+            String setChatInfoChatFullDesc = chatFullDesc;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    profileDesc, updOnlineCount.name, updOnlineCount.paramDescs, null)) {
+                if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 2
+                        && "Ljava/util/ArrayList;".equals(mr.paramDescs[0])
+                        && chatFullDesc.equals(mr.paramDescs[1])) {
+                    setChatInfoOwner = mr.ownerDesc;
+                    setChatInfoName = mr.name;
+                    setChatInfoChatFullDesc = mr.paramDescs[1];
+                    break;
+                }
+            }
+            if (setChatInfoName != null && setChatInfoOwner != null) {
+                ctx.addMethod("SharedMediaLayout", "setChatInfo", setChatInfoName);
+                String smlField = MappingContext.hasFieldNamed(scanner, profileDesc, "sharedMediaLayout")
+                        ? "sharedMediaLayout" : null;
+                if (smlField == null) {
+                    for (DexScanner.FieldInfo rf : readFields) {
+                        if (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/")
+                                && scanner.isSubclassOf(rf.typeDesc, setChatInfoOwner)) {
+                            smlField = rf.name;
+                            break;
+                        }
+                    }
+                }
+                if (smlField != null) {
+                    ctx.addField("ProfileActivity", "sharedMediaLayout", smlField);
+                }
+                resolveMembersAdapterTargets(ctx, scanner, setChatInfoOwner, setChatInfoChatFullDesc);
+            }
+        }
+
+        // Resolve ProfileActivity#participantsMap (LongSparseArray) for deduplicating fetched contacts
+        String partMapField = MappingContext.hasFieldNamed(scanner, profileDesc, "participantsMap")
+                ? "participantsMap" : null;
+        if (partMapField == null) {
+            for (DexScanner.MethodInfo m : profileMethods) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"Z".equals(m.paramDescs[0]) || m.codeOff == 0) {
+                    continue;
+                }
+                boolean loadsChannelParticipants = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
+                    if ("<init>".equals(mr.name)
+                            && ("Lorg/telegram/tgnet/TLRPC$TL_channelParticipantsRecent;".equals(mr.ownerDesc)
+                                    || "Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;".equals(mr.ownerDesc))) {
+                        loadsChannelParticipants = true;
+                        break;
+                    }
+                }
+                if (!loadsChannelParticipants) continue;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        profileDesc, m.name, m.paramDescs, profileDesc)) {
+                    if (!rf.typeDesc.startsWith("L") || rf.typeDesc.startsWith("Ljava/")
+                            || chatFullDesc.equals(rf.typeDesc)) {
+                        continue;
+                    }
+                    if (hasLongObjectPutMethod(scanner, rf.typeDesc)) {
+                        partMapField = rf.name;
+                        break;
+                    }
+                }
+                if (partMapField != null) break;
+            }
+        }
+        if (partMapField != null) {
+            ctx.addField("ProfileActivity", "participantsMap", partMapField);
+        }
+    }
+
+    private static void resolveMembersAdapterTargets(
+            MappingContext ctx, DexScanner scanner, String smlOwnerDesc, String chatFullDesc) {
+        if (smlOwnerDesc == null || chatFullDesc == null) return;
+        final String[] chatFullField = new String[1];
+        final String[] countMethod = new String[1];
+        final String[] typeMethod = new String[1];
+        final String[] createMethod = new String[1];
+        final String[] bindMethod = new String[1];
+        final String[] enabledMethod = new String[1];
+
+        String adapterDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            boolean hasSml = false;
+            boolean hasChatFull = false;
+            boolean hasArrayList = false;
+            boolean hasContext = false;
+            String cfField = null;
+            for (DexScanner.FieldInfo f : fields) {
+                if (f.isStatic) continue;
+                if (smlOwnerDesc.equals(f.typeDesc)) hasSml = true;
+                if (chatFullDesc.equals(f.typeDesc)) {
+                    hasChatFull = true;
+                    if (cfField == null) cfField = f.name;
+                }
+                if ("Ljava/util/ArrayList;".equals(f.typeDesc)) hasArrayList = true;
+                if ("Landroid/content/Context;".equals(f.typeDesc)) hasContext = true;
+            }
+            if (!hasSml || !hasChatFull || !hasArrayList || !hasContext) return false;
+
+            String mCount = null;
+            String mType = null;
+            String mCreate = null;
+            DexScanner.MethodInfo bestBind = null;
+            String mEnabled = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic) continue;
+                if ("I".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    if ("getItemCount".equals(m.name) || mCount == null) mCount = m.name;
+                } else if ("I".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "I".equals(m.paramDescs[0])) {
+                    if ("getItemViewType".equals(m.name) || mType == null) mType = m.name;
+                } else if (m.returnDesc.startsWith("L") && m.paramDescs.length == 2
+                        && "Landroid/view/ViewGroup;".equals(m.paramDescs[0])
+                        && "I".equals(m.paramDescs[1])) {
+                    if ("onCreateViewHolder".equals(m.name) || mCreate == null) mCreate = m.name;
+                } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && m.paramDescs[0].startsWith("L")
+                        && "I".equals(m.paramDescs[1])
+                        && m.getInsnsSize() > 40) {
+                    if ("onBindViewHolder".equals(m.name)) {
+                        bestBind = m;
+                    } else if (bestBind == null
+                            || (!"onBindViewHolder".equals(bestBind.name)
+                                    && m.getInsnsSize() > bestBind.getInsnsSize())) {
+                        bestBind = m;
+                    }
+                } else if ("Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && m.paramDescs[0].startsWith("L")) {
+                    if ("isEnabled".equals(m.name) || mEnabled == null) mEnabled = m.name;
+                }
+            }
+            if (bestBind == null) return false;
+            chatFullField[0] = cfField;
+            countMethod[0] = mCount;
+            typeMethod[0] = mType;
+            createMethod[0] = mCreate;
+            bindMethod[0] = bestBind.name;
+            enabledMethod[0] = mEnabled;
+            return true;
+        });
+        if (adapterDesc == null) return;
+
+        ctx.addClass("org.telegram.ui.Components.SharedMediaLayout$MembersAdapter", adapterDesc);
+        if (chatFullField[0] != null) {
+            ctx.addField("SharedMediaLayout$MembersAdapter", "chatInfo", chatFullField[0]);
+        }
+        if (countMethod[0] != null) {
+            ctx.addMethod("SharedMediaLayout$MembersAdapter", "getItemCount", countMethod[0]);
+        }
+        if (typeMethod[0] != null) {
+            ctx.addMethod("SharedMediaLayout$MembersAdapter", "getItemViewType", typeMethod[0]);
+        }
+        if (createMethod[0] != null) {
+            ctx.addMethod("SharedMediaLayout$MembersAdapter", "onCreateViewHolder", createMethod[0]);
+        }
+        if (bindMethod[0] != null) {
+            ctx.addMethod("SharedMediaLayout$MembersAdapter", "onBindViewHolder", bindMethod[0]);
+        }
+        if (enabledMethod[0] != null) {
+            ctx.addMethod("SharedMediaLayout$MembersAdapter", "isEnabled", enabledMethod[0]);
+        }
+
+        String maFieldOnSml = null;
+        for (DexScanner.FieldInfo sf : scanner.getFields(smlOwnerDesc)) {
+            if (!sf.isStatic && adapterDesc.equals(sf.typeDesc)) {
+                maFieldOnSml = sf.name;
+                break;
+            }
+        }
+        if (maFieldOnSml == null) return;
+        ctx.addField("SharedMediaLayout", "chatUsersAdapter", maFieldOnSml);
+
+        Set<String> maGetters = new HashSet<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(smlOwnerDesc)) {
+            if (m.isStatic && adapterDesc.equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && smlOwnerDesc.equals(m.paramDescs[0])) {
+                maGetters.add(m.name);
+            }
+        }
+
+        final String fMaFieldOnSml = maFieldOnSml;
+        List<String[]> clicks = new ArrayList<>();
+        List<String[]> longs = new ArrayList<>();
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.codeOff == 0) continue;
+                boolean isVoid = "V".equals(m.returnDesc);
+                boolean isBool = "Z".equals(m.returnDesc);
+                if (!isVoid && !isBool) continue;
+                boolean hasView = false;
+                boolean hasInt = false;
+                for (String p : m.paramDescs) {
+                    if ("Landroid/view/View;".equals(p)) hasView = true;
+                    else if ("I".equals(p)) hasInt = true;
+                }
+                if (!hasView || !hasInt) continue;
+
+                boolean usesMa = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        desc, m.name, m.paramDescs, smlOwnerDesc)) {
+                    if (fMaFieldOnSml.equals(rf.name)) {
+                        usesMa = true;
+                        break;
+                    }
+                }
+                if (!usesMa && !maGetters.isEmpty()) {
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            desc, m.name, m.paramDescs, smlOwnerDesc)) {
+                        if (maGetters.contains(mr.name)) {
+                            usesMa = true;
+                            break;
+                        }
+                    }
+                }
+                if (!usesMa) continue;
+
+                if (isVoid) {
+                    clicks.add(new String[]{desc, m.name});
+                } else {
+                    longs.add(new String[]{desc, m.name});
+                }
+            }
+            return false;
+        });
+
+        if (clicks.size() == 1) {
+            ctx.addClass("org.telegram.ui.Components.SharedMediaLayout$MembersClickListener", clicks.get(0)[0]);
+            ctx.addMethod("SharedMediaLayout$MembersClickListener", "onItemClick", clicks.get(0)[1]);
+        }
+        if (longs.size() == 1) {
+            ctx.addClass("org.telegram.ui.Components.SharedMediaLayout$MembersLongClickListener", longs.get(0)[0]);
+            ctx.addMethod("SharedMediaLayout$MembersLongClickListener", "onItemLongClick", longs.get(0)[1]);
+        }
+    }
+
+    private static boolean hasLongObjectPutMethod(DexScanner scanner, String typeDesc) {
+        if (typeDesc == null || !typeDesc.startsWith("L")) return false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(typeDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "J".equals(m.paramDescs[0]) && "Ljava/lang/Object;".equals(m.paramDescs[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -341,6 +689,64 @@ public final class ProfileResolver {
         resolveEntityPhotoDc(ctx, scanner, chatDesc, "TLRPC$Chat",
                 ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
         TgnetStorageResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
+        resolveAboutLinkCell(ctx, scanner);
+    }
+
+    private static void resolveAboutLinkCell(MappingContext ctx, DexScanner scanner) {
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/AboutLinkCell;")) {
+            ctx.addClass(ClassNames.ABOUT_LINK_CELL, "Lorg/telegram/ui/Cells/AboutLinkCell;");
+            return;
+        }
+        String aboutDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+            int slCount = 0;
+            int slArrCount = 0;
+            int tvCount = 0;
+            int flCount = 0;
+            boolean hasSsb = false;
+            for (DexScanner.FieldInfo f : fields) {
+                if (f.isStatic) continue;
+                if ("Landroid/text/StaticLayout;".equals(f.typeDesc)) slCount++;
+                else if ("[Landroid/text/StaticLayout;".equals(f.typeDesc)) slArrCount++;
+                else if ("Landroid/widget/TextView;".equals(f.typeDesc)) tvCount++;
+                else if ("Landroid/widget/FrameLayout;".equals(f.typeDesc)) flCount++;
+                else if ("Landroid/text/SpannableStringBuilder;".equals(f.typeDesc)) hasSsb = true;
+            }
+            return slCount >= 2 && slArrCount >= 1 && tvCount >= 1 && flCount >= 2 && hasSsb;
+        });
+        if (aboutDesc != null) {
+            ctx.addClass(ClassNames.ABOUT_LINK_CELL, aboutDesc);
+        }
+    }
+
+    public static void resolveUserCell(MappingContext ctx, DexScanner scanner) {
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/UserCell;")) {
+            ctx.addClass(ClassNames.USER_CELL, "Lorg/telegram/ui/Cells/UserCell;");
+            return;
+        }
+        String adDesc = ctx.resolvedDescOrRaw(ClassNames.AVATAR_DRAWABLE);
+        String stvDesc = ctx.resolvedDescOrRaw(ClassNames.SIMPLE_TEXT_VIEW);
+        if (adDesc == null || stvDesc == null) return;
+        String userCellDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+            boolean hasAd = false;
+            int stvCount = 0;
+            int tvCount = 0;
+            boolean hasCheckBoxSquare = false;
+            int ivCount = 0;
+            boolean hasLong = false;
+            for (DexScanner.FieldInfo f : fields) {
+                if (f.isStatic) continue;
+                if (adDesc.equals(f.typeDesc)) hasAd = true;
+                else if (stvDesc.equals(f.typeDesc)) stvCount++;
+                else if ("Landroid/widget/TextView;".equals(f.typeDesc)) tvCount++;
+                else if ("Lorg/telegram/ui/Components/CheckBoxSquare;".equals(f.typeDesc)) hasCheckBoxSquare = true;
+                else if ("Landroid/widget/ImageView;".equals(f.typeDesc)) ivCount++;
+                else if ("J".equals(f.typeDesc)) hasLong = true;
+            }
+            return hasAd && stvCount >= 2 && tvCount >= 2 && (hasCheckBoxSquare || (ivCount >= 2 && hasLong));
+        });
+        if (userCellDesc != null) {
+            ctx.addClass(ClassNames.USER_CELL, userCellDesc);
+        }
     }
 
     private static void resolveProfileRowTargets(MappingContext ctx, DexScanner scanner, String profileDesc) {

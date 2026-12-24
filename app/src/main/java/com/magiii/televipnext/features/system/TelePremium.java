@@ -154,12 +154,29 @@ public class TelePremium {
             boolean inLocalPremiumScope,
             boolean folderReorderActive,
             boolean storySaveMenuActive) {
+        return shouldSpoofUserConfigIsPremium(
+                inRealPremiumScope,
+                localPremiumEnabled,
+                inLocalPremiumScope,
+                folderReorderActive,
+                storySaveMenuActive,
+                false);
+    }
+
+    static boolean shouldSpoofUserConfigIsPremium(
+            boolean inRealPremiumScope,
+            boolean localPremiumEnabled,
+            boolean inLocalPremiumScope,
+            boolean folderReorderActive,
+            boolean storySaveMenuActive,
+            boolean translateWholeChatScopeActive) {
         if (inRealPremiumScope) {
             return false;
         }
         return (localPremiumEnabled && inLocalPremiumScope)
                 || folderReorderActive
-                || storySaveMenuActive;
+                || storySaveMenuActive
+                || translateWholeChatScopeActive;
     }
 
     public static boolean isRealServerPremium(int account) {
@@ -215,7 +232,8 @@ public class TelePremium {
                             isLocalPremiumEnabled(),
                             isLocalPremiumScopeActive(),
                             LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive(),
-                            EnableSavingStories.isStorySaveMenuContextActive())) {
+                            EnableSavingStories.isStorySaveMenuContextActive(),
+                            com.magiii.televipnext.features.translator.TranslatorHooks.isWholeChatPremiumScopeActive())) {
                         param.setResult(true);
                     }
                 }
