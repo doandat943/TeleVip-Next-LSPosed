@@ -30,7 +30,7 @@
 | :--- | :--- | :--- |
 | **Telegram** | `org.telegram.messenger` | `13.4.6` |
 | **Telegram** `Web` | `org.telegram.messenger.web` | `13.4.6` |
-| **Telegram** `Beta` | `org.telegram.messenger.beta` | `13.4.7` |
+| **Telegram** `Beta` | `org.telegram.messenger.beta` | `13.5.0` |
 
 #### Third-Party Clients (22)
 
@@ -42,19 +42,19 @@
 | **exteraGram** | `com.exteragram.messenger` | `13.2.2` |
 | **Forkgram** | `org.forkgram.messenger` | `13.4.7.0` |
 | **Forkgram** `Beta` | `org.forkclient.messenger.beta` | `13.4.7.0` |
-| **Forkgram Classic** | `org.forkgram.classic` | `13.3.15.0` |
+| **Forkgram Classic** | `org.forkgram.classic` | `13.3.19.0` |
 | **Hihigram** | `app.hihigram.messenger` | `13.4.6` |
-| **iMe** | `com.iMe.android` | `13.4.6` |
-| **iMe** `Web` | `com.iMe.android.web` | `13.4.6` |
-| **Mercurygram** | `it.belloworld.mercurygram` | `13.4.6.0.1` |
+| **iMe** | `com.iMe.android` | `13.4.8` |
+| **iMe** `Web` | `com.iMe.android.web` | `13.4.8` |
+| **Mercurygram** | `it.belloworld.mercurygram` | `13.4.6.0.3` |
 | **Momogram** | `momo.gram` | `13.4.6` |
 | **Nagram** | `xyz.nextalone.nagram` | `13.4.6` |
 | **Nagram X Turbo** | `nu.gpu.nagramxturbo` | `13.2.2` |
 | **Nagram XF** | `fork.risin42.nagramx` | `13.4.6` |
 | **Nekogram** | `tw.nekomimi.nekogram` | `13.4.6` |
-| **Nicegram** | `app.nicegram` | `1.66.1` |
+| **Nicegram** | `app.nicegram` | `1.68.0` |
 | **Nullgram** | `top.qwq2333.nullgram` | `13.4.0` |
-| **Plus Messenger** | `org.telegram.plus` | `13.4.6.1` |
+| **Plus Messenger** | `org.telegram.plus` | `13.4.6.2` |
 | **Telegraph** | `ir.ilmili.telegraph` | `13.4.6.2` |
 | **Turrit** | `org.telegram.group` | `1.9.0.5.2` |
 | **XPlus** | `com.xplus.messenger` | `13.3.2` |
