@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.messages.forward;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 
@@ -525,6 +527,304 @@ final class ForwardSendBridge {
         } catch (Throwable t) {
             Logger.e(t);
             return false;
+        }
+    }
+
+    static final class VideoMetadata {
+        final int width;
+        final int height;
+        final double durationSec;
+        final boolean nosound;
+        final boolean isAnimated;
+
+        VideoMetadata(int width, int height, double durationSec, boolean nosound, boolean isAnimated) {
+            this.width = Math.max(0, width);
+            this.height = Math.max(0, height);
+            this.durationSec = durationSec > 0.0 ? durationSec : 0.0;
+            this.nosound = nosound;
+            this.isAnimated = isAnimated;
+        }
+    }
+
+    static int[] normalizeVideoDimensions(int w, int h, int rotationDegrees) {
+        int safeW = Math.max(0, w);
+        int safeH = Math.max(0, h);
+        int rot = ((rotationDegrees % 360) + 360) % 360;
+        if (rot == 90 || rot == 270) {
+            return new int[]{safeH, safeW};
+        }
+        return new int[]{safeW, safeH};
+    }
+
+    private static VideoMetadata probeVideoMetadata(Object origDocument, File localFile) {
+        int w = 0;
+        int h = 0;
+        double durationSec = 0.0;
+        boolean nosound = false;
+        boolean isAnimated = false;
+
+        if (origDocument != null) {
+            Object origAttr = ForwardAsCopyMediaResolver.findDocumentAttribute(
+                    origDocument, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo");
+            if (origAttr != null) {
+                w = readPositiveIntAttr(origAttr, "w");
+                h = readPositiveIntAttr(origAttr, "h");
+                Object durObj = MappedReflect.getObject(origAttr, "TLRPC$DocumentAttribute", "duration");
+                if (durObj instanceof Number) {
+                    durationSec = ((Number) durObj).doubleValue();
+                }
+                nosound = MappedReflect.getBoolean(origAttr, "TLRPC$DocumentAttribute", "nosound", false)
+                        || ((MappedReflect.getInt(origAttr, "TLRPC$DocumentAttribute", "flags", 0) & 16) != 0);
+            }
+            isAnimated = ForwardAsCopyMediaResolver.findDocumentAttribute(
+                    origDocument, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated") != null;
+        }
+
+        if ((w <= 0 || h <= 0 || durationSec <= 0.0) && localFile != null && localFile.isFile()) {
+            MediaMetadataRetriever mmr = null;
+            try {
+                mmr = new MediaMetadataRetriever();
+                mmr.setDataSource(localFile.getAbsolutePath());
+                int pw = w;
+                int ph = h;
+                if (pw <= 0) pw = parsePositiveInt(mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                if (ph <= 0) ph = parsePositiveInt(mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                if (w <= 0 || h <= 0) {
+                    int rot = parseIntOrZero(mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+                    int[] norm = normalizeVideoDimensions(pw, ph, rot);
+                    if (w <= 0) w = norm[0];
+                    if (h <= 0) h = norm[1];
+                }
+                if (durationSec <= 0.0) {
+                    long durMs = parseLongOrZero(mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+                    if (durMs > 0L) durationSec = durMs / 1000.0;
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (mmr != null) {
+                    try { mmr.release(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return new VideoMetadata(w, h, durationSec, nosound, isAnimated);
+    }
+
+    static Method findScaleAndSaveImageMethod(Class<?> imageLoaderCls, Class<?> photoSizeCls) {
+        if (imageLoaderCls == null || photoSizeCls == null) return null;
+        Method fallback = null;
+        for (Method m : imageLoaderCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) || m.isSynthetic() || m.isBridge()) continue;
+            if (!photoSizeCls.isAssignableFrom(m.getReturnType())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (isTenArgScaleAndSave(pt, photoSizeCls) || isElevenArgScaleAndSave(pt, photoSizeCls)) {
+                if ("scaleAndSaveImage".equals(m.getName())) {
+                    m.setAccessible(true);
+                    return m;
+                }
+                if (fallback == null) fallback = m;
+            }
+        }
+        if (fallback != null) fallback.setAccessible(true);
+        return fallback;
+    }
+
+    private static boolean isTenArgScaleAndSave(Class<?>[] pt, Class<?> photoSizeCls) {
+        return pt.length == 10
+                && pt[0].isAssignableFrom(photoSizeCls)
+                && pt[1] == Bitmap.class
+                && pt[2] == Bitmap.CompressFormat.class
+                && pt[3] == float.class
+                && pt[4] == float.class
+                && pt[5] == int.class
+                && pt[6] == boolean.class
+                && pt[7] == int.class
+                && pt[8] == int.class
+                && pt[9] == boolean.class;
+    }
+
+    private static boolean isElevenArgScaleAndSave(Class<?>[] pt, Class<?> photoSizeCls) {
+        return pt.length == 11
+                && pt[0].isAssignableFrom(photoSizeCls)
+                && pt[1] == Bitmap.class
+                && pt[2] == Bitmap.CompressFormat.class
+                && pt[3] == boolean.class
+                && pt[4] == float.class
+                && pt[5] == float.class
+                && pt[6] == int.class
+                && pt[7] == boolean.class
+                && pt[8] == int.class
+                && pt[9] == int.class
+                && pt[10] == boolean.class;
+    }
+
+    static Object[] buildScaleAndSaveImageArgs(Class<?>[] pt, Bitmap bmp, int maxSide) {
+        if (pt == null) return null;
+        int quality = maxSide > 90 ? 80 : 55;
+        if (pt.length == 10) {
+            return new Object[]{
+                    null, bmp, Bitmap.CompressFormat.JPEG,
+                    (float) maxSide, (float) maxSide, quality,
+                    Boolean.FALSE, 0, 0, Boolean.FALSE
+            };
+        }
+        if (pt.length == 11) {
+            return new Object[]{
+                    null, bmp, Bitmap.CompressFormat.JPEG, Boolean.FALSE,
+                    (float) maxSide, (float) maxSide, quality,
+                    Boolean.FALSE, 0, 0, Boolean.FALSE
+            };
+        }
+        return null;
+    }
+
+    private static Object createVideoThumbnailPhotoSize(File videoFile) {
+        if (videoFile == null || !videoFile.isFile()) return null;
+        File thumbFile = MainThread.isMainThread()
+                ? ForwardMediaDownloadQueue.getCachedVideoThumbnail(videoFile)
+                : ForwardMediaDownloadQueue.ensureVideoThumbnail(videoFile);
+        if (thumbFile == null || !thumbFile.isFile()) return null;
+        Bitmap bmp = null;
+        try {
+            bmp = BitmapFactory.decodeFile(thumbFile.getAbsolutePath());
+            if (bmp == null) return null;
+            Class<?> ilCls = ClassLoad.getClass(ClassNames.IMAGE_LOADER, Utils.classLoader, false);
+            Class<?> psCls = ClassLoad.getClass(ClassNames.TLRPC_PHOTO_SIZE, Utils.classLoader, false);
+            Method scaleM = findScaleAndSaveImageMethod(ilCls, psCls);
+            if (scaleM == null) return null;
+            int maxSide = Math.max(90, Math.min(512, Math.max(bmp.getWidth(), bmp.getHeight())));
+            Object[] args = buildScaleAndSaveImageArgs(scaleM.getParameterTypes(), bmp, maxSide);
+            return args != null ? scaleM.invoke(null, args) : null;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
+    }
+
+    static Object buildFreshLocalVideoDocument(Object origDocument, File localFile) {
+        if (localFile == null || !localFile.isFile()) return null;
+        Object freshAttr = newTlOrNoArg(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO);
+        if (freshAttr == null) return null;
+
+        VideoMetadata meta = probeVideoMetadata(origDocument, localFile);
+        int attrFlags = 2; // supports_streaming
+        MappedReflect.setBoolean(freshAttr, "TLRPC$DocumentAttribute", "supports_streaming", true);
+        if (meta.nosound) {
+            MappedReflect.setBoolean(freshAttr, "TLRPC$DocumentAttribute", "nosound", true);
+            attrFlags |= 16;
+        }
+        MappedReflect.setInt(freshAttr, "TLRPC$DocumentAttribute", "flags", attrFlags);
+        if (meta.width > 0) {
+            MappedReflect.setInt(freshAttr, "TLRPC$DocumentAttribute", "w", meta.width);
+        }
+        if (meta.height > 0) {
+            MappedReflect.setInt(freshAttr, "TLRPC$DocumentAttribute", "h", meta.height);
+        }
+        try {
+            applyDurationToDocumentAttr(freshAttr, meta.durationSec > 0.0 ? meta.durationSec : 1.0);
+        } catch (Throwable ignored) {}
+
+        ArrayList<Object> attrs = new ArrayList<>(3);
+        attrs.add(freshAttr);
+        if (meta.isAnimated) {
+            Object animAttr = newTlOrNoArg(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED);
+            if (animAttr != null) {
+                attrs.add(animAttr);
+            }
+        }
+        String fileName = ForwardAsCopyMediaResolver.extractOriginalDocumentFileName(origDocument);
+        if (ForwardAsCopyAttribution.isEmptyStr(fileName)) {
+            fileName = ForwardAsCopyMediaResolver.sanitizeFileName(localFile.getName());
+        }
+        if (ForwardAsCopyAttribution.isEmptyStr(fileName)) {
+            fileName = "video.mp4";
+        }
+        Object nameAttr = createFilenameAttribute(fileName);
+        if (nameAttr != null) {
+            attrs.add(nameAttr);
+        }
+
+        Object freshDoc = createFreshLocalDocument(origDocument, localFile, "video/mp4", attrs);
+        if (freshDoc == null) return null;
+
+        Object thumbPs = createVideoThumbnailPhotoSize(localFile);
+        if (thumbPs != null) {
+            ArrayList<Object> thumbs = new ArrayList<>(1);
+            thumbs.add(thumbPs);
+            MappedReflect.setObject(freshDoc, "TLRPC$Document", "thumbs", thumbs);
+            int docFlags = MappedReflect.getInt(freshDoc, "TLRPC$Document", "flags", 0);
+            MappedReflect.setInt(freshDoc, "TLRPC$Document", "flags", docFlags | 1);
+        }
+        return freshDoc;
+    }
+
+    static Object buildLocalVideoParams(
+            Object origDocument, File localFile, ForwardOptions opts,
+            String caption, ArrayList<Object> entities, boolean hasMediaSpoiler) {
+        if (opts == null || localFile == null || !localFile.isFile()) return null;
+        try {
+            Object freshDoc = buildFreshLocalVideoDocument(origDocument, localFile);
+            if (freshDoc == null) return null;
+            return buildExistingDocumentParams(
+                    freshDoc, localFile, opts.peer, opts.replyToTopMsg,
+                    caption, entities, opts.notify, opts.scheduleDate, opts.scheduleRepeat,
+                    null, hasMediaSpoiler);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    static boolean sendVideoFileAsCopy(
+            Object smh, Object origDocument, File localFile, ForwardOptions opts,
+            String caption, ArrayList<Object> entities, boolean hasMediaSpoiler) {
+        if (smh == null || opts == null || localFile == null || !localFile.isFile()) return false;
+        try {
+            Object params = buildLocalVideoParams(origDocument, localFile, opts, caption, entities, hasMediaSpoiler);
+            return params != null && invokeSendMessageParams(smh, params, opts.monoForumPeer, hasMediaSpoiler);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static int readPositiveIntAttr(Object attr, String fieldName) {
+        try {
+            int mapped = MappedReflect.getInt(attr, "TLRPC$DocumentAttribute", fieldName, 0);
+            if (mapped > 0) return mapped;
+            Field f = ReflectHelper.findFieldIfExists(attr.getClass(), fieldName);
+            if (f != null && f.getType() == int.class) {
+                f.setAccessible(true);
+                int raw = f.getInt(attr);
+                return raw > 0 ? raw : 0;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    private static int parsePositiveInt(String raw) {
+        int v = parseIntOrZero(raw);
+        return v > 0 ? v : 0;
+    }
+
+    private static int parseIntOrZero(String raw) {
+        if (ForwardAsCopyAttribution.isEmptyStr(raw)) return 0;
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
+    private static long parseLongOrZero(String raw) {
+        if (ForwardAsCopyAttribution.isEmptyStr(raw)) return 0L;
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ignored) {
+            return 0L;
         }
     }
 

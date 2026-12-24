@@ -187,8 +187,16 @@ public final class UpdateManager {
         return XposedCompat.isEmbeddedMode();
     }
 
+    static boolean isRestartDetectionDisabled() {
+        return isRestartDetectionDisabled(isEmbeddedMode(), Utils.modulePath);
+    }
+
+    static boolean isRestartDetectionDisabled(boolean embeddedMode, String modulePath) {
+        return embeddedMode || ModuleSnapshot.isHostPrivateCachedModulePath(modulePath);
+    }
+
     private static void ensureBaselineCaptured(Context context) {
-        if (isEmbeddedMode()) return;
+        if (isRestartDetectionDisabled()) return;
         if (startupBaseline != null || context == null) return;
         final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         EXECUTOR.execute(() -> {
@@ -201,7 +209,7 @@ public final class UpdateManager {
     }
 
     private static void ensureReceiversRegistered(Context appCtx) {
-        if (isEmbeddedMode()) return;
+        if (isRestartDetectionDisabled()) return;
         if (receiversRegistered || appCtx == null) return;
         synchronized (UpdateManager.class) {
             if (receiversRegistered) return;
@@ -254,7 +262,7 @@ public final class UpdateManager {
     }
 
     private static void onModuleUpdatedBroadcast(Context ctx, Intent intent) {
-        if (isEmbeddedMode()) return;
+        if (isRestartDetectionDisabled()) return;
         if (ctx == null || intent == null || !ACTION_MODULE_UPDATED.equals(intent.getAction())) {
             return;
         }
@@ -1121,7 +1129,7 @@ public final class UpdateManager {
     }
 
     private static boolean checkPendingRestart(Context context) {
-        if (isEmbeddedMode()) return false;
+        if (isRestartDetectionDisabled()) return false;
         if (currentState == State.INSTALLED_NEEDS_RESTART) return true;
         if (context == null) return false;
         try {

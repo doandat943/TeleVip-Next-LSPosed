@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import org.junit.After;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
@@ -266,5 +267,92 @@ public class SettingsHookTest {
 
         assertNull(SettingsHook.findCustomCellLifecycleMethod(
                 FrameLayout.class, "onMeasure", int.class, int.class));
+    }
+
+    @After
+    public void clearSettingsTracking() {
+        SettingsHook.ACTIVE_SETTINGS_ADAPTERS.clear();
+        SettingsHook.ACTIVE_SETTINGS_ACTIVITIES.clear();
+    }
+
+    private static final class FakeUniversalAdapter {
+        int updateCalls;
+        Boolean lastAnimated;
+
+        @SuppressWarnings("unused")
+        public void update(boolean animated) {
+            updateCalls++;
+            lastAnimated = animated;
+        }
+    }
+
+    private static final class FakeUniversalRecyclerView {
+        final FakeUniversalAdapter a;
+
+        FakeUniversalRecyclerView(FakeUniversalAdapter adapter) {
+            this.a = adapter;
+        }
+    }
+
+    private static final class FakeGetAdapterListView {
+        private final FakeUniversalAdapter adapter;
+
+        FakeGetAdapterListView(FakeUniversalAdapter adapter) {
+            this.adapter = adapter;
+        }
+
+        @SuppressWarnings("unused")
+        public FakeUniversalAdapter getAdapter() {
+            return adapter;
+        }
+    }
+
+    private static final class FakeTelegraphSettingsActivity {
+        FakeUniversalRecyclerView listView;
+    }
+
+    private static final class FakeGetAdapterSettingsActivity {
+        FakeGetAdapterListView listView;
+    }
+
+    private static final class FakeFillItemsLambda {
+        final FakeTelegraphSettingsActivity outer;
+
+        FakeFillItemsLambda(FakeTelegraphSettingsActivity outer) {
+            this.outer = outer;
+        }
+    }
+
+    @Test
+    public void telegraphSettingsActivityRefreshDiscoversAdapterOnceAfterDeferredInit() {
+        FakeTelegraphSettingsActivity act = new FakeTelegraphSettingsActivity();
+        // Simulates initial fillItems inside UniversalRecyclerView.<init> before listView assignment
+        assertNull(SettingsHook.resolveAdapterFromSettingsActivity(act));
+        SettingsHook.ACTIVE_SETTINGS_ACTIVITIES.put(act, Boolean.TRUE);
+
+        FakeUniversalAdapter adapter = new FakeUniversalAdapter();
+        act.listView = new FakeUniversalRecyclerView(adapter);
+        assertSame(adapter, SettingsHook.resolveAdapterFromSettingsActivity(act));
+
+        assertEquals(1, SettingsHook.refreshSettingsAdaptersNow());
+        assertEquals(1, adapter.updateCalls);
+        assertEquals(Boolean.FALSE, adapter.lastAnimated);
+
+        // Even when tracked in both maps, refreshSettingsAdaptersNow invokes update(false) only once
+        assertEquals(1, SettingsHook.refreshSettingsAdaptersNow());
+        assertEquals(2, adapter.updateCalls);
+    }
+
+    @Test
+    public void resolveAdapterFromSettingsActivitySupportsGetAdapterAndLambdaOwner() {
+        FakeGetAdapterSettingsActivity act = new FakeGetAdapterSettingsActivity();
+        FakeUniversalAdapter adapter = new FakeUniversalAdapter();
+        act.listView = new FakeGetAdapterListView(adapter);
+        assertSame(adapter, SettingsHook.resolveAdapterFromSettingsActivity(act));
+
+        FakeTelegraphSettingsActivity owner = new FakeTelegraphSettingsActivity();
+        FakeFillItemsLambda lambda = new FakeFillItemsLambda(owner);
+        assertSame(owner, SettingsHook.resolveSettingsActivityOwner(owner, FakeTelegraphSettingsActivity.class));
+        assertSame(owner, SettingsHook.resolveSettingsActivityOwner(lambda, FakeTelegraphSettingsActivity.class));
     }
 }

@@ -8,6 +8,7 @@ public class DownloadSpeedTest {
 
     @Test
     public void computeMaxCdnPartsSupportsFourGigabytePremiumDownloads() {
+        assertEquals(16000, DownloadSpeed.computeMaxCdnParts(256 * 1024));
         assertEquals(8000, DownloadSpeed.computeMaxCdnParts(512 * 1024));
         assertEquals(4000, DownloadSpeed.computeMaxCdnParts(1024 * 1024));
         assertEquals(0, DownloadSpeed.computeMaxCdnParts(0));
@@ -16,15 +17,16 @@ public class DownloadSpeedTest {
 
     @Test
     public void modePoliciesAndByteBudgetFlagStrippingWorkAcrossConnectionIndices() {
-        assertEquals(512 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_FAST));
+        assertEquals(4, DownloadSpeed.BOOST_CONNECTIONS_COUNT);
+        assertEquals(256 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_FAST));
         assertEquals(512 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_ULTRA));
-        assertEquals(16, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
-        assertEquals(32, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
-        // Proven server burst ceiling: 8 MB for Fast, 16 MB for Ultra (matches tgnet MAX_DOWNLOAD_REQUESTS=32)
-        assertEquals(8 * 1024 * 1024,
+        assertEquals(8, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
+        assertEquals(12, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
+        // Empirically tuned ceilings: 2 MB window for Fast, 6 MB window for Ultra across 4 connections
+        assertEquals(2 * 1024 * 1024,
                 DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_FAST)
                         * DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
-        assertEquals(16 * 1024 * 1024,
+        assertEquals(6 * 1024 * 1024,
                 DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_ULTRA)
                         * DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
 

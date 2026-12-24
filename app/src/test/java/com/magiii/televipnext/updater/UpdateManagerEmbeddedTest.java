@@ -60,4 +60,13 @@ public class UpdateManagerEmbeddedTest {
         assertTrue(UpdateManager.isAutoCheckEnabled(true, true));
         assertFalse(UpdateManager.isAutoCheckEnabled(true, false));
     }
+
+    @Test
+    public void restartDetectionDisabledForEmbeddedAndLspatchIntegratedOnly() {
+        assertTrue(UpdateManager.isRestartDetectionDisabled(true, null));
+        assertTrue(UpdateManager.isRestartDetectionDisabled(
+                false, "/data/user/0/org.telegram.messenger/cache/lspatch/base.apk"));
+        assertFalse(UpdateManager.isRestartDetectionDisabled(
+                false, "/data/app/~~abc==/com.magiii.televipnext-xyz==/base.apk"));
+    }
 }

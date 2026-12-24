@@ -467,12 +467,94 @@ final class ForwardAsCopySender {
         }
     }
 
+    static boolean isAllVideoAlbumChunk(boolean forceDocument, List<Boolean> isVideoFlags) {
+        if (forceDocument || isVideoFlags == null || isVideoFlags.size() < 2) return false;
+        for (Boolean isVid : isVideoFlags) {
+            if (!Boolean.TRUE.equals(isVid)) return false;
+        }
+        return true;
+    }
+
+    private static boolean sendLocalVideoAlbumChunk(
+            List<AlbumMediaEntry> chunk, ForwardOptions opts, boolean captionOnLast) {
+        if (opts.smh == null) return false;
+        try {
+            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+            ForwardSendBridge.AlbumGroupingBinding groupingBinding =
+                    ForwardSendBridge.resolveAlbumGroupingBinding(paramsCls);
+            if (groupingBinding == null) return false;
+
+            List<Object> chunkMsgs = new ArrayList<>(chunk.size());
+            for (AlbumMediaEntry e : chunk) chunkMsgs.add(e.msgObj);
+            int attrIdx = chooseAlbumAttributionForBucket(chunkMsgs, opts.hideCaption, captionOnLast);
+
+            ArrayList<Object> builtParams = new ArrayList<>(chunk.size());
+            boolean[] spoilers = new boolean[chunk.size()];
+            for (int i = 0; i < chunk.size(); i++) {
+                AlbumMediaEntry entry = chunk.get(i);
+                spoilers[i] = entry.hasMediaSpoiler;
+                Object owner = ForwardAsCopyHelper.getOwner(entry.msgObj);
+                Object media = owner != null ? MappedReflect.getObject(owner, "TLRPC$Message", "media") : null;
+                Object origDoc = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "document") : null;
+
+                ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
+                        ? ForwardAsCopyAttribution.buildAttribution(
+                                opts.account, entry.msgObj, owner, opts.forwardFromMyName, opts.attrConfig)
+                        : null;
+                ForwardAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
+                String rawCap = opts.hideCaption || owner == null
+                        ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, opts.attrConfig, rawCap, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ArrayList<Object> rawEnts = owner != null ? MappedReflect.getList(owner, "TLRPC$Message", "entities") : null;
+                ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(
+                        resolved, composed, rawEnts, !opts.hideCaption);
+
+                Object params = ForwardSendBridge.buildLocalVideoParams(
+                        origDoc, entry.file, opts, composed.text, ents, entry.hasMediaSpoiler);
+                if (params == null) return false;
+                builtParams.add(params);
+            }
+
+            long groupId = new Random().nextLong() & Long.MAX_VALUE;
+            if (groupId == 0L) groupId = Math.max(1L, System.nanoTime() & Long.MAX_VALUE);
+            for (int i = 0; i < builtParams.size(); i++) {
+                boolean isFinal = (i == builtParams.size() - 1);
+                if (!ForwardSendBridge.applyAlbumGrouping(groupingBinding, builtParams.get(i), groupId, isFinal)) {
+                    return false;
+                }
+            }
+            boolean anySent = false;
+            for (int i = 0; i < builtParams.size(); i++) {
+                if (!ForwardSendBridge.invokeSendMessageParams(
+                        opts.smh, builtParams.get(i), opts.monoForumPeer, spoilers[i])) {
+                    if (anySent) {
+                        Logger.w("ForwardAsCopy: partial local video album failure at index " + i);
+                        return true;
+                    }
+                    return false;
+                }
+                anySent = true;
+            }
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
     private static boolean sendLocalAlbumChunk(
             Class<?> smiClass,
             List<AlbumMediaEntry> chunk,
             ForwardOptions opts,
             boolean forceDocument,
             boolean captionOnLast) {
+        List<Boolean> videoFlags = new ArrayList<>(chunk.size());
+        for (AlbumMediaEntry e : chunk) videoFlags.add(e.isVideo);
+        if (isAllVideoAlbumChunk(forceDocument, videoFlags)
+                && sendLocalVideoAlbumChunk(chunk, opts, captionOnLast)) {
+            return true;
+        }
         List<Object> chunkMsgs = new ArrayList<>(chunk.size());
         for (AlbumMediaEntry e : chunk) chunkMsgs.add(e.msgObj);
         int attrIdx = chooseAlbumAttributionForBucket(chunkMsgs, opts.hideCaption, captionOnLast);
@@ -676,6 +758,10 @@ final class ForwardAsCopySender {
             return ForwardAsCopyHelper.RESULT_OK;
         }
         if (ForwardAsCopyMediaResolver.isVideoDocument(document)) {
+            if (ForwardSendBridge.sendVideoFileAsCopy(
+                    opts.smh, document, f, opts, composed.text, entities, hasSpoiler)) {
+                return ForwardAsCopyHelper.RESULT_OK;
+            }
             if (ForwardSendBridge.sendSingleFileAsMedia(
                     opts.account, f, true, false, opts.peer, opts.replyToTopMsg, opts.monoForumPeer,
                     composed.text, entities, hasSpoiler, opts.notify, opts.scheduleDate, opts.scheduleRepeat)) {

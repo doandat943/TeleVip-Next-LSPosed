@@ -1140,6 +1140,82 @@ public class ForwardAsCopyHelperTest {
         assertSame(cfg2, updated.attrConfig);
     }
 
+    @SuppressWarnings("unused")
+    private static final class FakeOfficialImageLoader {
+        static FakePhotoSize X(
+                FakePhotoSize reuse,
+                android.graphics.Bitmap bmp,
+                android.graphics.Bitmap.CompressFormat format,
+                float maxW,
+                float maxH,
+                int quality,
+                boolean cache,
+                int width,
+                int height,
+                boolean isWallpaper) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeForkImageLoader {
+        static FakePhotoSize scaleAndSaveImage(
+                FakePhotoSize reuse,
+                android.graphics.Bitmap bmp,
+                android.graphics.Bitmap.CompressFormat format,
+                boolean isAvatar,
+                float maxW,
+                float maxH,
+                int quality,
+                boolean cache,
+                int width,
+                int height,
+                boolean isWallpaper) {
+            return null;
+        }
+    }
+
+    @Test
+    public void videoForwardHelpersNormalizeDimensionsBuildScaleArgsAndDetectVideoAlbums() {
+        org.junit.Assert.assertArrayEquals(new int[]{1280, 720}, ForwardSendBridge.normalizeVideoDimensions(1280, 720, 0));
+        org.junit.Assert.assertArrayEquals(new int[]{720, 1280}, ForwardSendBridge.normalizeVideoDimensions(1280, 720, 90));
+        org.junit.Assert.assertArrayEquals(new int[]{1280, 720}, ForwardSendBridge.normalizeVideoDimensions(1280, 720, 180));
+        org.junit.Assert.assertArrayEquals(new int[]{720, 1280}, ForwardSendBridge.normalizeVideoDimensions(1280, 720, 270));
+        org.junit.Assert.assertArrayEquals(new int[]{720, 1280}, ForwardSendBridge.normalizeVideoDimensions(1280, 720, -90));
+
+        Method officialM = ForwardSendBridge.findScaleAndSaveImageMethod(FakeOfficialImageLoader.class, FakePhotoSize.class);
+        assertNotNull(officialM);
+        assertEquals(10, officialM.getParameterTypes().length);
+        Object[] args10 = ForwardSendBridge.buildScaleAndSaveImageArgs(officialM.getParameterTypes(), null, 320);
+        assertNotNull(args10);
+        assertEquals(10, args10.length);
+        assertEquals(android.graphics.Bitmap.CompressFormat.JPEG, args10[2]);
+        assertEquals(320f, (Float) args10[3], 0.001f);
+        assertEquals(320f, (Float) args10[4], 0.001f);
+        assertEquals(80, args10[5]);
+        assertEquals(Boolean.FALSE, args10[6]);
+        assertEquals(Boolean.FALSE, args10[9]);
+
+        Method forkM = ForwardSendBridge.findScaleAndSaveImageMethod(FakeForkImageLoader.class, FakePhotoSize.class);
+        assertNotNull(forkM);
+        assertEquals(11, forkM.getParameterTypes().length);
+        Object[] args11 = ForwardSendBridge.buildScaleAndSaveImageArgs(forkM.getParameterTypes(), null, 90);
+        assertNotNull(args11);
+        assertEquals(11, args11.length);
+        assertEquals(android.graphics.Bitmap.CompressFormat.JPEG, args11[2]);
+        assertEquals(Boolean.FALSE, args11[3]);
+        assertEquals(90f, (Float) args11[4], 0.001f);
+        assertEquals(90f, (Float) args11[5], 0.001f);
+        assertEquals(55, args11[6]);
+        assertEquals(Boolean.FALSE, args11[10]);
+
+        assertTrue(ForwardAsCopySender.isAllVideoAlbumChunk(false, Arrays.asList(Boolean.TRUE, Boolean.TRUE)));
+        assertFalse(ForwardAsCopySender.isAllVideoAlbumChunk(true, Arrays.asList(Boolean.TRUE, Boolean.TRUE)));
+        assertFalse(ForwardAsCopySender.isAllVideoAlbumChunk(false, Arrays.asList(Boolean.TRUE)));
+        assertFalse(ForwardAsCopySender.isAllVideoAlbumChunk(false, Arrays.asList(Boolean.TRUE, Boolean.FALSE)));
+        assertFalse(ForwardAsCopySender.isAllVideoAlbumChunk(false, null));
+    }
+
     private static FakeBucketMessageObject makeDocMsg(int id, String mime, String fileName) {
         FakeRichDocument doc = new FakeRichDocument();
         doc.id = 100L + id;

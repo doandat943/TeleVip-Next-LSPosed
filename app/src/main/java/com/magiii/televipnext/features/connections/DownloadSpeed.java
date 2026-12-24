@@ -21,17 +21,17 @@ public class DownloadSpeed {
     static final long MAX_FILE_SIZE_BYTES = 1024L * 1024L * 4000L;
     static final int FLAG_BYTE_BUDGET = 262144;
     static final int CONNECTION_TYPE_DOWNLOAD = 2;
-    static final int BOOST_CONNECTIONS_COUNT = 8;
+    static final int BOOST_CONNECTIONS_COUNT = 4;
     private static final int LARGE_CHUNK_THRESHOLD = 128 * 1024;
 
     public static volatile boolean isEnable = false;
 
     static int chunkSizeForMode(int mode) {
-        return 1024 * 512;
+        return mode == MODE_ULTRA ? (1024 * 512) : (1024 * 256);
     }
 
     static int maxRequestsForMode(int mode) {
-        return mode == MODE_ULTRA ? 32 : 16;
+        return mode == MODE_ULTRA ? 12 : 8;
     }
 
     static int computeMaxCdnParts(int downloadChunkSizeBig) {
@@ -78,9 +78,9 @@ public class DownloadSpeed {
         int chunk = op.getCurrentDownloadChunkSize();
         if (chunk == 0 || chunk >= LARGE_CHUNK_THRESHOLD) {
             op.setDownloadConnectionsCount(BOOST_CONNECTIONS_COUNT);
-        }
-        if (chunk == 0 || op.getCurrentMaxDownloadRequests() < maxRequests) {
-            op.setCurrentMaxDownloadRequests(maxRequests);
+            if (chunk == 0 || op.getCurrentMaxDownloadRequests() < maxRequests) {
+                op.setCurrentMaxDownloadRequests(maxRequests);
+            }
         }
     }
 

@@ -256,6 +256,9 @@ public final class ForwardPeerActions {
                 }
                 return ForwardSendBridge.sendDocumentFileFallback(account, mediaFile, mime, targetPeer, null, caption, notify);
             case LOCAL_MEDIA_VIDEO:
+                if (ForwardSendBridge.sendVideoFileAsCopy(smh, null, mediaFile, opts, caption, null, false)) {
+                    return true;
+                }
                 if (ForwardSendBridge.sendSingleFileAsMedia(
                         account, mediaFile, true, false, targetPeer, null, 0L, caption, null, false, notify, 0, 0)) {
                     return true;

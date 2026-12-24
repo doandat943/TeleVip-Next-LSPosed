@@ -162,6 +162,9 @@ public final class ModuleSnapshot {
         if (baseline == null || current == null) {
             return ChangeResult.unchanged();
         }
+        if (isHostPrivateCachedModulePath(baseline.modulePath)) {
+            return ChangeResult.unchanged();
+        }
 
         if (baseline.pmVisible && current.pmVisible) {
             if (baseline.pmVersionCode > 0 && current.pmVersionCode > 0
@@ -199,7 +202,7 @@ public final class ModuleSnapshot {
             }
         }
 
-        if (baseline.moduleFileExists && nonEmpty(baseline.modulePath)) {
+        if (baseline.moduleFileExists && isDataAppApkPath(baseline.modulePath)) {
             if (!current.moduleFileExists) {
                 return ChangeResult.changed("module_file_removed", current.pmVisible ? current.pmVersionName : null);
             }
@@ -230,7 +233,8 @@ public final class ModuleSnapshot {
             long newFileSize,
             long newFileMtime,
             boolean archiveMatchesModulePkg) {
-        if (baseline == null || !archiveMatchesModulePkg || !isDataAppApkPath(newSourceDir)) {
+        if (baseline == null || !archiveMatchesModulePkg || !isDataAppApkPath(newSourceDir)
+                || isHostPrivateCachedModulePath(baseline.modulePath)) {
             return false;
         }
         if (baseline.pmVisible) {
@@ -290,6 +294,17 @@ public final class ModuleSnapshot {
                 && path.indexOf('\r') < 0
                 && path.startsWith("/data/app/")
                 && path.endsWith(".apk");
+    }
+
+    public static boolean isHostPrivateCachedModulePath(String path) {
+        if (!nonEmpty(path) || isDataAppApkPath(path)) {
+            return false;
+        }
+        if (path.contains("/cache/lspatch/")) {
+            return true;
+        }
+        return (path.startsWith("/data/user/") || path.startsWith("/data/data/"))
+                && path.contains("/cache/");
     }
 
     private static boolean nonEmpty(String s) {

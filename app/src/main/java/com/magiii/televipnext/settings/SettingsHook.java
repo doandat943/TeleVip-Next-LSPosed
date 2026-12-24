@@ -36,8 +36,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +63,9 @@ public class SettingsHook {
 
     private static final Set<Method> HOOKED_CELL_METHODS =
             Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Object, Boolean> ACTIVE_SETTINGS_ADAPTERS =
+    static final Map<Object, Boolean> ACTIVE_SETTINGS_ADAPTERS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    static final Map<Object, Boolean> ACTIVE_SETTINGS_ACTIVITIES =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final Map<Object, Boolean> ACTIVE_DRAWER_ADAPTERS =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -69,35 +73,152 @@ public class SettingsHook {
     private static volatile boolean uItemViewFieldSearched;
     private static volatile Method setMeasuredDimensionMethod;
 
+    static Method findStrictAdapterUpdateMethod(Class<?> cls) {
+        if (cls == null) return null;
+        Method upd = ReflectHelper.findMethodInHierarchy(cls, "update", boolean.class);
+        if (upd != null && !Modifier.isStatic(upd.getModifiers()) && upd.getReturnType() == void.class) {
+            return upd;
+        }
+        return null;
+    }
+
+    static Method findAdapterUpdateMethod(Class<?> adapterClass) {
+        if (adapterClass == null) return null;
+        Method strict = findStrictAdapterUpdateMethod(adapterClass);
+        if (strict != null) return strict;
+        for (Method m : adapterClass.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class
+                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    static Object resolveSettingsActivityOwner(Object target, Class<?> settingsActivityClass) {
+        if (target == null || settingsActivityClass == null) return null;
+        if (settingsActivityClass.isInstance(target)) return target;
+        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(target);
+                    if (settingsActivityClass.isInstance(val)) {
+                        return val;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    static Object resolveAdapterFromSettingsActivity(Object settingsActivity) {
+        if (settingsActivity == null) return null;
+        List<Object> candidates = new ArrayList<>();
+        Field listField = ReflectHelper.findFieldIfExists(settingsActivity.getClass(), "listView");
+        if (listField != null && !Modifier.isStatic(listField.getModifiers())) {
+            try {
+                listField.setAccessible(true);
+                Object lv = listField.get(settingsActivity);
+                if (lv != null) candidates.add(lv);
+            } catch (Throwable ignored) {}
+        }
+        for (Class<?> c = settingsActivity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String pkg = c.getName();
+            if (pkg.startsWith("java.") || pkg.startsWith("android.")) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                if (listField != null && listField.equals(f)) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(settingsActivity);
+                    if (val == null || val instanceof CharSequence || val instanceof Collection
+                            || val instanceof Map || val.getClass().isArray()) {
+                        continue;
+                    }
+                    candidates.add(val);
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        for (Object listObj : candidates) {
+            try {
+                Method getAdapter = ReflectHelper.findMethodInHierarchy(listObj.getClass(), "getAdapter");
+                if (getAdapter != null && !Modifier.isStatic(getAdapter.getModifiers())
+                        && getAdapter.getParameterCount() == 0) {
+                    getAdapter.setAccessible(true);
+                    Object adapter = getAdapter.invoke(listObj);
+                    if (adapter != null && findAdapterUpdateMethod(adapter.getClass()) != null) {
+                        return adapter;
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            for (Class<?> c = listObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                String pkg = c.getName();
+                if (pkg.startsWith("java.") || pkg.startsWith("android.")) break;
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(listObj);
+                        if (v == null || v instanceof View || v instanceof CharSequence
+                                || v instanceof Collection || v instanceof Map) {
+                            continue;
+                        }
+                        if (findStrictAdapterUpdateMethod(v.getClass()) != null) {
+                            return v;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    static int refreshSettingsAdaptersNow() {
+        List<Object> knownAdapters;
+        synchronized (ACTIVE_SETTINGS_ADAPTERS) {
+            knownAdapters = new ArrayList<>(ACTIVE_SETTINGS_ADAPTERS.keySet());
+        }
+        List<Object> activities;
+        synchronized (ACTIVE_SETTINGS_ACTIVITIES) {
+            activities = new ArrayList<>(ACTIVE_SETTINGS_ACTIVITIES.keySet());
+        }
+        IdentityHashMap<Object, Boolean> unique = new IdentityHashMap<>();
+        for (Object a : knownAdapters) {
+            if (a != null) unique.put(a, Boolean.TRUE);
+        }
+        for (Object act : activities) {
+            if (act == null) continue;
+            Object resolved = resolveAdapterFromSettingsActivity(act);
+            if (resolved != null) {
+                ACTIVE_SETTINGS_ADAPTERS.put(resolved, Boolean.TRUE);
+                unique.put(resolved, Boolean.TRUE);
+            }
+        }
+        int refreshed = 0;
+        for (Object adapter : unique.keySet()) {
+            try {
+                Method upd = findAdapterUpdateMethod(adapter.getClass());
+                if (upd != null) {
+                    upd.setAccessible(true);
+                    upd.invoke(adapter, false);
+                    refreshed++;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return refreshed;
+    }
+
     /**
      * Live-refreshes open Telegram Settings, Classic Settings, and Navigation Drawer adapters
      * after toggling {@link Keys#HideModuleEntry}.
      */
     public static void refreshActiveMenus() {
         com.magiii.televipnext.core.utils.MainThread.post(() -> {
-            List<Object> adapters;
-            synchronized (ACTIVE_SETTINGS_ADAPTERS) {
-                adapters = new ArrayList<>(ACTIVE_SETTINGS_ADAPTERS.keySet());
-            }
-            for (Object adapter : adapters) {
-                if (adapter == null) continue;
-                try {
-                    Method upd = ReflectHelper.findMethodInHierarchy(adapter.getClass(), "update", boolean.class);
-                    if (upd == null) {
-                        for (Method m : adapter.getClass().getDeclaredMethods()) {
-                            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class
-                                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
-                                upd = m;
-                                break;
-                            }
-                        }
-                    }
-                    if (upd != null) {
-                        upd.setAccessible(true);
-                        upd.invoke(adapter, false);
-                    }
-                } catch (Throwable ignored) {}
-            }
+            refreshSettingsAdaptersNow();
 
             List<Object> drawers;
             synchronized (ACTIVE_DRAWER_ADAPTERS) {
@@ -194,6 +315,13 @@ public class SettingsHook {
                                 } else if (arg != null && !SettingsActivityClass.isInstance(arg) && adapter == null) {
                                     adapter = arg;
                                 }
+                            }
+                            Object settingsActivity = resolveSettingsActivityOwner(param.thisObject, SettingsActivityClass);
+                            if (settingsActivity != null) {
+                                ACTIVE_SETTINGS_ACTIVITIES.put(settingsActivity, Boolean.TRUE);
+                            }
+                            if (adapter == null && settingsActivity != null) {
+                                adapter = resolveAdapterFromSettingsActivity(settingsActivity);
                             }
                             if (adapter != null) {
                                 ACTIVE_SETTINGS_ADAPTERS.put(adapter, Boolean.TRUE);

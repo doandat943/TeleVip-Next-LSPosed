@@ -22,12 +22,15 @@ public class LiquidGlassTest {
             + "uniform float refract_intensity;\n"
             + "uniform float4 foreground_color_premultiplied;\n"
             + "half4 main(in float2 fragCoord) {\n"
+            + "  float2 p = fragCoord - center;\n"
+            + "  half sdRaw = sdfRect(p, radius);\n"
             + "  half sd = -1.0;\n"
             + "  half3 normal = half3(0.0, 0.0, 1.0);\n"
             + "  half2 uv = fragCoord;\n"
             + "  half3 refract_vec = half3(0.0, 0.0, -1.0);\n"
             + "  half refract_length = 1.0;\n"
             + "  uv += refract_vec.xy * refract_length * refract_intensity;\n"
+            + "  float outA = src.a + (1.0 - src.a) * dst.a;\n"
             + "  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));\n"
             + "}\n";
 
@@ -43,12 +46,15 @@ public class LiquidGlassTest {
             + "uniform float4 arrow;\n"
             + "uniform float4 arrow_axis;\n"
             + "half4 main(in float2 fragCoord) {\n"
+            + "  float2 p = fragCoord - center;\n"
+            + "  half sdRaw = sdShape(p);\n"
             + "  half sd = -1.0;\n"
             + "  half3 normal = half3(0.0, 0.0, 1.0);\n"
             + "  float2 uv = fragCoord;\n"
             + "  half3 refract_vec = half3(0.0, 0.0, -1.0);\n"
             + "  half refract_length = 1.0;\n"
             + "  uv += refract_vec.xy * refract_length * refract_intensity;\n"
+            + "  float outA = src.a + (1.0 - src.a) * dst.a;\n"
             + "  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));\n"
             + "}\n";
 
@@ -162,7 +168,11 @@ public class LiquidGlassTest {
         assertNotNull(patchedPlain);
         assertTrue(patchedPlain.contains("uniform float chromatic;"));
         assertTrue(patchedPlain.contains("uniform float rim;"));
+        assertTrue(patchedPlain.contains("if (sdRaw <= -max(thickness, 2.0))"));
+        assertTrue(patchedPlain.contains("half outA = src.a + (1.0 - src.a) * dst.a;"));
+        assertFalse(patchedPlain.contains("float outA = src.a + (1.0 - src.a) * dst.a;"));
         assertTrue(patchedPlain.contains("float2 refr = float2(uv) - float2(fragCoord);"));
+        assertTrue(patchedPlain.contains("if (dot(refr, refr) > 0.04)"));
         assertTrue(patchedPlain.contains("if (rim > 0.001)"));
         assertNull(LiquidGlass.patchAgslShader(patchedPlain));
 
@@ -170,6 +180,9 @@ public class LiquidGlassTest {
         assertNotNull(patchedArrow);
         assertTrue(patchedArrow.contains("uniform float chromatic;"));
         assertTrue(patchedArrow.contains("uniform float rim;"));
+        assertTrue(patchedArrow.contains("if (sdRaw <= -max(thickness, 2.0))"));
+        assertTrue(patchedArrow.contains("half outA = src.a + (1.0 - src.a) * dst.a;"));
+        assertTrue(patchedArrow.contains("if (dot(refr, refr) > 0.04)"));
         assertTrue(patchedArrow.contains("if (rim > 0.001)"));
         assertNull(LiquidGlass.patchAgslShader(patchedArrow));
 

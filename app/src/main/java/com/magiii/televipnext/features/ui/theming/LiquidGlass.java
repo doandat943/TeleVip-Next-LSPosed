@@ -129,18 +129,30 @@ public class LiquidGlass {
     private static final String UNIFORM_FG = "uniform float4 foreground_color_premultiplied;";
     private static final String UNIFORM_CHROMATIC = "uniform float chromatic;";
     private static final String UNIFORM_RIM = "uniform float rim;";
+    private static final String PLAIN_SDF_LINE = "half sdRaw = sdfRect(p, radius);";
+    private static final String ARROW_SDF_LINE = "half sdRaw = sdShape(p);";
+    private static final String INTERIOR_FAST_PATH =
+            "\n  if (sdRaw <= -max(thickness, 2.0)) {\n"
+                    + "    return srcOver(half4(foreground_color_premultiplied), img.eval(fragCoord));\n"
+                    + "  }";
+    private static final String SRCOVER_FLOAT_OUT_A = "float outA = src.a + (1.0 - src.a) * dst.a;";
+    private static final String SRCOVER_HALF_OUT_A = "half outA = src.a + (1.0 - src.a) * dst.a;";
     private static final String RETURN_LINE = "return srcOver(half4(foreground_color_premultiplied), img.eval(uv));";
     private static final String RETURN_PATCHED_CHROMATIC =
             "half4 outColor;\n"
                     + "  if (chromatic > 0.001) {\n"
                     + "    float2 refr = float2(uv) - float2(fragCoord);\n"
-                    + "    float2 uvG = float2(fragCoord) + refr * (1.0 - 0.32 * chromatic);\n"
-                    + "    float2 uvB = float2(fragCoord) + refr * (1.0 - 0.64 * chromatic);\n"
-                    + "    half4 cR = img.eval(uv);\n"
-                    + "    half4 cG = img.eval(uvG);\n"
-                    + "    half4 cB = img.eval(uvB);\n"
-                    + "    half4 refracted = half4(cR.r, cG.g, cB.b, max(max(cR.a, cG.a), cB.a));\n"
-                    + "    outColor = srcOver(half4(foreground_color_premultiplied), refracted);\n"
+                    + "    if (dot(refr, refr) > 0.04) {\n"
+                    + "      float2 uvG = float2(fragCoord) + refr * (1.0 - 0.32 * chromatic);\n"
+                    + "      float2 uvB = float2(fragCoord) + refr * (1.0 - 0.64 * chromatic);\n"
+                    + "      half4 cR = img.eval(uv);\n"
+                    + "      half4 cG = img.eval(uvG);\n"
+                    + "      half4 cB = img.eval(uvB);\n"
+                    + "      half4 refracted = half4(cR.r, cG.g, cB.b, max(max(cR.a, cG.a), cB.a));\n"
+                    + "      outColor = srcOver(half4(foreground_color_premultiplied), refracted);\n"
+                    + "    } else {\n"
+                    + "      outColor = srcOver(half4(foreground_color_premultiplied), img.eval(uv));\n"
+                    + "    }\n"
                     + "  } else {\n"
                     + "    outColor = srcOver(half4(foreground_color_premultiplied), img.eval(uv));\n"
                     + "  }";
@@ -173,6 +185,8 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Integer> EFFECT_APPLIED_GEN =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final WeakHashMap<Object, Integer> MAIN_EFFECT_APPLIED_GEN = new WeakHashMap<>();
+    private static volatile boolean effectOffMainWritten;
     private static final Map<Object, BbdState> BBD_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final WeakHashMap<Object, BbdState> MAIN_BBD_STATES = new WeakHashMap<>();
@@ -209,6 +223,25 @@ public class LiquidGlass {
         int origBg;
         boolean hasAppliedBg;
         int appliedBg;
+    }
+
+    private static Integer getEffectAppliedGen(Object target) {
+        if (MainThread.isMainThread() && !effectOffMainWritten) {
+            return MAIN_EFFECT_APPLIED_GEN.get(target);
+        }
+        return EFFECT_APPLIED_GEN.get(target);
+    }
+
+    private static void putEffectAppliedGen(Object target, int gen) {
+        if (MainThread.isMainThread()) {
+            if (!effectOffMainWritten) {
+                MAIN_EFFECT_APPLIED_GEN.put(target, gen);
+                return;
+            }
+        } else {
+            effectOffMainWritten = true;
+        }
+        EFFECT_APPLIED_GEN.put(target, gen);
     }
 
     private static BbdState getOrCreateBbdState(Object target) {
@@ -447,6 +480,14 @@ public class LiquidGlass {
             return null;
         }
         String withUniforms = source.replace(UNIFORM_FG, UNIFORM_FG + "\n" + UNIFORM_CHROMATIC + "\n" + UNIFORM_RIM);
+        if (withUniforms.contains(SRCOVER_FLOAT_OUT_A)) {
+            withUniforms = withUniforms.replace(SRCOVER_FLOAT_OUT_A, SRCOVER_HALF_OUT_A);
+        }
+        if (withUniforms.contains(PLAIN_SDF_LINE)) {
+            withUniforms = withUniforms.replace(PLAIN_SDF_LINE, PLAIN_SDF_LINE + INTERIOR_FAST_PATH);
+        } else if (withUniforms.contains(ARROW_SDF_LINE)) {
+            withUniforms = withUniforms.replace(ARROW_SDF_LINE, ARROW_SDF_LINE + INTERIOR_FAST_PATH);
+        }
         String body = RETURN_PATCHED_CHROMATIC;
         if (source.contains("half sd") && source.contains("half3 normal")) {
             body += RETURN_PATCHED_RIM;
@@ -1299,7 +1340,7 @@ public class LiquidGlass {
                 TuningSnapshot snap = getSnapshot();
                 int mode = snap.mode;
                 boolean opticsActive = mode != MODE_OFF && mode != MODE_NO_BLUR;
-                if (opticsActive) {
+                if (opticsActive && !snap.defaultTuning) {
                     if (param.args[0] instanceof Float && param.args[1] instanceof Float
                             && param.args[8] instanceof Float) {
                         param.args[8] = computeThickness(
@@ -1322,9 +1363,9 @@ public class LiquidGlass {
                 Object target = param.thisObject;
                 if (target != null) {
                     int gen = configGeneration;
-                    Integer lastGen = EFFECT_APPLIED_GEN.get(target);
+                    Integer lastGen = getEffectAppliedGen(target);
                     if (lastGen == null || lastGen != gen) {
-                        EFFECT_APPLIED_GEN.put(target, gen);
+                        putEffectAppliedGen(target, gen);
                         if (lastGen == null && !snap.hasActiveOverride) {
                             return;
                         }
@@ -1462,7 +1503,7 @@ public class LiquidGlass {
                     boolean firstSight = state.appliedGen == Integer.MIN_VALUE;
                     boolean genChanged = state.appliedGen != gen;
                     state.appliedGen = gen;
-                    if (allowedChanged || bgChanged || (genChanged && (!firstSight || snap.hasActiveOverride))) {
+                    if (allowedChanged || bgChanged || (!firstSight && genChanged)) {
                         if (fImplInvalidated != null) {
                             fImplInvalidated.setBoolean(target, true);
                         }

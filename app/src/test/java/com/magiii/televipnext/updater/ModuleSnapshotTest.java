@@ -136,4 +136,56 @@ public class ModuleSnapshotTest {
         assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
                 pmVisibleBaseline, OLD_APK, 99_999L, 21, "1.5.1", 6_500_000L, 1_000L, true));
     }
+
+    @Test
+    public void hostPrivateCachedLspatchPathsNeverTriggerRestartSpam() {
+        String userZeroCache = "/data/user/0/org.telegram.messenger/cache/lspatch/com.magiii.televipnext/base.apk";
+        String dataCache = "/data/data/org.telegram.messenger.web/cache/lspatch/base.apk";
+        assertTrue(ModuleSnapshot.isHostPrivateCachedModulePath(userZeroCache));
+        assertTrue(ModuleSnapshot.isHostPrivateCachedModulePath(dataCache));
+        assertFalse(ModuleSnapshot.isHostPrivateCachedModulePath(OLD_APK));
+
+        ModuleSnapshot baseline = new ModuleSnapshot(
+                false, 0, null, 0, null,
+                userZeroCache, true, 6_500_000L, 1_000L,
+                21, "1.5.1", 10_000L);
+        ModuleSnapshot cacheEvicted = new ModuleSnapshot(
+                false, 0, null, 0, null,
+                userZeroCache, false, 0, 0,
+                21, "1.5.1", 20_000L);
+        assertFalse(ModuleSnapshot.detectChange(baseline, cacheEvicted).changed);
+
+        ModuleSnapshot externalPmBump = new ModuleSnapshot(
+                true, 22, "1.5.2", 30_000L, NEW_APK,
+                userZeroCache, false, 0, 0,
+                21, "1.5.1", 30_000L);
+        assertFalse(ModuleSnapshot.detectChange(baseline, externalPmBump).changed);
+        assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
+                baseline, NEW_APK, 30_000L, 22, "1.5.2", 6_600_000L, 30_000L, true));
+
+        ModuleSnapshot dataCacheBaseline = new ModuleSnapshot(
+                true, 21, "1.5.1", 1_000L, OLD_APK,
+                dataCache, true, 6_500_000L, 1_000L,
+                21, "1.5.1", 10_000L);
+        assertFalse(ModuleSnapshot.detectChange(dataCacheBaseline, externalPmBump).changed);
+        assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
+                dataCacheBaseline, NEW_APK, 30_000L, 22, "1.5.2", 6_600_000L, 30_000L, true));
+    }
+
+    @Test
+    public void nonDataAppNonCachePathRemovedDoesNotEmitModuleFileRemoved() {
+        String customPath = "/data/adb/lspd/modules/com.magiii.televipnext/base.apk";
+        assertFalse(ModuleSnapshot.isHostPrivateCachedModulePath(customPath));
+        assertFalse(ModuleSnapshot.isDataAppApkPath(customPath));
+
+        ModuleSnapshot baseline = new ModuleSnapshot(
+                false, 0, null, 0, null,
+                customPath, true, 6_500_000L, 1_000L,
+                21, "1.5.1", 10_000L);
+        ModuleSnapshot removed = new ModuleSnapshot(
+                false, 0, null, 0, null,
+                customPath, false, 0, 0,
+                21, "1.5.1", 20_000L);
+        assertFalse(ModuleSnapshot.detectChange(baseline, removed).changed);
+    }
 }
