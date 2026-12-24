@@ -72,7 +72,10 @@ runs:
     - name: Install Android NDK 30 and CMake
       shell: bash
       run: |
-        yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "cmake;3.31.6" "build-tools;36.0.0"
+        set +o pipefail
+        yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+        set -o pipefail
+        "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "cmake;3.31.6" "build-tools;36.0.0"
 
     - name: Decode release keystore
       id: keystore
