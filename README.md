@@ -1,156 +1,120 @@
+<div align="center">
+
 # TeleVip Next
 
-<p>
-  <img src="https://img.shields.io/badge/Platform-Android%2010%2B-green" alt="Android 10+">
-  <img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Modern%20Xposed%20API%20101%2B-blue" alt="LSPosed / Modern Xposed API 101+">
-  <img src="https://img.shields.io/badge/Package-com.magiii.televipnext-blueviolet" alt="Package">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-orange" alt="GPL-3.0">
-</p>
+**Take full control of Telegram — 60+ features · 25 clients · 42 languages.**
 
-Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer limits. Free and open-source.
+[![Release](https://img.shields.io/github/v/release/doandat943/TeleVip-Next-LSPosed?style=flat-square&logo=github&label=Release&color=28A8EA)](https://github.com/doandat943/TeleVip-Next-LSPosed/releases) [![LSPosed Repo](https://img.shields.io/github/v/release/Xposed-Modules-Repo/com.magiii.televipnext?style=flat-square&label=LSPosed%20Repo&color=6D4CE6)](https://github.com/Xposed-Modules-Repo/com.magiii.televipnext/releases) [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/doandat943/TeleVip-Next-LSPosed) [![CI](https://img.shields.io/github/actions/workflow/status/doandat943/TeleVip-Next-LSPosed/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/doandat943/TeleVip-Next-LSPosed/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/doandat943/TeleVip-Next-LSPosed?style=flat-square&color=F97316)](./LICENSE)
 
----
+[![GitHub Downloads](https://img.shields.io/github/downloads/doandat943/TeleVip-Next-LSPosed/total?style=flat-square&logo=github&label=GitHub%20Downloads&color=2EA043)](https://github.com/doandat943/TeleVip-Next-LSPosed/releases) [![LSPosed Downloads](https://img.shields.io/github/downloads/Xposed-Modules-Repo/com.magiii.televipnext/total?style=flat-square&label=LSPosed%20Downloads&color=34C759)](https://github.com/Xposed-Modules-Repo/com.magiii.televipnext/releases) [![Channel](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ft.me%2Ftelevipnext&search=%3Cdiv%20class%3D%22tgme_page_extra%22%3E%28%5B%5Cd%20.%2CKkMm%5D%2B%29%5Cs%2Bsubscribers%3C%2Fdiv%3E&replace=%241&style=flat-square&logo=telegram&logoColor=white&label=Channel&color=26A5E4)](https://t.me/televipnext) [![Stars](https://img.shields.io/github/stars/doandat943/TeleVip-Next-LSPosed?style=flat-square&logo=github&label=Stars&color=E3B341)](https://github.com/doandat943/TeleVip-Next-LSPosed/stargazers) [![Updated](https://img.shields.io/github/last-commit/doandat943/TeleVip-Next-LSPosed?style=flat-square&label=Updated&color=64748B)](https://github.com/doandat943/TeleVip-Next-LSPosed/commits)
 
-## ✨ Features
-
-### 🔒 Privacy, Stealth & Ghost Mode
-- **Hide "Seen" Status** independently for Private Chats and Channels/Groups, with per-chat Ghost Policy overrides & Read-Until-Here watermarking
-- **Mark Read After Send**
-- **Hide "Typing..." Indicator** (text & media upload states)
-- **Hide Story View Status**
-- **Hide Phone Number** (`Off` / `Hide` / `Spoiler`) across Settings & Profile UI
-- **Hide Online Status** (stay offline while showing real server Last Seen on profiles)
-- **Hidden Chats Vault** — lock secret/private chats behind PBKDF2 PIN + Biometric auth, Decoy PIN support, stealth settings hide, background auto-lock, and `FLAG_SECURE` window protection
-- **Privacy Shield & Clean Links** — block client analytics/call debug telemetry & draft link previews, strip tracking query parameters (`Clean Links`), and expand short URLs safely with punycode, redirect-scheme, and private-IP SSRF protection
-
-### 🤖 AI Platform & Smart Translation
-- **Multi-Protocol AI Core** — unified provider vault supporting `OpenAI Responses`, `OpenAI Chat Completions` (OpenRouter, DeepSeek, Groq, Ollama, etc.), `Anthropic Messages`, and `Gemini Native`, with AndroidKeyStore API key encryption, model capability discovery, streaming responses, stop/retry controls, presets, and fail-closed Secret/Hidden Chat guards (permitting verified local endpoints)
-- **Chat AI & Action Registry** — thread summarization, context-aware prompts, voice transcription (Whisper/STT) & audio clean-up, OCR/vision prompts, and user-customizable AI actions + MCP / web search tool connectors
-- **Third-Party Translator Provider** — translate incoming and outgoing (`Quick Compose Translate`) messages via Google, Bing, Yandex, DeepL, or configured AI models with whole-chat translate unlock, undo pill, and automatic fallback
-
-### 💬 Messages, Filters & Automation
-- **Clean Core Unified Menu Hub** — modular 2-column chat overflow & message context menu hub (`ChatHubSheet` / `MessageMenuHooks`) with quick bookmarks, pinned slots, message inspector, and chat history exporter
-- **Message Filters & Shadow Ban** — filter by keywords, regex, or message types (`Compact` / `Blur` / `Hide` modes), shadow-ban senders or forwarded sources, per-chat whitelists, live filter test sandbox, and file/URL/JSON import & export
-- **Show Deleted Messages & Centralized Vault** — independent per-account SQLite vault unifying deleted messages, edit history diffing, private chat notes, and optional deleted media snapshots with remote wipe guard, customizable badges, exclusions, auto-cleanup, and `.zip` / `.json` Vault Backup & Restore
-- **Forward Pro & Auto-Split** — strip copy/forward attribution (`Forward No Quote` / `Plain Text`), automatic long-message splitting, send confirmation guards, and **Show Message ID** alongside timestamps
-- **Smart Automation** — rule-based **Auto-Reply**, **Auto-Forward**, **Notification Guard**, and **Special Contacts** live change alerts
-- **Auto-Reveal Spoilers** — view spoiler-masked messages, captions, photos, videos, and notifications like normal messages while keeping View-Once/Stars media, Hide Phone spoilers, and 18+ filters intact
-- **Local Unlimited Pinned Chats** & local folder tab ordering
-
-### ⚡ Connections & Speed
-- **Download Speed Boost** (`Off` / `Fast` / `Ultra`) & **Upload Speed Boost**
-- **MTProto Proxy Scraper & VPN Guard** — one-tap proxy fetching from `@ProxyMTProto` or custom sources, exponential retry backoff, dead proxy cleanup, and VPN restore awareness
-  *(Features natively built into your client are detected automatically; double-tap disabled rows in TeleVip Next Settings to jump straight to the client's native option, or override them under **Credits → Experimental**)*
-
-### 📸 Media & Stories
-- **Disable Stories** & **Save Protected Stories**
-- **Show Media File Size** across photos, videos, albums, self-destruct media, documents, voice, and stickers
-- **Save Secret / Self-Destructing Media**, **Prevent Media Deletion**, and **Voice-to-Music Saving**
-
-### 🎨 Design Studio, UI & Localization
-- **Design Studio & Custom Themes** — switch between `Clean`, `Liquid Glass`, and `Neon Aurora`, import/export custom theme packs, tune **Liquid Glass** (Android 13+, Telegram 13.2.2+), and toggle seasonal Atmosphere visuals
-- **Categorized Settings & Instant Search** — categorized tabs, search history/category chips, live restart-required banner, and **Safe Mode** crash recovery
-- **Chat UX & Profile Enhancements** — configurable bottom bar tabs, mutual contact badges, hide ads/promo banners/proxy sponsors/new-chat button, timestamps with seconds, **Show ID & DC + estimated account creation date**, unrounded counters, custom calendar (`Gregorian` / `Hijri` / `Jalali`), and **42 languages** with RTL support
-
-### 🛠️ System & Diagnostics
-- **Settings Backup & Restore** — JSON export/import (`Merge` or `Reset & Apply`)
-- **Privacy-Safe Bug Reporting** — sanitized diagnostic ring buffer & crash breadcrumbs submitted directly from **Credits → Report Bug**
-- **Remove Content Saving Restrictions**, **Local Telegram Premium**, **Hide App Update Prompts**, **Disable App Logging**, and **Fix TL Scheme Parse Errors**
+</div>
 
 ---
 
-## 📱 Supported Clients (25)
+## 📦 Editions & Downloads
 
-### Official Telegram (3)
+| | **LSPosed Module (Root)** | **Telegram Next (No Root)** |
+| :--- | :--- | :--- |
+| **Package** | `com.magiii.televipnext` | `org.telegram.messenger.next` |
+| **Requirement** | LSPosed / Modern Xposed API 101+ | None |
+| **Scope** | 25 Telegram clients | Standalone universal APK |
+| **Download** | [GitHub Releases](https://github.com/doandat943/TeleVip-Next-LSPosed/releases)<br>[LSPosed Repo](https://github.com/Xposed-Modules-Repo/com.magiii.televipnext/releases)<br>[@televipnext](https://t.me/televipnext) | [@televipnext_assets](https://t.me/televipnext_assets)<br>[`Patch APK` workflow](./.github/workflows/patch-apk.yml) |
+
+<details>
+<summary><b>📱 Supported Clients (25)</b></summary>
+
+#### Official Telegram (3)
 
 | Client | Package | Tested |
-|---|---|---|
-| **Telegram** | `org.telegram.messenger` | Up to `v13.4.6` |
-| **Telegram** `Web` | `org.telegram.messenger.web` | Up to `v13.4.6` |
-| **Telegram** `Beta` | `org.telegram.messenger.beta` | Up to `v13.4.7` |
+| :--- | :--- | :--- |
+| **Telegram** | `org.telegram.messenger` | `13.4.6` |
+| **Telegram** `Web` | `org.telegram.messenger.web` | `13.4.6` |
+| **Telegram** `Beta` | `org.telegram.messenger.beta` | `13.4.7` |
 
-### Third-Party Clients (22)
+#### Third-Party Clients (22)
 
 | Client | Package | Tested |
-|---|---|---|
-| **AyuGram** | `com.radolyn.ayugram` | Up to `v13.1.1` |
-| **Cherrygram** | `uz.unnarsx.cherrygram` | Up to `v13.4.6` |
-| **entinyGram** | `ua.entaytion.entinygram` | Up to `v13.4.6` |
-| **exteraGram** | `com.exteragram.messenger` | Up to `v13.2.2` |
-| **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.7.0` |
-| **Forkgram** `Beta` | `org.forkclient.messenger.beta` | Up to `v13.4.7.0` |
-| **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.15.0` |
-| **Hihigram** | `app.hihigram.messenger` | Up to `v13.4.6` |
-| **iMe** | `com.iMe.android` | Up to `v13.4.6` |
-| **iMe** `Web` | `com.iMe.android.web` | Up to `v13.4.6` |
-| **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.6.0.1` |
-| **Momogram** | `momo.gram` | Up to `v13.4.6` |
-| **Nagram** | `xyz.nextalone.nagram` | Up to `v13.4.6` |
-| **Nagram X Turbo** | `nu.gpu.nagramxturbo` | Up to `v13.2.2` |
-| **Nagram XF** | `fork.risin42.nagramx` | Up to `v13.4.6` |
-| **Nekogram** | `tw.nekomimi.nekogram` | Up to `v13.4.6` |
-| **Nicegram** | `app.nicegram` | Up to `v1.66.1` |
-| **Nullgram** | `top.qwq2333.nullgram` | Up to `v13.4.0` |
-| **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.6.1` |
-| **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.4.6.2` |
-| **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.2` |
-| **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
+| :--- | :--- | :--- |
+| **AyuGram** | `com.radolyn.ayugram` | `13.1.1` |
+| **Cherrygram** | `uz.unnarsx.cherrygram` | `13.4.6` |
+| **entinyGram** | `ua.entaytion.entinygram` | `13.4.6` |
+| **exteraGram** | `com.exteragram.messenger` | `13.2.2` |
+| **Forkgram** | `org.forkgram.messenger` | `13.4.7.0` |
+| **Forkgram** `Beta` | `org.forkclient.messenger.beta` | `13.4.7.0` |
+| **Forkgram Classic** | `org.forkgram.classic` | `13.3.15.0` |
+| **Hihigram** | `app.hihigram.messenger` | `13.4.6` |
+| **iMe** | `com.iMe.android` | `13.4.6` |
+| **iMe** `Web` | `com.iMe.android.web` | `13.4.6` |
+| **Mercurygram** | `it.belloworld.mercurygram` | `13.4.6.0.1` |
+| **Momogram** | `momo.gram` | `13.4.6` |
+| **Nagram** | `xyz.nextalone.nagram` | `13.4.6` |
+| **Nagram X Turbo** | `nu.gpu.nagramxturbo` | `13.2.2` |
+| **Nagram XF** | `fork.risin42.nagramx` | `13.4.6` |
+| **Nekogram** | `tw.nekomimi.nekogram` | `13.4.6` |
+| **Nicegram** | `app.nicegram` | `1.66.1` |
+| **Nullgram** | `top.qwq2333.nullgram` | `13.4.0` |
+| **Plus Messenger** | `org.telegram.plus` | `13.4.6.1` |
+| **Telegraph** | `ir.ilmili.telegraph` | `13.4.6.2` |
+| **Turrit** | `org.telegram.group` | `1.9.0.5.2` |
+| **XPlus** | `com.xplus.messenger` | `13.3.2` |
 
-> Note: Dynamic DEX mapping and R8 signature adaptation keep all 25 official and third-party clients working across obfuscated Telegram updates.
-
----
-
-## 📦 Installation
-
-1. Install **LSPosed / Vector** supporting **Modern Xposed API 101+** on **Android 10+ (API 29+)**.
-2. Install **TeleVip Next** (`com.magiii.televipnext`).
-   - *If you previously used legacy `com.my.televip`, uninstall it first to avoid duplicate hooks.*
-3. Open **LSPosed Manager** → **Modules** → enable **TeleVip Next**.
-4. Select your Telegram client(s) in the module scope and force-stop/relaunch Telegram.
-5. Open Telegram **Settings** to access **TeleVip Next** settings.
+</details>
 
 ---
 
-## 🛠️ Architecture & Building
+## 📢 Community
 
-- **Target Requirements:** JDK 17, Android 10+ (`minSdk 29`), Modern Xposed API 101+ (`libxposed` 102)
-- **Hook Architecture:** Unified lock-free dispatchers (`OutgoingRpcPipeline`, `SendMessagePipeline`, `NotificationsPipeline`, `MessageBubblePipeline`) backed by compile-time compacted & `en.json`-deduplicated assets (`BundledJsonAssets`)
-- **Build & Test:**
-  ```bash
-  ./gradlew testDebugUnitTest assembleRelease
-  ```
-
----
-
-## 📢 Community & Updates
-
-- Telegram Channel: https://t.me/televipnext
-- Telegram Chat Group: https://t.me/televipnext_chat
-- Build & Assets Channel: https://t.me/televipnext_assets
-- Bug Report & Request Bot: https://t.me/televipnext_bot
-- Source Code: https://github.com/doandat943/TeleVip-Next-LSPosed
+| Channel / Bot | Purpose | Live Status |
+| :--- | :--- | :--- |
+| [@televipnext](https://t.me/televipnext) | Releases & Announcements | [![Channel](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ft.me%2Ftelevipnext&search=%3Cdiv%20class%3D%22tgme_page_extra%22%3E%28%5B%5Cd%20.%2CKkMm%5D%2B%29%5Cs%2Bsubscribers%3C%2Fdiv%3E&replace=%241&style=flat-square&logo=telegram&logoColor=white&label=Channel&color=26A5E4)](https://t.me/televipnext) |
+| [@televipnext_chat](https://t.me/televipnext_chat) | Discussion & Support | [![Chat Group](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ft.me%2Ftelevipnext_chat&search=%3Cdiv%20class%3D%22tgme_page_extra%22%3E%28%5B%5Cd%20.%2CKkMm%5D%2B%29%5Cs%2Bmembers&replace=%241&style=flat-square&logo=telegram&logoColor=white&label=Members&color=26A5E4)](https://t.me/televipnext_chat) [![Chat Online](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ft.me%2Ftelevipnext_chat&search=members%2C%20%28%5B%5Cd%20%5D%2B%29%20online&replace=%241%20online&style=flat-square&logo=telegram&logoColor=white&label=Online&color=34C759)](https://t.me/televipnext_chat) |
+| [@televipnext_assets](https://t.me/televipnext_assets) | CI Builds & Patched APKs | [![Assets](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ft.me%2Ftelevipnext_assets&search=%3Cdiv%20class%3D%22tgme_page_extra%22%3E%28%5B%5Cd%20.%2CKkMm%5D%2B%29%5Cs%2Bsubscribers%3C%2Fdiv%3E&replace=%241&style=flat-square&logo=telegram&logoColor=white&label=Assets&color=FF9F0A)](https://t.me/televipnext_assets) |
+| [@televipnext_bot](https://t.me/televipnext_bot) | Bug Reports & Feature Requests | [![Bot](https://img.shields.io/badge/Bot-Report%20%2F%20Request-8B5CF6?style=flat-square&logo=telegram&logoColor=white)](https://t.me/televipnext_bot) |
 
 ---
 
-## ⚠️ Disclaimer
+## 📈 Activity & Star History
 
-This module is provided for educational purposes only. Modifying client behavior may violate Telegram's Terms of Service. Use at your own risk.
+<div align="center">
+
+[![Commits/month](https://img.shields.io/github/commit-activity/m/doandat943/TeleVip-Next-LSPosed?style=flat-square&label=Commits%2Fmonth&color=0EA5E9)](https://github.com/doandat943/TeleVip-Next-LSPosed/commits) [![Forks](https://img.shields.io/github/forks/doandat943/TeleVip-Next-LSPosed?style=flat-square&color=64748B)](https://github.com/doandat943/TeleVip-Next-LSPosed/network/members) [![Contributors](https://img.shields.io/github/contributors/doandat943/TeleVip-Next-LSPosed?style=flat-square&color=2EA043)](https://github.com/doandat943/TeleVip-Next-LSPosed/graphs/contributors) [![Code Size](https://img.shields.io/github/languages/code-size/doandat943/TeleVip-Next-LSPosed?style=flat-square&label=Code%20Size&color=6D4CE6)](https://github.com/doandat943/TeleVip-Next-LSPosed) [![Issues](https://img.shields.io/github/issues/doandat943/TeleVip-Next-LSPosed?style=flat-square&color=F97316)](https://github.com/doandat943/TeleVip-Next-LSPosed/issues)
+
+<br />
+
+<a href="https://star-history.com/#doandat943/TeleVip-Next-LSPosed&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=doandat943/TeleVip-Next-LSPosed&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=doandat943/TeleVip-Next-LSPosed&type=Date" />
+    <img alt="Star History Chart" width="680" src="https://api.star-history.com/svg?repos=doandat943/TeleVip-Next-LSPosed&type=Date" />
+  </picture>
+</a>
+
+</div>
 
 ---
-
-## 📄 License
-
-Licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](./LICENSE).
 
 ## 🙏 Credits
 
-- Built upon [TeleVip-LSPosed](https://github.com/mustafa1dev/TeleVip-LSPosed) by [**@mustafa1dev**](https://github.com/mustafa1dev).
-- Developed & maintained by [**@doandat943**](https://github.com/doandat943).
-- **Contributors & Translations:**
-  - [**しらたま (@imshiratama)**](https://github.com/imshiratama) — Contributor (PR [#4](https://github.com/doandat943/TeleVip-Next-LSPosed/pull/4))
-  - [**@riolove1**](https://github.com/riolove1) — Japanese (`日本語`) localization
-  - [**@ronaldiputra09**](https://github.com/ronaldiputra09) — Indonesian (`Bahasa Indonesia`) localization
-- **Special Thanks:**
-  - **小囡囡** — Ideas
-  - **CarlosR7** — Tester
-  - **Crowdboy Web** — Helper
+<div align="center">
+  <a href="https://github.com/doandat943/TeleVip-Next-LSPosed/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=doandat943/TeleVip-Next-LSPosed" alt="Contributors" />
+  </a>
+</div>
+
+<br />
+
+| Role | Name |
+| :--- | :--- |
+| **Original Base** | [TeleVip-LSPosed](https://github.com/mustafa1dev/TeleVip-LSPosed) by [@mustafa1dev](https://github.com/mustafa1dev) |
+| **Maintainer** | [@doandat943](https://github.com/doandat943) |
+| **Contributors** | [@autokick](https://github.com/autokick) · [@RevealedSoulEven](https://github.com/RevealedSoulEven) · [@imshiratama](https://github.com/imshiratama) |
+| **Localizations** | [@riolove1](https://github.com/riolove1) (`ja`) · [@ronaldiputra09](https://github.com/ronaldiputra09) (`id`) · Georgi Zahariev (`bg`) |
+| **Ideas & Feedback** | 小囡囡 · Alireza Parsi · 妖裏妖氣的 妖 · Tse · Hoàng.MD · Near_link · memexploit · uu · youngvx1 · Gone · 飔 轻 · markant |
+| **Special Thanks** | CarlosR7 (`Tester`) · zolowod (`Tester`) · Crowdboy Web (`Helper`) · Takahashi Moriyasu (`Helper`) · turlinet (`Helper`) |
+
+---
+
+<p align="center">
+  <sub>Licensed under <a href="./LICENSE">GPL-3.0</a> · For educational use only; modifying client behavior may violate Telegram's Terms of Service.</sub>
+</p>

@@ -245,20 +245,62 @@ public class LocalizationTest {
         assertEquals("ja", contributorMeta.getAsJsonObject("riolove1").get("lang").getAsString());
         assertTrue(contributorMeta.has("imshiratama"));
         assertEquals("CreditsContributorRole", contributorMeta.getAsJsonObject("imshiratama").get("roleKey").getAsString());
+        assertTrue(contributorMeta.has("autokick"));
+        assertEquals("CreditsContributorRole", contributorMeta.getAsJsonObject("autokick").get("roleKey").getAsString());
+        assertTrue(contributorMeta.has("revealedsouleven"));
+        assertEquals("CreditsContributorRole", contributorMeta.getAsJsonObject("revealedsouleven").get("roleKey").getAsString());
 
         assertTrue(credits.has("specialThanks") && credits.get("specialThanks").isJsonArray());
         com.google.gson.JsonArray specialThanks = credits.getAsJsonArray("specialThanks");
-        assertEquals(3, specialThanks.size());
-        assertEquals("Crowdboy Web", specialThanks.get(0).getAsJsonObject().get("name").getAsString());
-        assertEquals("CreditsHelper", specialThanks.get(0).getAsJsonObject().get("roleKey").getAsString());
-        assertEquals("CarlosR7", specialThanks.get(1).getAsJsonObject().get("name").getAsString());
-        assertEquals("CreditsTester", specialThanks.get(1).getAsJsonObject().get("roleKey").getAsString());
-        assertEquals("\u5c0f\u56e1\u56e1", specialThanks.get(2).getAsJsonObject().get("name").getAsString());
-        assertEquals("CreditsIdeas", specialThanks.get(2).getAsJsonObject().get("roleKey").getAsString());
+        assertEquals(18, specialThanks.size());
+        Map<String, JsonObject> byName = new java.util.LinkedHashMap<>();
         for (JsonElement el : specialThanks) {
             JsonObject obj = el.getAsJsonObject();
             assertFalse("specialThanks entry must not define url", obj.has("url"));
             assertFalse("specialThanks entry must not define handle", obj.has("handle"));
+            assertTrue("specialThanks entry must define non-blank name",
+                    obj.has("name") && !obj.get("name").getAsString().trim().isEmpty());
+            assertTrue("specialThanks entry must define roleKey or lang",
+                    obj.has("roleKey") || obj.has("lang"));
+            String name = obj.get("name").getAsString();
+            assertFalse("Duplicate specialThanks entry: " + name, byName.containsKey(name));
+            byName.put(name, obj);
+        }
+        assertTrue(byName.containsKey("Georgi Zahariev"));
+        assertEquals("bg", byName.get("Georgi Zahariev").get("lang").getAsString());
+
+        String[] helperNames = {"Crowdboy Web", "Takahashi Moriyasu", "turlinet"};
+        for (String name : helperNames) {
+            assertTrue("Missing CreditsHelper entry: " + name, byName.containsKey(name));
+            assertEquals("Unexpected roleKey for " + name,
+                    "CreditsHelper", byName.get(name).get("roleKey").getAsString());
+        }
+
+        String[] testerNames = {"CarlosR7", "zolowod"};
+        for (String name : testerNames) {
+            assertTrue("Missing CreditsTester entry: " + name, byName.containsKey(name));
+            assertEquals("Unexpected roleKey for " + name,
+                    "CreditsTester", byName.get(name).get("roleKey").getAsString());
+        }
+
+        String[] ideaNames = {
+                "\u5c0f\u56e1\u56e1",
+                "Alireza Parsi",
+                "\u5996\u88cf\u5996\u6c23\u7684 \u5996",
+                "Tse",
+                "Ho\u00e0ng.MD",
+                "Near_link",
+                "memexploit",
+                "uu",
+                "youngvx1",
+                "Gone",
+                "\u98d4 \u8f7b",
+                "markant"
+        };
+        for (String name : ideaNames) {
+            assertTrue("Missing CreditsIdeas entry: " + name, byName.containsKey(name));
+            assertEquals("Unexpected roleKey for " + name,
+                    "CreditsIdeas", byName.get(name).get("roleKey").getAsString());
         }
 
         assertReferencedKeysExist(credits, enJson);

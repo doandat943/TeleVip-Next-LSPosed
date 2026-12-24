@@ -66,13 +66,34 @@
     },
     "imshiratama": {
       "roleKey": "CreditsContributorRole"
+    },
+    "autokick": {
+      "roleKey": "CreditsContributorRole"
+    },
+    "revealedsouleven": {
+      "roleKey": "CreditsContributorRole"
     }
   },
   "specialThanks": [
     {
+      "name": "Georgi Zahariev",
+      "lang": "bg",
+      "avatarBg": "#FF9F0A"
+    },
+    {
       "name": "Crowdboy Web",
       "roleKey": "CreditsHelper",
       "avatarBg": "#0EA5E9"
+    },
+    {
+      "name": "Takahashi Moriyasu",
+      "roleKey": "CreditsHelper",
+      "avatarBg": "#EA580C"
+    },
+    {
+      "name": "turlinet",
+      "roleKey": "CreditsHelper",
+      "avatarBg": "#3B82F6"
     },
     {
       "name": "CarlosR7",
@@ -80,9 +101,69 @@
       "avatarBg": "#34C759"
     },
     {
+      "name": "zolowod",
+      "roleKey": "CreditsTester",
+      "avatarBg": "#16A34A"
+    },
+    {
       "name": "小囡囡",
       "roleKey": "CreditsIdeas",
       "avatarBg": "#AF52DE"
+    },
+    {
+      "name": "Alireza Parsi",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#2A85FF"
+    },
+    {
+      "name": "妖裏妖氣的 妖",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#E11D48"
+    },
+    {
+      "name": "Tse",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#0D9488"
+    },
+    {
+      "name": "Hoàng.MD",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#2563EB"
+    },
+    {
+      "name": "Near_link",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#0284C7"
+    },
+    {
+      "name": "memexploit",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#9333EA"
+    },
+    {
+      "name": "uu",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#F59E0B"
+    },
+    {
+      "name": "youngvx1",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#10B981"
+    },
+    {
+      "name": "Gone",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#7C3AED"
+    },
+    {
+      "name": "飔 轻",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#D97706"
+    },
+    {
+      "name": "markant",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#14B8A6"
     }
   ]
 }
