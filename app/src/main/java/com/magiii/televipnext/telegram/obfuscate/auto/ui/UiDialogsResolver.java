@@ -860,7 +860,8 @@ public final class UiDialogsResolver {
                 if (ref.ownerDesc.startsWith("Lorg/telegram/ui/Components/")
                         && ("V".equals(ref.returnDesc) || ref.ownerDesc.equals(ref.returnDesc))
                         && ref.paramDescs.length == 1
-                        && ref.paramDescs[0].startsWith("Lorg/telegram/ui/ActionBar/")) {
+                        && ref.paramDescs[0].startsWith("Lorg/telegram/ui/ActionBar/")
+                        && isActionBarMenuSubItem(scanner, ref.paramDescs[0], menuItemDesc)) {
                     itemOptionsDesc = ref.ownerDesc;
                     addViewName = ref.name;
                     subItemDesc = ref.paramDescs[0];
@@ -889,7 +890,8 @@ public final class UiDialogsResolver {
                             && ref.paramDescs[0].startsWith("L")
                             && !ref.paramDescs[0].startsWith("Ljava/")
                             && !ref.paramDescs[0].startsWith("Landroid/")
-                            && scanner.isSubclassOf(ref.paramDescs[0], "Landroid/widget/FrameLayout;")) {
+                            && scanner.isSubclassOf(ref.paramDescs[0], "Landroid/widget/FrameLayout;")
+                            && isActionBarMenuSubItem(scanner, ref.paramDescs[0], menuItemDesc)) {
                         addViewName = ref.name;
                         subItemDesc = ref.paramDescs[0];
                         break;
@@ -927,7 +929,7 @@ public final class UiDialogsResolver {
                                 if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
                                         && !rf.typeDesc.startsWith("Landroid/") && !rf.typeDesc.startsWith("Ljava/")
                                         && scanner.isSubclassOf(rf.typeDesc, "Landroid/widget/FrameLayout;")
-                                        && isActionBarMenuSubItem(scanner, rf.typeDesc)) {
+                                        && isActionBarMenuSubItem(scanner, rf.typeDesc, menuItemDesc)) {
                                     subItemFieldName = rf.name;
                                     subItemDesc = rf.typeDesc;
                                     break;
@@ -1196,15 +1198,23 @@ public final class UiDialogsResolver {
         }
     }
 
-    private static boolean isActionBarMenuSubItem(DexScanner scanner, String desc) {
+    private static boolean isActionBarMenuSubItem(DexScanner scanner, String desc, String menuItemDesc) {
+        if (desc == null || desc.equals(menuItemDesc)) return false;
         int csVoid = 0;
         boolean hasDrawable = false;
+        boolean hasIntCharSeq = false;
         for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
-            if ("Ljava/lang/CharSequence;".equals(m.paramDescs[0])) csVoid++;
-            else if ("Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) hasDrawable = true;
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 1) {
+                if ("Ljava/lang/CharSequence;".equals(m.paramDescs[0])) csVoid++;
+                else if ("Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) hasDrawable = true;
+            } else if (m.paramDescs.length == 2
+                    && (("I".equals(m.paramDescs[0]) && "Ljava/lang/CharSequence;".equals(m.paramDescs[1]))
+                            || ("Ljava/lang/CharSequence;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])))) {
+                hasIntCharSeq = true;
+            }
         }
-        return csVoid >= 2 && hasDrawable;
+        return csVoid >= 2 && (hasDrawable || hasIntCharSeq);
     }
 
     private static boolean isFilterTabsAddTabSig(DexScanner.MethodInfo m) {

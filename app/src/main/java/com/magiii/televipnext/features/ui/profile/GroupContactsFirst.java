@@ -53,7 +53,7 @@ public final class GroupContactsFirst {
     static final int CONTACTS_CACHE_MAX_ENTRIES = 64;
 
     private static final String TL_CHANNELS_GET_PARTICIPANTS =
-            "org.telegram.tgnet.TLRPC$TL_channels_getParticipants";
+            ClassNames.TL_CHANNELS_GET_PARTICIPANTS;
     private static final String TL_CHANNEL_PARTICIPANTS_CONTACTS =
             "org.telegram.tgnet.TLRPC$TL_channelParticipantsContacts";
     private static final String TL_CHANNELS_CHANNEL_PARTICIPANTS =
@@ -196,9 +196,14 @@ public final class GroupContactsFirst {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
                                 if (!isEnabled() || param.args == null || param.args.length < 2) return;
-                                if (param.args[1] == null) return;
+                                Object chatInfoArg = param.args[param.args.length - 1];
+                                if (chatInfoArg == null) return;
+                                Object sortedArg = param.args[0];
+                                if (param.args.length == 3 && asIntegerList(sortedArg) == null) {
+                                    sortedArg = param.args[1];
+                                }
                                 try {
-                                    applyOnSetChatInfo(param.args[0], param.args[1]);
+                                    applyOnSetChatInfo(sortedArg, chatInfoArg);
                                 } catch (Throwable t) {
                                     Logger.e(t);
                                 }
@@ -435,7 +440,7 @@ public final class GroupContactsFirst {
         if (mc == null || mc.getMessagesControllerObject() == null) return;
 
         Predicate<Object> isContact = p -> isContactParticipant(mc, p);
-        List<Integer> sortedUsers = rawSorted instanceof List<?> ? (List<Integer>) rawSorted : null;
+        List<Integer> sortedUsers = asIntegerList(rawSorted);
         if (sortedUsers != null && !sortedUsers.isEmpty()) {
             reorderSortedIndicesContactsFirst(sortedUsers, participants, isContact);
             int contactCount = countContactIndices(sortedUsers, participants, isContact);
@@ -445,6 +450,19 @@ public final class GroupContactsFirst {
             int contactCount = countContactParticipants(participants, isContact);
             GroupContactsSectionRenderer.recordSectionCounts(chatInfo, contactCount, participants.size());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Integer> asIntegerList(Object raw) {
+        if (!(raw instanceof List<?>)) return null;
+        List<?> list = (List<?>) raw;
+        for (int i = 0; i < list.size(); i++) {
+            Object item = list.get(i);
+            if (item != null) {
+                return item instanceof Integer ? (List<Integer>) list : null;
+            }
+        }
+        return (List<Integer>) list;
     }
 
     private static int safeSelectedAccount() {
@@ -858,20 +876,29 @@ public final class GroupContactsFirst {
 
     private static Method findSetChatInfoMethod(Class<?> smlCls, String mapped, Class<?> chatFullRuntimeCls) {
         if (smlCls == null) return null;
+        Method threeArgFallback = null;
         for (Class<?> c = smlCls; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length != 2 || pt[0] != ArrayList.class || !pt[1].isAssignableFrom(chatFullRuntimeCls)) {
+                if (!((mapped != null && mapped.equals(m.getName())) || "setChatInfo".equals(m.getName()))) {
                     continue;
                 }
-                if ((mapped != null && mapped.equals(m.getName())) || "setChatInfo".equals(m.getName())) {
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 2 && pt[0] == ArrayList.class && pt[1].isAssignableFrom(chatFullRuntimeCls)) {
                     m.setAccessible(true);
                     return m;
                 }
+                if (threeArgFallback == null
+                        && pt.length == 3
+                        && pt[0] == ArrayList.class
+                        && pt[1] == ArrayList.class
+                        && pt[2].isAssignableFrom(chatFullRuntimeCls)) {
+                    m.setAccessible(true);
+                    threeArgFallback = m;
+                }
             }
         }
-        return null;
+        return threeArgFallback;
     }
 
     private static Object readObjectField(Object target, String name) {

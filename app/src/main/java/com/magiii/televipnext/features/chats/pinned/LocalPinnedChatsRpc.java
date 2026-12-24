@@ -54,7 +54,7 @@ final class LocalPinnedChatsRpc {
             if (!Modifier.isStatic(m.getModifiers())
                     && m.getReturnType() == int.class && m.getParameterCount() == 9) {
                 Class<?>[] p = m.getParameterTypes();
-                if (p[0] == tlObjCls && p[1] == reqDelCls
+                if (tlObjCls.isAssignableFrom(p[0]) && p[1] == reqDelCls
                         && p[5] == int.class && p[6] == int.class
                         && p[7] == int.class && p[8] == boolean.class) {
                     m.setAccessible(true);

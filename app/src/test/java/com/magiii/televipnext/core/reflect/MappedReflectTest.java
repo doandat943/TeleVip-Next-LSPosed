@@ -19,6 +19,10 @@ public class MappedReflectTest {
 
     private static final class ChildSample extends BaseSample {
         private Object payload = "hello";
+        private byte smallByte = 1;
+        private short smallShort = 2;
+        private char smallChar = 3;
+        private long wideLong = 4L;
 
         @SuppressWarnings("unused")
         private String greet(String name) {
@@ -44,12 +48,20 @@ public class MappedReflectTest {
         assertEquals("hello", MappedReflect.getObject(sample, "NonExistentClass", "payload"));
 
         assertTrue(MappedReflect.setInt(sample, "NonExistentClass", "count", 15));
+        assertTrue(MappedReflect.setInt(sample, "NonExistentClass", "smallByte", 12));
+        assertTrue(MappedReflect.setInt(sample, "NonExistentClass", "smallShort", 300));
+        assertTrue(MappedReflect.setInt(sample, "NonExistentClass", "smallChar", 65));
+        assertTrue(MappedReflect.setInt(sample, "NonExistentClass", "wideLong", 900));
         assertTrue(MappedReflect.setLong(sample, "NonExistentClass", "dialogId", -100999L));
         assertTrue(MappedReflect.setBoolean(sample, "NonExistentClass", "active", false));
         assertTrue(MappedReflect.setObject(sample, "NonExistentClass", "title", "Updated"));
         assertFalse(MappedReflect.setInt(sample, "NonExistentClass", "missingField", 1));
 
         assertEquals(15, MappedReflect.getInt(sample, "NonExistentClass", "count"));
+        assertEquals((byte) 12, sample.smallByte);
+        assertEquals((short) 300, sample.smallShort);
+        assertEquals((char) 65, sample.smallChar);
+        assertEquals(900L, sample.wideLong);
         assertEquals(-100999L, MappedReflect.getLong(sample, "NonExistentClass", "dialogId"));
         assertFalse(MappedReflect.getBoolean(sample, "NonExistentClass", "active"));
         assertEquals("Updated", MappedReflect.getString(sample, "NonExistentClass", "title"));

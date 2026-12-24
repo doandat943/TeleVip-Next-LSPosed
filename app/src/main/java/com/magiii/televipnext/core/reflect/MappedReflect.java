@@ -337,8 +337,17 @@ public final class MappedReflect {
         Field f = resolveField(target.getClass(), classKey, rawFieldName);
         if (f == null) return false;
         try {
-            if (f.getType() == int.class) {
+            Class<?> t = f.getType();
+            if (t == int.class) {
                 f.setInt(target, value);
+            } else if (t == byte.class) {
+                f.setByte(target, (byte) value);
+            } else if (t == short.class) {
+                f.setShort(target, (short) value);
+            } else if (t == char.class) {
+                f.setChar(target, (char) value);
+            } else if (t == long.class) {
+                f.setLong(target, value);
             } else {
                 f.set(target, value);
             }

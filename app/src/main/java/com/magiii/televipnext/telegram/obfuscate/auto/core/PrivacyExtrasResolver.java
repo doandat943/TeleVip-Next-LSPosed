@@ -1387,7 +1387,24 @@ public final class PrivacyExtrasResolver {
                         return true;
                     }
                 }
-                return false;
+                // Telegram 13.5+ migrated ChatGreetingsView to ThemeBind (addColorKeys) and dropped paintChatActionBackground.
+                boolean hasAddColorKeys = false;
+                boolean hasSetStickerStr = false;
+                boolean hasSetStickerDoc = false;
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic) continue;
+                    if ("addColorKeys".equals(m.name) && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 1 && "Ljava/util/HashSet;".equals(m.paramDescs[0])) {
+                        hasAddColorKeys = true;
+                    } else if ("setSticker".equals(m.name) && "V".equals(m.returnDesc) && m.paramDescs.length == 1) {
+                        if ("Ljava/lang/String;".equals(m.paramDescs[0])) {
+                            hasSetStickerStr = true;
+                        } else if (m.paramDescs[0].contains("Document")) {
+                            hasSetStickerDoc = true;
+                        }
+                    }
+                }
+                return hasAddColorKeys && hasSetStickerStr && hasSetStickerDoc;
             });
         }
         if (greetDesc != null) {

@@ -80,6 +80,7 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x2c800be5, ClassNames.TL_CONTACTS_IMPORT_CONTACTS);
         ctorTargets.put(0x2e2e8734, "org.telegram.tgnet.TLRPC$TL_contacts_block");
         ctorTargets.put(0x68cc1411, "org.telegram.tgnet.TLRPC$TL_contacts_block");
+        ctorTargets.put(0x74cf44fe, "org.telegram.tgnet.TLRPC$TL_contacts_block");
         ctorTargets.put(0x6126a43c, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0xf2c4f24d, ClassNames.TL_CHANNELS_SEARCH_POSTS);
         ctorTargets.put(0xa677244f, ClassNames.TL_AUTH_SEND_CODE);
@@ -199,6 +200,15 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x92ceddd4, ClassNames.TL_MESSAGES_CREATE_CHAT);
         ctorTargets.put(0x91006707, ClassNames.TL_CHANNELS_CREATE_CHANNEL);
         ctorTargets.put(0x3d5fb10f, ClassNames.TL_CHANNELS_CREATE_CHANNEL);
+        ctorTargets.put(0xe894ad4d, ClassNames.TL_AUTH_ACCEPT_LOGIN_TOKEN);
+        ctorTargets.put(0x3e72ba19, ClassNames.TL_AUTH_LOG_OUT);
+        ctorTargets.put(0x32d439a4, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_SERVICE);
+        ctorTargets.put(0x6c750de1, ClassNames.TL_MESSAGES_SEND_QUICK_REPLY_MESSAGES);
+        ctorTargets.put(0xbd38850a, ClassNames.TL_MESSAGES_SEND_SCHEDULED_MESSAGES);
+        ctorTargets.put(0x10ea6184, ClassNames.TL_MESSAGES_SEND_VOTE);
+        ctorTargets.put(0x418d4e0b, ClassNames.TL_ACCOUNT_DELETE_ACCOUNT);
+        ctorTargets.put(0xdf77f3bc, ClassNames.TL_ACCOUNT_RESET_AUTHORIZATION);
+        ctorTargets.put(0x77ced9d0, ClassNames.TL_CHANNELS_GET_PARTICIPANTS);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -330,6 +340,7 @@ public final class TgnetConstructorResolver {
                 }
             }
         }
+        resolveTlgenMethodClasses(ctx, scanner, ctorTargets.values());
 
         // Resolve TLRPC$Updates base class and fields (updates, update)
         String rawUpdatesDesc = DexScanner.javaToDesc(ClassNames.TLRPC_UPDATES);
@@ -1686,6 +1697,41 @@ public final class TgnetConstructorResolver {
                 }
             }
         }
+    }
+
+    private static void resolveTlgenMethodClasses(
+            MappingContext ctx, DexScanner scanner, java.util.Collection<String> keys) {
+        if (keys == null || keys.isEmpty()) return;
+        for (String key : keys) {
+            if (key == null || key.startsWith("_") || ctx.classMap.containsKey(key)) continue;
+            if (MappingContext.hasClass(scanner, DexScanner.javaToDesc(key))) continue;
+            String cand = toTlgenMethodDesc(key);
+            if (cand != null && MappingContext.hasClass(scanner, cand)) {
+                ctx.addClass(key, cand);
+            }
+        }
+    }
+
+    /**
+     * Derives the Telegram 13.5+ {@code org.telegram.tlgen.TLMethod_<ns>_<name>} descriptor for a
+     * legacy {@code TLRPC$TL_<ns>_<name>} or {@code tl.TL_<ns>$<name>} RPC class name.
+     */
+    static String toTlgenMethodDesc(String logicalClassName) {
+        if (logicalClassName == null) return null;
+        String suffix = null;
+        if (logicalClassName.startsWith("org.telegram.tgnet.TLRPC$TL_")) {
+            suffix = logicalClassName.substring("org.telegram.tgnet.TLRPC$TL_".length());
+        } else if (logicalClassName.startsWith("org.telegram.tgnet.tl.TL_")) {
+            String rest = logicalClassName.substring("org.telegram.tgnet.tl.TL_".length());
+            int dol = rest.indexOf('$');
+            if (dol > 0 && dol + 1 < rest.length()) {
+                String ns = rest.substring(0, dol);
+                String name = rest.substring(dol + 1);
+                suffix = name.startsWith("TL_") ? name.substring(3) : (ns + "_" + name);
+            }
+        }
+        if (suffix == null || suffix.isEmpty()) return null;
+        return "Lorg/telegram/tlgen/TLMethod_" + suffix + ";";
     }
 
     private static void resolveTlBinaryCodecSymbols(

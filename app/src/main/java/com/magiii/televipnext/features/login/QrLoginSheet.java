@@ -571,30 +571,23 @@ public final class QrLoginSheet {
         Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
         Class<?> reqDelCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
         if (tlObjCls != null && reqDelCls != null) {
-            Method m3 = ReflectHelper.findMethodExactIfExists(
-                    cm.getClass(), "sendRequest", tlObjCls, reqDelCls, int.class);
-            if (m3 != null) {
-                try {
-                    Object res = m3.invoke(cm, tlReq, delegate, flags);
-                    if (res instanceof Integer) return (Integer) res;
-                } catch (Throwable t) {
-                    Logger.e(t);
+            for (Method m : cm.getClass().getDeclaredMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) || !"sendRequest".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 3 && pt[0].isInstance(tlReq) && pt[1].isInstance(delegate) && pt[2] == int.class) {
+                    try {
+                        m.setAccessible(true);
+                        Object res = m.invoke(cm, tlReq, delegate, flags);
+                        if (res instanceof Integer) return (Integer) res;
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                    break;
                 }
             }
         }
-        Method m2 = (tlObjCls != null && reqDelCls != null)
-                ? ReflectHelper.findMethodExactIfExists(cm.getClass(), "sendRequest", tlObjCls, reqDelCls)
-                : null;
-        if (m2 != null) {
-            try {
-                Object res = m2.invoke(cm, tlReq, delegate);
-                if (res instanceof Integer) return (Integer) res;
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-        ConnectionsManager.getInstance(account).sendRequest(tlReq, delegate);
-        return -1;
+        int reqId = ConnectionsManager.getInstance(account).sendRequestWithId(tlReq, delegate);
+        return reqId >= 0 ? reqId : -1;
     }
 
     private static void cancelRequestQuiet(Object cm, int reqId) {

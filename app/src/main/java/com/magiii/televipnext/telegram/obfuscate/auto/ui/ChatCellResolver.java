@@ -1332,6 +1332,38 @@ public final class ChatCellResolver {
             }
             return hasMsgObj && hasIr && slCount >= 2;
         });
+        if (actionDesc == null) {
+            // Telegram 13.5+ moved ImageReceiver/StaticLayout out of ChatActionCell into a delegate.
+            // Match the remaining BaseCell subclass with MessageObject field(s), setMessageObject(MO, Z), onDraw, onMeasure.
+            actionDesc = scanner.findClassByPredicate(null, baseCellDesc, (desc, fields, methods) -> {
+                if (desc.equals(chatMsgCellDesc) || desc.equals(dialogCellDesc)) return false;
+                boolean hasMsgObj = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (!f.isStatic && msgObjDesc.equals(f.typeDesc)) {
+                        hasMsgObj = true;
+                        break;
+                    }
+                }
+                if (!hasMsgObj) return false;
+                boolean hasSetMsg2 = false;
+                boolean hasOnDraw = false;
+                boolean hasOnMeasure = false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic) continue;
+                    if ("V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && msgObjDesc.equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                        hasSetMsg2 = true;
+                    } else if ("onDraw".equals(m.name) && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 1 && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])) {
+                        hasOnDraw = true;
+                    } else if ("onMeasure".equals(m.name) && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 2 && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])) {
+                        hasOnMeasure = true;
+                    }
+                }
+                return hasSetMsg2 && hasOnDraw && hasOnMeasure;
+            });
+        }
         if (actionDesc != null) {
             ctx.addClass(ClassNames.CHAT_ACTION_CELL, actionDesc);
         }
@@ -1721,6 +1753,16 @@ public final class ChatCellResolver {
                     if (seenApply && ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc)) {
                         hasGradient = ref.name;
                         break;
+                    }
+                }
+                if (hasGradient == null && themeDesc != null) {
+                    for (DexScanner.MethodRef ref : selfCalls) {
+                        if (ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc)
+                                && !scanner.getCalledMethodsInMethod(
+                                        chatMsgCellDesc, ref.name, ref.paramDescs, themeDesc).isEmpty()) {
+                            hasGradient = ref.name;
+                            break;
+                        }
                     }
                 }
             }

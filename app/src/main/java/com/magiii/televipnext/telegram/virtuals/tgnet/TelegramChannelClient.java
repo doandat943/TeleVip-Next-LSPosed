@@ -1204,22 +1204,10 @@ public final class TelegramChannelClient {
     private static int sendMtprotoRequest(Object connMgr, Object req, Object delegate) {
         if (connMgr == null || req == null || delegate == null) return -1;
         try {
-            Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-            Class<?> delCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
+            int reqId = new ConnectionsManager(connMgr).sendRequestWithId(req, delegate);
+            if (reqId >= 0) return reqId;
             String sendName = Obfuscate.getMethodName("ConnectionsManager", "sendRequest");
-            Method m = null;
-            if (tlObjCls != null && delCls != null) {
-                m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), sendName, tlObjCls, delCls);
-                if (m == null && !"sendRequest".equals(sendName)) {
-                    m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), "sendRequest", tlObjCls, delCls);
-                }
-            }
-            if (m == null) {
-                Object res = ReflectHelper.callMethod(connMgr, sendName, req, delegate);
-                return res instanceof Integer ? (Integer) res : 0;
-            }
-            m.setAccessible(true);
-            Object res = m.invoke(connMgr, req, delegate);
+            Object res = ReflectHelper.callMethod(connMgr, sendName, req, delegate);
             return res instanceof Integer ? (Integer) res : 0;
         } catch (Throwable t) {
             Logger.e(t);

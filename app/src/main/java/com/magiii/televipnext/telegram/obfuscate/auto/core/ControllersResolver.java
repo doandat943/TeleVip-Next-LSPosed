@@ -61,6 +61,9 @@ public final class ControllersResolver {
                 || !MappingContext.hasFieldNamed(scanner, tlMsgRawDesc, "id")
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_OBJECT))
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_UPDATE_DELETE_MESSAGES));
+        boolean tlMethodsMoved = !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_ACCOUNT_UPDATE_STATUS))
+                || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_READ_HISTORY))
+                || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_GET_DIALOGS));
         String tlObjectDescEarly = TgnetCoreResolver.extractConnectionsManagerTypes(ctx, scanner);
         if (tgnetObfuscated) {
             TgnetCoreResolver.resolveObfuscatedTgnetBase(ctx, scanner, msgObjDesc, chatActDesc);
@@ -71,7 +74,7 @@ public final class ControllersResolver {
             tlObjectDesc = tlObjectDescEarly;
         }
         String sponsoredReqDescHint = null;
-        if (tgnetObfuscated) {
+        if (tgnetObfuscated || tlMethodsMoved) {
             sponsoredReqDescHint = TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
         }
         if (!ctx.fieldMap.containsKey("TLRPC$TL_updateDialogFilterOrder#order")) {
@@ -581,7 +584,9 @@ public final class ControllersResolver {
                         && "J".equals(m.paramDescs[3]) && "Z".equals(m.paramDescs[4])
                         && "I".equals(m.paramDescs[5]) && "Z".equals(m.paramDescs[6])
                         && "J".equals(m.paramDescs[7])
-                        && (tlObjectDesc.equals(m.paramDescs[8]) || tgnetObfuscated)
+                        && (tlObjectDesc.equals(m.paramDescs[8])
+                                || scanner.isSubclassOf(m.paramDescs[8], tlObjectDesc)
+                                || tgnetObfuscated)
                         && "I".equals(m.paramDescs[9]) && "Z".equals(m.paramDescs[10])
                         && "I".equals(m.paramDescs[11])) {
                     if (bestDel == null || m.getInsnsSize() > bestDel.getInsnsSize()) {

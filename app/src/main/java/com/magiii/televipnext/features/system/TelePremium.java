@@ -310,14 +310,26 @@ public class TelePremium {
                     Boolean.FALSE, int.class, int.class));
 
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            hookLocalPremiumScopeMethod(resolveScopedMethod(
+            Method caFloodM = resolveScopedMethod(
                     chatCls, "ChatActivity", "showPremiumFloodWaitBulletin",
-                    Boolean.FALSE, void.class, boolean.class));
+                    Boolean.FALSE, void.class, boolean.class);
+            if (caFloodM == null) {
+                caFloodM = resolveScopedMethod(
+                        chatCls, "ChatActivity", "showPremiumFloodWaitBulletin",
+                        Boolean.FALSE, void.class, boolean.class, boolean.class);
+            }
+            hookLocalPremiumScopeMethod(caFloodM);
 
             Class<?> sdcCls = ClassLoad.getClass(ClassNames.SEARCH_DOWNLOADS_CONTAINER, Utils.classLoader, false);
-            hookLocalPremiumScopeMethod(resolveScopedMethod(
+            Method sdcFloodM = resolveScopedMethod(
                     sdcCls, "SearchDownloadsContainer", "showPremiumFloodWaitBulletin",
-                    Boolean.FALSE, void.class, boolean.class));
+                    Boolean.FALSE, void.class, boolean.class);
+            if (sdcFloodM == null) {
+                sdcFloodM = resolveScopedMethod(
+                        sdcCls, "SearchDownloadsContainer", "showPremiumFloodWaitBulletin",
+                        Boolean.FALSE, void.class, boolean.class, boolean.class);
+            }
+            hookLocalPremiumScopeMethod(sdcFloodM);
             hookLocalPremiumScopeMethod(resolveScopedMethod(
                     sdcCls, "SearchDownloadsContainer", "checkItemsFloodWait",
                     Boolean.FALSE, void.class));

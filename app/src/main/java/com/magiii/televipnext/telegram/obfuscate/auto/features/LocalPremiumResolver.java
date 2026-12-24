@@ -206,22 +206,35 @@ public final class LocalPremiumResolver {
             String ucDesc, String isPremMethod) {
         for (DexScanner.MethodInfo m : methods) {
             if (!m.isStatic && "V".equals(m.returnDesc)
-                    && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])
+                    && (m.paramDescs.length == 1 || m.paramDescs.length == 2)
+                    && "Z".equals(m.paramDescs[0])
+                    && (m.paramDescs.length == 1 || "Z".equals(m.paramDescs[1]))
                     && "showPremiumFloodWaitBulletin".equals(m.name)) {
                 return m.name;
             }
         }
+        String twoArgFallback = null;
         for (DexScanner.MethodInfo m : methods) {
-            if (m.isStatic || !"V".equals(m.returnDesc)
-                    || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) continue;
-            int sz = m.getInsnsSize();
-            if (sz < 100 || sz > 450) continue;
-            if (callsUserConfigIsPremium(scanner, desc, m, ucDesc, isPremMethod)
-                    && callsMethod(scanner, desc, m, "Ljava/lang/System;", "currentTimeMillis")) {
-                return m.name;
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                int sz = m.getInsnsSize();
+                if (sz < 100 || sz > 450) continue;
+                if (callsUserConfigIsPremium(scanner, desc, m, ucDesc, isPremMethod)
+                        && callsMethod(scanner, desc, m, "Ljava/lang/System;", "currentTimeMillis")) {
+                    return m.name;
+                }
+            } else if (twoArgFallback == null && m.paramDescs.length == 2
+                    && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                // Telegram 13.5+ added a second boolean param to showPremiumFloodWaitBulletin(Z, Z)
+                int sz = m.getInsnsSize();
+                if (sz < 100 || sz > 450) continue;
+                if (callsUserConfigIsPremium(scanner, desc, m, ucDesc, isPremMethod)
+                        && callsMethod(scanner, desc, m, "Ljava/lang/System;", "currentTimeMillis")) {
+                    twoArgFallback = m.name;
+                }
             }
         }
-        return null;
+        return twoArgFallback;
     }
 
     private static String findCheckItemsFloodWait(

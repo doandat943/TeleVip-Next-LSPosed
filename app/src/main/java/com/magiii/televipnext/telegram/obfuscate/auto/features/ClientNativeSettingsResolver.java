@@ -123,13 +123,14 @@ public final class ClientNativeSettingsResolver {
                 String ghostAct = "Ltw/nekomimi/nekogram/settings/GhostModeActivity;";
                 if (!MappingContext.hasClass(scanner, ghostAct)) {
                     String cand = MappingContext.findClassByStringsWithFallback(
-                            scanner, nekoPkg, null,
+                            scanner, nekoPkg, baseFragmentDesc,
                             "sendReadMessagePackets", "sendOnlinePackets", "sendUploadProgress");
-                    if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
-                        ghostAct = cand;
-                    } else {
-                        ghostAct = null;
+                    if (cand == null) {
+                        cand = findSubclassByStrings(
+                                scanner, baseFragmentDesc,
+                                "sendReadMessagePackets", "sendOnlinePackets", "sendUploadProgress");
                     }
+                    ghostAct = cand;
                 }
                 if (ghostAct != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);

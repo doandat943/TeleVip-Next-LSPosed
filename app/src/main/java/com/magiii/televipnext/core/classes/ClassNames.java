@@ -197,6 +197,7 @@ public class ClassNames {
     public static final String TL_OUTBOX_READ_DATE = "org.telegram.tgnet.TLRPC$TL_outboxReadDate";
     public static final String TL_BOOL_TRUE = "org.telegram.tgnet.TLRPC$TL_boolTrue";
     public static final String TL_CHANNELS_LEAVE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_leaveChannel";
+    public static final String TL_CHANNELS_GET_PARTICIPANTS = "org.telegram.tgnet.TLRPC$TL_channels_getParticipants";
     public static final String TL_MESSAGES_DELETE_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_deleteHistory";
     public static final String TL_CHANNELS_DELETE_PARTICIPANT_HISTORY = "org.telegram.tgnet.TLRPC$TL_channels_deleteParticipantHistory";
     public static final String TL_CHAT_ADMIN_RIGHTS = "org.telegram.tgnet.TLRPC$TL_chatAdminRights";

@@ -426,18 +426,23 @@ public final class ProfileResolver {
                 ctx.addField("ProfileActivity", "sortedUsers", sortedUsersField);
             }
 
-            // SharedMediaLayout#setChatInfo(ArrayList, TLRPC$ChatFull)V called at the end of updateOnlineCount
+            // SharedMediaLayout#setChatInfo(ArrayList, [ArrayList,] TLRPC$ChatFull)V called at the end of updateOnlineCount
             String setChatInfoOwner = null;
             String setChatInfoName = null;
             String setChatInfoChatFullDesc = chatFullDesc;
             for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                     profileDesc, updOnlineCount.name, updOnlineCount.paramDescs, null)) {
-                if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 2
+                boolean isTwoArg = mr.paramDescs.length == 2
                         && "Ljava/util/ArrayList;".equals(mr.paramDescs[0])
-                        && chatFullDesc.equals(mr.paramDescs[1])) {
+                        && chatFullDesc.equals(mr.paramDescs[1]);
+                boolean isThreeArg = mr.paramDescs.length == 3
+                        && "Ljava/util/ArrayList;".equals(mr.paramDescs[0])
+                        && "Ljava/util/ArrayList;".equals(mr.paramDescs[1])
+                        && chatFullDesc.equals(mr.paramDescs[2]);
+                if ("V".equals(mr.returnDesc) && (isTwoArg || isThreeArg)) {
                     setChatInfoOwner = mr.ownerDesc;
                     setChatInfoName = mr.name;
-                    setChatInfoChatFullDesc = mr.paramDescs[1];
+                    setChatInfoChatFullDesc = mr.paramDescs[mr.paramDescs.length - 1];
                     break;
                 }
             }
@@ -458,6 +463,22 @@ public final class ProfileResolver {
                     ctx.addField("ProfileActivity", "sharedMediaLayout", smlField);
                 }
                 resolveMembersAdapterTargets(ctx, scanner, setChatInfoOwner, setChatInfoChatFullDesc);
+            } else {
+                // Fallback for forks (e.g. Telegraph) where updateOnlineCount doesn't call the 2-arg setChatInfo directly.
+                String smlField = MappingContext.hasFieldNamed(scanner, profileDesc, "sharedMediaLayout")
+                        ? "sharedMediaLayout" : null;
+                String smlDesc = smlField != null ? null : ctx.resolvedDescOrRaw(ClassNames.SHARED_MEDIA_LAYOUT);
+                if (smlField != null) {
+                    for (DexScanner.FieldInfo f : scanner.getFields(profileDesc)) {
+                        if (!f.isStatic && smlField.equals(f.name)) {
+                            smlDesc = f.typeDesc;
+                            break;
+                        }
+                    }
+                }
+                if (smlDesc != null && MappingContext.hasClass(scanner, smlDesc)) {
+                    resolveMembersAdapterTargets(ctx, scanner, smlDesc, chatFullDesc);
+                }
             }
         }
 
@@ -471,10 +492,13 @@ public final class ProfileResolver {
                     continue;
                 }
                 boolean loadsChannelParticipants = false;
+                String getPartDesc = ctx.resolvedDescOrRaw(ClassNames.TL_CHANNELS_GET_PARTICIPANTS);
                 for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
                     if ("<init>".equals(mr.name)
                             && ("Lorg/telegram/tgnet/TLRPC$TL_channelParticipantsRecent;".equals(mr.ownerDesc)
-                                    || "Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;".equals(mr.ownerDesc))) {
+                                    || "Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;".equals(mr.ownerDesc)
+                                    || "Lorg/telegram/tlgen/TLMethod_channels_getParticipants;".equals(mr.ownerDesc)
+                                    || (getPartDesc != null && getPartDesc.equals(mr.ownerDesc)))) {
                         loadsChannelParticipants = true;
                         break;
                     }
@@ -518,7 +542,9 @@ public final class ProfileResolver {
             for (DexScanner.FieldInfo f : fields) {
                 if (f.isStatic) continue;
                 if (smlOwnerDesc.equals(f.typeDesc)) hasSml = true;
-                if (chatFullDesc.equals(f.typeDesc)) {
+                boolean matchesChatFull = chatFullDesc.equals(f.typeDesc)
+                        || scanner.isAssignableTo(f.typeDesc, chatFullDesc);
+                if (matchesChatFull) {
                     hasChatFull = true;
                     if (cfField == null) cfField = f.name;
                 }

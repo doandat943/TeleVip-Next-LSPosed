@@ -41,8 +41,20 @@ public final class TgnetCoreResolver {
             ctx.addMethod(MappingKeys.OWNER_CONNECTIONS_MANAGER, MappingKeys.METHOD_GET_INSTANCE, cmGetInst);
         }
         ctx.addMethod("ConnectionsManager", "sendRequestInternal", bestSendReq.name);
-        String tlObjDesc = bestSendReq.paramDescs[0];
+        String sendReqParam0 = bestSendReq.paramDescs[0];
         String reqDelDesc = bestSendReq.paramDescs[1];
+        // Telegram 13.5+ narrows ConnectionsManager.sendRequest/sendRequestInternal param 0 to TLMethod (subclass of TLObject).
+        String tlObjDesc = sendReqParam0;
+        String param0Super = scanner.getSuperClass(sendReqParam0);
+        if (param0Super != null && !"Ljava/lang/Object;".equals(param0Super)) {
+            for (DexScanner.MethodInfo rm : scanner.getMethods(reqDelDesc)) {
+                if (!rm.isStatic && "V".equals(rm.returnDesc) && rm.paramDescs.length == 2
+                        && param0Super.equals(rm.paramDescs[0])) {
+                    tlObjDesc = param0Super;
+                    break;
+                }
+            }
+        }
         ctx.addClass(ClassNames.TL_OBJECT, tlObjDesc);
         ctx.addClass(ClassNames.REQUEST_DELEGATE, reqDelDesc);
         if (MappingContext.hasClass(scanner, bestSendReq.paramDescs[2])) {
@@ -64,7 +76,8 @@ public final class TgnetCoreResolver {
         String sendReq2 = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
             if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 2
-                    && tlObjDesc.equals(m.paramDescs[0]) && reqDelDesc.equals(m.paramDescs[1])) {
+                    && (sendReqParam0.equals(m.paramDescs[0]) || tlObjDesc.equals(m.paramDescs[0]))
+                    && reqDelDesc.equals(m.paramDescs[1])) {
                 if ("sendRequest".equals(m.name)) {
                     sendReq2 = "sendRequest";
                     break;
