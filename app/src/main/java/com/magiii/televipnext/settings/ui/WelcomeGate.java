@@ -42,7 +42,6 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.DesignLayerPolicy;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +63,8 @@ public final class WelcomeGate {
     public static final String COMMUNITY_CHAT_USERNAME = "televipnext_chat";
     public static final String ASSETS_CHANNEL_USERNAME = "televipnext_assets";
     public static final String PREF_JOIN_DISMISSED = "JTV";
+    public static final String PREF_WELCOME_VERSION = "JTV_V";
+    public static final int CURRENT_WELCOME_VERSION = 2;
 
     static final int STEP_NOTICES = 0;
     static final int STEP_SETUP = 1;
@@ -101,7 +102,7 @@ public final class WelcomeGate {
             this.targets = targets;
         }
 
-        static CommunitySelectionModel createDefault(boolean embeddedMode) {
+        static CommunitySelectionModel createDefault() {
             List<CommunityTarget> list = new ArrayList<>(3);
             list.add(new CommunityTarget(
                     OFFICIAL_CHANNEL_USERNAME,
@@ -116,14 +117,14 @@ public final class WelcomeGate {
                     Keys.CreditsChatGroupRole,
                     UiVectorIcons.ICON_MESSAGES,
                     0xFF34C759,
-                    false));
+                    true));
             list.add(new CommunityTarget(
                     ASSETS_CHANNEL_USERNAME,
                     Keys.CreditsAssetsChannel,
                     Keys.CreditsAssetsChannelRole,
                     UiVectorIcons.ICON_VAULT,
                     0xFFFF9F0A,
-                    embeddedMode));
+                    true));
             return new CommunitySelectionModel(list);
         }
 
@@ -294,7 +295,15 @@ public final class WelcomeGate {
     private boolean destroyed = false;
 
     public static boolean shouldShowGate() {
-        return !ConfigPreferences.getBoolean(PREF_JOIN_DISMISSED);
+        return shouldShowGateForVersion(ConfigPreferences.getInt(PREF_WELCOME_VERSION));
+    }
+
+    public static boolean hasSeenPreviousWelcome() {
+        return ConfigPreferences.getBoolean(PREF_JOIN_DISMISSED);
+    }
+
+    static boolean shouldShowGateForVersion(int seenVersion) {
+        return seenVersion < CURRENT_WELCOME_VERSION;
     }
 
     static ContinueAction resolveContinueAction(boolean joinOptIn, boolean alreadyMember) {
@@ -343,7 +352,7 @@ public final class WelcomeGate {
 
         Set<String> nativeProvided = WelcomeSetupPreset.readNativeProvidedKeys(context);
         this.setupModel = WelcomeSetupPreset.SetupSelectionModel.createDefault(openedFromCredits, nativeProvided);
-        this.selectionModel = CommunitySelectionModel.createDefault(XposedCompat.isEmbeddedMode());
+        this.selectionModel = CommunitySelectionModel.createDefault();
 
         this.root = new FrameLayout(context);
         this.root.setBackground(UiDesign.createAuroraBackground(p));
@@ -1849,6 +1858,7 @@ public final class WelcomeGate {
         unlocked = true;
         if (persistDismissed) {
             ConfigPreferences.putBoolean(PREF_JOIN_DISMISSED, true);
+            ConfigPreferences.putInt(PREF_WELCOME_VERSION, CURRENT_WELCOME_VERSION);
         }
 
         root.setClickable(false);

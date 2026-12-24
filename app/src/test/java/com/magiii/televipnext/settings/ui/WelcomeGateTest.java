@@ -43,34 +43,36 @@ public class WelcomeGateTest {
     }
 
     @Test
-    public void communitySelectionModel_defaultsDifferByRuntimeMode() {
-        WelcomeGate.CommunitySelectionModel lsposed = WelcomeGate.CommunitySelectionModel.createDefault(false);
-        assertEquals(3, lsposed.size());
-        assertEquals(1, lsposed.activeCount());
-        assertTrue(lsposed.isMasterChecked());
-        assertFalse(lsposed.isAllAlreadyJoined());
-        assertEquals(1, lsposed.pendingJoinTargets().size());
-        assertEquals("televipnext", lsposed.pendingJoinTargets().get(0).username);
-        assertEquals("@televipnext", lsposed.pendingHandlesSummary());
+    public void shouldShowGateForVersion_reshowsOnceUntilCurrentVersionSeen() {
+        assertTrue(WelcomeGate.shouldShowGateForVersion(0));
+        assertTrue(WelcomeGate.shouldShowGateForVersion(1));
+        assertFalse(WelcomeGate.shouldShowGateForVersion(WelcomeGate.CURRENT_WELCOME_VERSION));
+        assertFalse(WelcomeGate.shouldShowGateForVersion(WelcomeGate.CURRENT_WELCOME_VERSION + 1));
+    }
 
-        WelcomeGate.CommunitySelectionModel embedded = WelcomeGate.CommunitySelectionModel.createDefault(true);
-        assertEquals(3, embedded.size());
-        assertEquals(2, embedded.activeCount());
-        assertEquals(2, embedded.pendingJoinTargets().size());
-        assertEquals("televipnext", embedded.pendingJoinTargets().get(0).username);
-        assertEquals("televipnext_assets", embedded.pendingJoinTargets().get(1).username);
-        assertEquals("@televipnext, @televipnext_assets", embedded.pendingHandlesSummary());
+    @Test
+    public void communitySelectionModel_defaultsSelectAllTargets() {
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
+        assertEquals(3, model.size());
+        assertEquals(3, model.activeCount());
+        assertTrue(model.isMasterChecked());
+        assertFalse(model.isAllAlreadyJoined());
+        assertEquals(3, model.pendingJoinTargets().size());
+        assertEquals("televipnext", model.pendingJoinTargets().get(0).username);
+        assertEquals("televipnext_chat", model.pendingJoinTargets().get(1).username);
+        assertEquals("televipnext_assets", model.pendingJoinTargets().get(2).username);
+        assertEquals("@televipnext, @televipnext_chat, @televipnext_assets", model.pendingHandlesSummary());
     }
 
     @Test
     public void communitySelectionModel_toggleEntryAndMasterRespectLocksAndMembership() {
-        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault(false);
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
         assertFalse(model.toggleEntry(-1, false));
         assertFalse(model.toggleEntry(3, false));
         assertFalse(model.toggleEntry(1, true));
         assertTrue(model.toggleEntry(1, false));
         assertEquals(2, model.activeCount());
-        assertEquals("@televipnext, @televipnext_chat", model.pendingHandlesSummary());
+        assertEquals("@televipnext, @televipnext_assets", model.pendingHandlesSummary());
 
         assertFalse(model.toggleMaster(true));
         assertTrue(model.toggleMaster(false));
@@ -86,7 +88,7 @@ public class WelcomeGateTest {
 
     @Test
     public void communitySelectionModel_markPeerInfoPromotesMembershipAndLocksJoinedEntries() {
-        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault(true);
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
         TelegramChannelClient.ChannelInfo notJoined = new TelegramChannelClient.ChannelInfo(10L, 100L, false, "televipnext");
         TelegramChannelClient.ChannelInfo joinedMain = new TelegramChannelClient.ChannelInfo(10L, 100L, true, "televipnext");
         TelegramChannelClient.ChannelInfo joinedChat = new TelegramChannelClient.ChannelInfo(20L, 200L, true, "televipnext_chat");
@@ -99,8 +101,8 @@ public class WelcomeGateTest {
         assertTrue(model.markPeerInfo("TELEVIPNEXT", joinedMain));
         assertFalse(model.markPeerInfo("televipnext", joinedMain));
         assertFalse(model.toggleEntry(0, false));
-        assertEquals(2, model.activeCount());
-        assertEquals("@televipnext_assets", model.pendingHandlesSummary());
+        assertEquals(3, model.activeCount());
+        assertEquals("@televipnext_chat, @televipnext_assets", model.pendingHandlesSummary());
 
         assertTrue(model.toggleMaster(false));
         assertEquals(1, model.activeCount());

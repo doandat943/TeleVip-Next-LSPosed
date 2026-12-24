@@ -629,7 +629,7 @@ public class SettingsActivity {
             destroyWelcomeGate();
             if (!welcomeUnlockedForSession && WelcomeGate.shouldShowGate()) {
                 welcomeGate = new WelcomeGate(
-                        context, p, statusH, navH, false,
+                        context, p, statusH, navH, WelcomeGate.hasSeenPreviousWelcome(),
                         new WelcomeGate.Callbacks() {
                             @Override
                             public void onUnlocked(boolean justJoined) {
