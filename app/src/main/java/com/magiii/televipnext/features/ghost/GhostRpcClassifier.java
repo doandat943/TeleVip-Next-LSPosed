@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -31,6 +32,7 @@ public final class GhostRpcClassifier {
         READ_ENCRYPTED_HISTORY,
         READ_CONTENTS,
         READ_SUBCOUNTER,
+        READ_SAVED_HISTORY,
         TYPING_TEXT,
         TYPING_RECORDING,
         TYPING_MEDIA,
@@ -120,6 +122,7 @@ public final class GhostRpcClassifier {
             case READ_ENCRYPTED_HISTORY:
             case READ_CONTENTS:
             case READ_SUBCOUNTER:
+            case READ_SAVED_HISTORY:
             case TYPING_TEXT:
             case TYPING_RECORDING:
             case TYPING_MEDIA:
@@ -324,7 +327,11 @@ public final class GhostRpcClassifier {
                 Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readHistory", "peer");
                 long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
                 int maxId = MappedReflect.getInt(req, "TLRPC$TL_messages_readHistory", "max_id");
-                return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, maxId, false);
+                long selfId = resolveSelfUserId(account);
+                Kind kind = (did > 0L && selfId > 0L && did == selfId)
+                        ? Kind.READ_SAVED_HISTORY
+                        : Kind.READ_HISTORY;
+                return new RpcInfo(kind, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, maxId, false);
             }
             case READ_HISTORY_CH: {
                 Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_readHistory", "channel");
@@ -379,7 +386,7 @@ public final class GhostRpcClassifier {
                 long parentDid = GhostPeerResolver.dialogIdFromInputPeer(parentPeer, account);
                 long peerDid = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
                 long did = parentDid != 0L ? parentDid : peerDid;
-                return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
+                return new RpcInfo(Kind.READ_SAVED_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
             }
             case SET_TYPING: {
                 Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_setTyping", "peer");
@@ -548,10 +555,20 @@ public final class GhostRpcClassifier {
         return 0;
     }
 
+    static long resolveSelfUserId(int account) {
+        try {
+            UserConfig uc = UserConfig.getInstance(account);
+            return uc != null ? uc.getClientUserId() : 0L;
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
     static boolean isReadKind(Kind kind) {
         return kind == Kind.READ_HISTORY
                 || kind == Kind.READ_ENCRYPTED_HISTORY
                 || kind == Kind.READ_CONTENTS
-                || kind == Kind.READ_SUBCOUNTER;
+                || kind == Kind.READ_SUBCOUNTER
+                || kind == Kind.READ_SAVED_HISTORY;
     }
 }

@@ -9,6 +9,7 @@ import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
+import com.magiii.televipnext.features.privacy.screenprivacy.ScreenPrivacyHooks;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
@@ -127,6 +128,10 @@ public final class CoreFeatureCatalog {
                     HidePhone::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
+                    Keys.ScreenPrivacy, FeatureSpec.Tab.PRIVACY, Keys.PrivacyProtectionSettings,
+                    ScreenPrivacyHooks::refreshLiveViews));
+
+            reg.register(FeatureSpec.liveRefresh(
                     Keys.LocalMessageEdit, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
                     LocalMessageEditHooks::refreshLiveViews));
 
@@ -136,7 +141,7 @@ public final class CoreFeatureCatalog {
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.MessageTimeFormat, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
-                    MessageTimeModifier::refreshAllVisibleDeletedCells));
+                    MessageTimeModifier::refreshAllVisibleCells));
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudio,

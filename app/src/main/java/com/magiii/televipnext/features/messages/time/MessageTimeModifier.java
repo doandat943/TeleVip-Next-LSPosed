@@ -179,7 +179,8 @@ public class MessageTimeModifier {
                         boolean showId = ConfigManager.showMessageId != null
                                 && ConfigManager.showMessageId.isEnable();
                         boolean trackActive = ConfigManager.isShowDeletedAnyEnabled()
-                                || LocalMessageEditHooks.isEnabled();
+                                || LocalMessageEditHooks.isEnabled()
+                                || MessageTimeConfig.isEnabled();
                         if (msgObj == null) {
                             if (hasPendingIdCells) {
                                 PENDING_ID_CELLS.remove(cell);
@@ -483,6 +484,33 @@ public class MessageTimeModifier {
     }
 
     /**
+     * Re-measures all currently visible attached cells (e.g. after changing Date &amp; Time format).
+     */
+    public static void refreshAllVisibleCells() {
+        if (ACTIVE_CELLS.isEmpty()) return;
+        postOnMain(() -> {
+            List<Map.Entry<Object, PendingBind>> snapshot;
+            synchronized (ACTIVE_CELLS) {
+                if (ACTIVE_CELLS.isEmpty()) return;
+                snapshot = new ArrayList<>(ACTIVE_CELLS.entrySet());
+            }
+            for (Map.Entry<Object, PendingBind> entry : snapshot) {
+                Object cellObj = entry.getKey();
+                PendingBind pb = entry.getValue();
+                if (!(cellObj instanceof View) || pb == null) continue;
+                View cellView = (View) cellObj;
+                if (!cellView.isAttachedToWindow()) continue;
+                try {
+                    Object curMsg = readCurrentMessageObject(cellView);
+                    if (curMsg != null && curMsg != pb.msgObj) continue;
+                    rebindCellInternal(cellView, pb);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    /**
      * Re-measures all currently visible deleted message bubbles (e.g. after changing badge style or color).
      */
     public static void refreshAllVisibleDeletedCells() {
@@ -593,7 +621,9 @@ public class MessageTimeModifier {
                         ConfigManager.showMessageId.isEnable();
         MessageTimeConfig.State customTimeState = MessageTimeConfig.load();
         boolean customTimeActive = customTimeState != null
-                && (customTimeState.hasCustomPattern() || customTimeState.hasCustomTimezone());
+                && (customTimeState.hasCustomPattern()
+                        || customTimeState.hasCustomTimezone()
+                        || customTimeState.hasRelativeTime());
 
         try {
             MessageObject msg = new MessageObject(messageObject);
@@ -624,8 +654,13 @@ public class MessageTimeModifier {
                 int date = message.getDate();
                 if (date > 0 && date < 0x7ffffff0) {
                     boolean is24Hour = DateTimeFormatHooks.isDevice24HourCached();
-                    String formatted = MessageTimeConfig.formatEpochSeconds(
-                            customTimeState, date, is24Hour, java.util.Locale.getDefault());
+                    String formatted = MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                            customTimeState,
+                            date,
+                            System.currentTimeMillis(),
+                            is24Hour,
+                            DateTimeFormatHooks.resolveFormattingLocale(),
+                            DateTimeFormatHooks.translatedRelativeLabels());
                     if (formatted != null && !formatted.isEmpty()) {
                         replaceBaseTimeToken(cellObject, formatted);
                     }

@@ -50,6 +50,7 @@ import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
+import com.magiii.televipnext.features.privacy.screenprivacy.ScreenPrivacyConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
@@ -93,6 +94,7 @@ import com.magiii.televipnext.settings.sheets.PeerBadgesSheet;
 import com.magiii.televipnext.settings.sheets.PlaybackSheet;
 import com.magiii.televipnext.settings.sheets.PrivacyShieldSheet;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
+import com.magiii.televipnext.settings.sheets.ScreenPrivacySheet;
 import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
 import com.magiii.televipnext.settings.sheets.StoragePathSheet;
 import com.magiii.televipnext.settings.sheets.TranslatorSheet;
@@ -350,7 +352,8 @@ public final class SettingsSheetRouter {
                             st,
                             Translator.get(Keys.CopyAttrOff),
                             Translator.get(Keys.MessageTimeTimezoneSystem),
-                            calLabel);
+                            calLabel,
+                            Translator.get(Keys.MessageTimeRelative));
                 },
                 (ctx, item, p, cb) -> MessageTimeFormatSheet.show(ctx, p, () -> {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.MessageTimeFormat));
@@ -358,6 +361,7 @@ public final class SettingsSheetRouter {
                         DateTimeFormatHooks.init();
                         MessageTimeModifier.init();
                     }
+                    MessageTimeModifier.refreshAllVisibleCells();
                 }));
 
         reg(m, Keys.PeerBadges,
@@ -380,6 +384,17 @@ public final class SettingsSheetRouter {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.CleanLinks));
                     if (CleanLinksConfig.isEnabled()) CleanLinksHooks.init();
                 }));
+
+        reg(m, Keys.ScreenPrivacy,
+                ctx -> ScreenPrivacyConfig.formatSummaryLabel(
+                        ScreenPrivacyConfig.getState(),
+                        ScreenPrivacyConfig.isActive(),
+                        Translator.get(Keys.CopyAttrOn),
+                        Translator.get(Keys.ScreenPrivacyStylePlaceholder),
+                        Translator.get(Keys.ScreenPrivacyStyleRedact),
+                        Translator.get(Keys.ScreenPrivacyAvatarGhosts)),
+                (ctx, item, p, cb) -> ScreenPrivacySheet.show(ctx, p, () ->
+                        cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ScreenPrivacy))));
 
         reg(m, Keys.PrivacyShield,
                 ctx -> PrivacyShieldConfig.formatSummaryLabel(

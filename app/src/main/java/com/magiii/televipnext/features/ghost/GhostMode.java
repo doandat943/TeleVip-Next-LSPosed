@@ -52,14 +52,14 @@ public class GhostMode {
                     }
 
                     if (allowlisted) {
-                        if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnline(), false, info)) {
+                        if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnlineAfterAction(), false, info)) {
                             sendOfflineDebounced(account);
                         }
                         return;
                     }
 
                     boolean blocked = handleInterceptedRpc(ctx, account, info);
-                    if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnline(), blocked, info)) {
+                    if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnlineAfterAction(), blocked, info)) {
                         sendOfflineDebounced(account);
                     }
                 } catch (Throwable e) {
@@ -85,7 +85,7 @@ public class GhostMode {
             GhostRpcClassifier.RpcInfo info) {
         switch (info.kind) {
             case ONLINE_STATUS:
-                if (GhostPolicy.shouldHideOnline()) {
+                if (GhostPolicy.shouldHideOnlineStatus()) {
                     // Drop un-allowlisted online & background offline pings so lurking
                     // never bumps Last Seen; real online-triggering RPCs bounce offline below.
                     ctx.cancelVoid();
@@ -96,7 +96,6 @@ public class GhostMode {
             case READ_HISTORY:
             case READ_ENCRYPTED_HISTORY:
             case READ_CONTENTS:
-            case READ_SUBCOUNTER:
                 if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
                     if (!info.encrypted) {
                         LocalReadWatermark.removeWatermark(account, info.dialogId);
@@ -115,6 +114,32 @@ public class GhostMode {
                             GhostRpcClassifier.recordBlockedDiscussionTopic(account, info.dialogId, info.topMsgId);
                         }
                     }
+                    HideSeen.sendFakeReadResponse(ctx.request, ctx.getDelegate());
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case READ_SUBCOUNTER:
+                if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
+                    LocalReadWatermark.removeWatermark(account, info.dialogId);
+                    return false;
+                }
+                if (GhostPolicy.shouldHideOnlineReadBadges()) {
+                    LocalReadWatermark.recordBlockedRead(account, info);
+                    HideSeen.sendFakeReadResponse(ctx.request, ctx.getDelegate());
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case READ_SAVED_HISTORY:
+                if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
+                    LocalReadWatermark.removeWatermark(account, info.dialogId);
+                    return false;
+                }
+                if (GhostPolicy.shouldHideOnlineSavedMessages()) {
+                    LocalReadWatermark.recordBlockedRead(account, info);
                     HideSeen.sendFakeReadResponse(ctx.request, ctx.getDelegate());
                     ctx.cancelVoid();
                     return true;
@@ -231,7 +256,7 @@ public class GhostMode {
         // Trailing-edge debounce so the offline ping always lands AFTER the latest outgoing send/reaction.
         MainThread.postDelayed(() -> {
             Long cur = OFFLINE_PING_GEN.get(account);
-            if (cur != null && cur == gen && GhostPolicy.shouldHideOnline()) {
+            if (cur != null && cur == gen && GhostPolicy.shouldHideOnlineAfterAction()) {
                 GhostActions.sendOfflineNow(account);
             }
         }, OFFLINE_AFTER_SEND_DELAY_MS);

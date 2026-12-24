@@ -62,6 +62,7 @@ import com.magiii.televipnext.features.chats.LocalUnlimitedFolders;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.media.UnlockContentSaving;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
+import com.magiii.televipnext.features.ui.profile.GroupContactsFirst;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.QuietContactsNag;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
@@ -71,6 +72,7 @@ import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
+import com.magiii.televipnext.features.privacy.screenprivacy.ScreenPrivacyConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.stories.DisableStories;
@@ -132,6 +134,10 @@ public class ConfigManager {
     public static volatile ConfigItem hideTypingMedia;
     public static volatile ConfigItem hideTyping;
     public static volatile ConfigItem hideStoryView;
+    public static volatile ConfigItem hideOnlineStatus;
+    public static volatile ConfigItem hideOnlineAfterAction;
+    public static volatile ConfigItem hideOnlineReadBadges;
+    public static volatile ConfigItem hideOnlineSavedMessages;
     public static volatile ConfigItem hideOnline;
     public static volatile ConfigItem markReadAfterSend;
     public static volatile ConfigItem markReadOnReaction;
@@ -141,6 +147,7 @@ public class ConfigManager {
     // Tab 0 — Privacy: Privacy & Protection
     public static volatile ConfigItem hideModuleEntry;
     public static volatile ConfigItem hidePhone;
+    public static volatile ConfigItem screenPrivacy;
     public static volatile ConfigItem hideSponsoredAds;
     public static volatile ConfigItem hideProxySponsor;
     public static volatile ConfigItem hidePromoBanners;
@@ -174,6 +181,7 @@ public class ConfigManager {
     public static volatile ConfigItem showUserID;
     public static volatile ConfigItem showProfilePeerInfo;
     public static volatile ConfigItem observedLastSeen;
+    public static volatile ConfigItem groupContactsFirst;
     public static volatile ConfigItem disableNumberRounding;
     public static volatile ConfigItem filterZalgoText;
 
@@ -270,16 +278,28 @@ public class ConfigManager {
         hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), onGhostToggleChanged));
         built.add(hideStoryView);
 
-        hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
+        Runnable onHideOnlineActionChanged = () -> {
             GhostMode.init();
-            if (hideOnline != null && hideOnline.isEnable()) {
+            if ((hideOnlineStatus != null && hideOnlineStatus.isEnable())
+                    || (hideOnlineAfterAction != null && hideOnlineAfterAction.isEnable())) {
                 EditOnlineTextView.init();
                 if (!GhostConfig.isMasterPaused()) {
                     GhostActions.sendOfflineNow(UserConfig.getSelectedAccount());
                 }
             }
             GhostConfig.notifyUiStateChanged();
-        }));
+        };
+
+        List<ConfigItem> childrenHideOnline = new ArrayList<>();
+        hideOnlineStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnlineStatus, false, ConfigPreferences.getBoolean(Keys.HideOnlineStatus), onHideOnlineActionChanged));
+        hideOnlineAfterAction = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnlineAfterAction, false, ConfigPreferences.getBoolean(Keys.HideOnlineAfterAction), onHideOnlineActionChanged));
+        hideOnlineReadBadges = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnlineReadBadges, false, ConfigPreferences.getBoolean(Keys.HideOnlineReadBadges), onGhostToggleChanged));
+        hideOnlineSavedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnlineSavedMessages, false, ConfigPreferences.getBoolean(Keys.HideOnlineSavedMessages), onGhostToggleChanged));
+        childrenHideOnline.add(hideOnlineStatus);
+        childrenHideOnline.add(hideOnlineAfterAction);
+        childrenHideOnline.add(hideOnlineReadBadges);
+        childrenHideOnline.add(hideOnlineSavedMessages);
+        hideOnline = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideOnline, childrenHideOnline));
         built.add(hideOnline);
 
         // Sub-options hosted inside GhostModeSheet (Options & Exceptions)
@@ -305,6 +325,9 @@ public class ConfigManager {
 
         hidePhone = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.HidePhone, false, HidePhone::init));
         built.add(hidePhone);
+
+        screenPrivacy = ConfigItem.module(Keys.ScreenPrivacy, ScreenPrivacyConfig::isActive, null);
+        built.add(screenPrivacy);
 
         built.add(ConfigItem.module(Keys.PrivacyShield, PrivacyShieldConfig::isEnabled, PrivacyShieldHooks::init));
 
@@ -489,9 +512,12 @@ public class ConfigManager {
         }
         observedLastSeen = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ObservedLastSeen,
                 ConfigPreferences.getBoolean(Keys.ObservedLastSeen), EditOnlineTextView::init));
+        groupContactsFirst = new ConfigItem(ConfigItem.SWITCH, Keys.GroupContactsFirst,
+                ConfigPreferences.getBoolean(Keys.GroupContactsFirst), GroupContactsFirst::init);
         childrenProfileInfo.add(showUserID);
         childrenProfileInfo.add(showProfilePeerInfo);
         childrenProfileInfo.add(observedLastSeen);
+        childrenProfileInfo.add(groupContactsFirst);
         profileInfo = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ProfileInfo, childrenProfileInfo);
         built.add(profileInfo);
 

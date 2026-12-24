@@ -185,4 +185,72 @@ public class MessageTimeModifierTest {
         assertEquals(ConverterCalendar.CALENDAR_GREGORIAN, MessageTimeConfig.sanitizeCalendarType(99));
         assertEquals(ConverterCalendar.CALENDAR_GREGORIAN, MessageTimeConfig.sanitizeCalendarType(-1));
     }
+
+    @Test
+    public void relativeTimeFormatsAllBucketsHonorsTimezoneAndAvoidsTimeOnlyDuplication() {
+        MessageTimeConfig.State st = new MessageTimeConfig.State();
+        assertFalse(st.hasRelativeTime());
+        assertFalse(st.isEffective());
+
+        st.enabled = true;
+        st.relativeTime = true;
+        st.timezoneId = "UTC";
+        assertTrue(st.hasRelativeTime());
+        assertTrue(st.isEffective());
+
+        // Fixed reference: 2026-06-15 14:30:00 UTC
+        long nowMs = 1781533800_000L;
+        long today0928Ms = nowMs - (5L * 3600 + 2L * 60) * 1000L; // 2026-06-15 09:28:00 UTC
+        long yesterday2355Ms = nowMs - (14L * 3600 + 35L * 60) * 1000L; // 2026-06-14 23:55:00 UTC (<24h but previous calendar day!)
+        long threeDaysAgoMs = nowMs - 3L * 86_400_000L;
+        long twoWeeksAgoMs = nowMs - 16L * 86_400_000L;
+        long threeMonthsAgoMs = nowMs - 95L * 86_400_000L;
+        long twoYearsAgoMs = nowMs - 740L * 86_400_000L;
+        long futureTomorrowMs = nowMs + 86_400_000L;
+
+        // Message bubbles include time-of-day for Today & Yesterday, and clean relative labels for older dates
+        assertEquals("Today 09:28", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, today0928Ms / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("Yesterday 23:55", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, yesterday2355Ms / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("3 days ago", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, threeDaysAgoMs / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("2 weeks ago", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, twoWeeksAgoMs / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("3 months ago", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, threeMonthsAgoMs / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("2 years ago", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, twoYearsAgoMs / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+
+        // Future timestamp (scheduled message) falls back cleanly to absolute clock instead of negative relative text
+        assertEquals("14:30", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, futureTomorrowMs / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+
+        // Time-of-day pattern (seconds / 12h) composes cleanly with relative time
+        st.pattern = "hh:mm:ss a";
+        assertEquals("Today 09:28:00 AM", MessageTimeConfig.formatMessageBubbleEpochSeconds(
+                st, today0928Ms / 1000L, nowMs, true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        st.pattern = "";
+
+        // App-wide FastDateFormat: TIME_ONLY stays time-only (so "last seen today at 09:28" never duplicates "Today")
+        assertEquals("09:28", DateTimeFormatHooks.formatAppTimestamp(
+                st, today0928Ms, nowMs, "09:28", true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        // Date-only formats (DAY_MONTH, DAY_MONTH_YEAR, NUMERIC_DATE) use compact relative labels
+        assertEquals("Yesterday", DateTimeFormatHooks.formatAppTimestamp(
+                st, yesterday2355Ms, nowMs, "Jun 14", true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("3 days ago", DateTimeFormatHooks.formatAppTimestamp(
+                st, threeDaysAgoMs, nowMs, "Jun 12", true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        assertEquals("2 years ago", DateTimeFormatHooks.formatAppTimestamp(
+                st, twoYearsAgoMs, nowMs, "05.06.24", true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+        // Full date+time format includes clock time for Today / Yesterday
+        assertEquals("Today 09:28", DateTimeFormatHooks.formatAppTimestamp(
+                st, today0928Ms, nowMs, "Jun 15, 2026 09:28", true, Locale.US, MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS));
+
+        // Serialization round-trip + summary label
+        MessageTimeConfig.State parsed = MessageTimeConfig.deserialize(MessageTimeConfig.serialize(st));
+        assertTrue(parsed.enabled);
+        assertTrue(parsed.relativeTime);
+        assertEquals("Relative · UTC", MessageTimeConfig.formatSummaryLabel(
+                parsed, "Off", "Default", null, "Relative"));
+    }
 }

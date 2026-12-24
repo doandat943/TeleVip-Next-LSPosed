@@ -22,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
+import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -44,6 +45,8 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class MessageTimeFormatSheet {
 
+    private static final UiOptionSpec OPT_RELATIVE =
+            UiOptionSpec.of("RelativeTime", Keys.MessageTimeRelative, Keys.MessageTimeRelativeDesc);
     private static final UiOptionSpec OPT_PATTERN =
             UiOptionSpec.of("Pattern", Keys.MessageTimePatternLabel);
     private static final UiOptionSpec OPT_TIMEZONE =
@@ -53,8 +56,9 @@ public final class MessageTimeFormatSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.MessageTimeFormat, UiSheetSpec.TAB_APPEARANCE, Keys.DisplayFormattingSettings)
-            .keywords("time date timestamp seconds 24h 12h timezone utc format clock calendar gregorian hijri persian lunisolar")
+            .keywords("time date timestamp seconds 24h 12h timezone utc format clock calendar gregorian hijri persian lunisolar relative today yesterday ago")
             .options(
+                    OPT_RELATIVE,
                     OPT_PATTERN,
                     OPT_TIMEZONE,
                     OPT_CALENDAR)
@@ -92,6 +96,7 @@ public final class MessageTimeFormatSheet {
             content.addView(previewCard);
 
             LinearLayout masterCard = ui.card();
+            LinearLayout relativeCard = ui.card();
             LinearLayout patternCard = ui.card();
             LinearLayout tzCard = ui.card();
             LinearLayout calendarCard = ui.card();
@@ -105,21 +110,38 @@ public final class MessageTimeFormatSheet {
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final boolean[] syncingInput = {false};
 
-            Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, patternCard, tzCard, calendarCard);
+            Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, relativeCard, patternCard, tzCard, calendarCard);
 
             Runnable updatePreview = () -> {
-                long nowSec = System.currentTimeMillis() / 1000L;
+                long nowMs = System.currentTimeMillis();
+                long nowSec = nowMs / 1000L;
                 boolean is24 = DateFormat.is24HourFormat(activity);
                 MessageTimeConfig.State tmp = working.copy();
                 tmp.enabled = true;
-                String sample = MessageTimeConfig.formatEpochSeconds(
-                        tmp, nowSec, is24, Locale.getDefault());
-                if (sample == null || sample.isEmpty()) {
-                    sample = MessageTimeConfig.formatEpochSeconds(
-                            createPreviewFallback(working.timezoneId), nowSec, is24, Locale.getDefault());
-                }
                 String tzName = MessageTimeConfig.resolveTimeZone(tmp).getID();
-                previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);
+                if (tmp.relativeTime) {
+                    MessageTimeConfig.RelativeLabels labels = DateTimeFormatHooks.translatedRelativeLabels();
+                    String sToday = MessageTimeConfig.formatRelativeMillis(
+                            tmp, nowMs, nowMs, is24, Locale.getDefault(), true, labels);
+                    String sYest = MessageTimeConfig.formatRelativeMillis(
+                            tmp, nowMs - 86_400_000L, nowMs, is24, Locale.getDefault(), false, labels);
+                    String s3d = MessageTimeConfig.formatRelativeMillis(
+                            tmp, nowMs - 3L * 86_400_000L, nowMs, is24, Locale.getDefault(), false, labels);
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(sToday != null ? sToday : "--:--");
+                    if (sYest != null && !sYest.isEmpty()) sb.append("  \u00B7  ").append(sYest);
+                    if (s3d != null && !s3d.isEmpty()) sb.append("  \u00B7  ").append(s3d);
+                    sb.append("\n").append(tzName);
+                    previewTv.setText(sb.toString());
+                } else {
+                    String sample = MessageTimeConfig.formatEpochSeconds(
+                            tmp, nowSec, is24, Locale.getDefault());
+                    if (sample == null || sample.isEmpty()) {
+                        sample = MessageTimeConfig.formatEpochSeconds(
+                                createPreviewFallback(working.timezoneId), nowSec, is24, Locale.getDefault());
+                    }
+                    previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);
+                }
                 if (syncChipsRef[0] != null) syncChipsRef[0].run();
                 if (syncChipsRef[1] != null) syncChipsRef[1].run();
                 if (syncChipsRef[2] != null) syncChipsRef[2].run();
@@ -140,6 +162,15 @@ public final class MessageTimeFormatSheet {
                     checked -> working.enabled = checked,
                     persist);
             content.addView(masterCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            ui.toggle(relativeCard, OPT_RELATIVE,
+                    () -> working.relativeTime,
+                    checked -> {
+                        working.relativeTime = checked;
+                        if (checked) working.enabled = true;
+                    },
+                    persist, false);
+            content.addView(relativeCard, UiSheetComponents.topMarginLp(activity, 12));
 
             syncChipsRef[0] = addPresetChipRow(activity, p, mediumTf, rtl, patternCard,
                     Translator.get(Keys.MessageTimePatternLabel),

@@ -210,7 +210,7 @@ public final class FeatureHookBootstrapper {
         if (LocalHiddenMessagesStore.count() > 0) {
             ensureHooked("MessageFilterHooks.localHidden", MessageFilterHooks::init);
         }
-        if (ConfigManager.hideOnline != null && ConfigManager.hideOnline.isEnable()) {
+        if (ConfigManager.hideOnlineStatus != null && ConfigManager.hideOnlineStatus.isEnable()) {
             ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
         }
         if (GhostPolicy.isAnyGhostConfigured()) {

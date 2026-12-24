@@ -782,6 +782,89 @@ public class GhostUnifiedTest {
         @Override public float getAlpha() { return alpha; }
     }
 
+    @SuppressWarnings("unused")
+    private static class TL_messages_readMentions {
+        FakeInputPeer peer;
+        TL_messages_readMentions(FakeInputPeer peer) { this.peer = peer; }
+    }
+    @SuppressWarnings("unused")
+    private static class TL_messages_readReactions {
+        FakeInputPeer peer;
+        TL_messages_readReactions(FakeInputPeer peer) { this.peer = peer; }
+    }
+    @SuppressWarnings("unused")
+    private static class TL_messages_readPollVotes {
+        FakeInputPeer peer;
+        TL_messages_readPollVotes(FakeInputPeer peer) { this.peer = peer; }
+    }
+    @SuppressWarnings("unused")
+    private static class TL_messages_readSavedHistory {
+        FakeInputPeer parent_peer;
+        FakeInputPeer peer;
+        TL_messages_readSavedHistory(FakeInputPeer parentPeer, FakeInputPeer peer) {
+            this.parent_peer = parentPeer;
+            this.peer = peer;
+        }
+    }
+
+    @Test
+    public void hideOnlineSubOptionsClassifySubCountersAndSavedHistoryIndependently() {
+        GhostRpcClassifier.RpcInfo mentions = GhostRpcClassifier.classify(
+                new TL_messages_readMentions(FakeInputPeer.channel(55L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_SUBCOUNTER, mentions.kind);
+        assertEquals(1, mentions.subCounterKind);
+        assertTrue(mentions.triggersServerOnline);
+        assertTrue(GhostRpcClassifier.isReadKind(mentions.kind));
+
+        GhostRpcClassifier.RpcInfo reactions = GhostRpcClassifier.classify(
+                new TL_messages_readReactions(FakeInputPeer.chat(66L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_SUBCOUNTER, reactions.kind);
+        assertEquals(2, reactions.subCounterKind);
+        assertTrue(reactions.triggersServerOnline);
+
+        GhostRpcClassifier.RpcInfo polls = GhostRpcClassifier.classify(
+                new TL_messages_readPollVotes(FakeInputPeer.channel(77L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_SUBCOUNTER, polls.kind);
+        assertEquals(3, polls.subCounterKind);
+        assertTrue(polls.triggersServerOnline);
+
+        GhostRpcClassifier.RpcInfo saved = GhostRpcClassifier.classify(
+                new TL_messages_readSavedHistory(FakeInputPeer.user(10L), FakeInputPeer.user(20L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_SAVED_HISTORY, saved.kind);
+        assertEquals(10L, saved.dialogId);
+        assertTrue(saved.triggersServerOnline);
+        assertTrue(GhostRpcClassifier.isReadKind(saved.kind));
+
+        // 14-arg Snapshot tracks all 4 HideOnline sub-options independently from HideSeen
+        GhostConfig.Snapshot badgesOnly = new GhostConfig.Snapshot(
+                false, false, false, false, false, false, false, false, false, false,
+                false, false, true, false);
+        assertFalse(badgesOnly.isAnyHideSeenEnabled());
+        assertFalse(badgesOnly.hideOnlineStatus);
+        assertFalse(badgesOnly.hideOnlineAfterAction);
+        assertTrue(badgesOnly.hideOnlineReadBadges);
+        assertFalse(badgesOnly.hideOnlineSavedMessages);
+        assertTrue(badgesOnly.hideOnline);
+        assertTrue(badgesOnly.isAnyGlobalActive());
+
+        GhostConfig.Snapshot legacyOff = new GhostConfig.Snapshot(
+                false, true, true, true, false, false, false, false, false, false,
+                false, false, false, false);
+        assertTrue(legacyOff.isAnyHideSeenEnabled());
+        assertFalse(legacyOff.hideOnline);
+        assertFalse(legacyOff.hideOnlineReadBadges);
+        assertFalse(legacyOff.hideOnlineSavedMessages);
+
+        GhostConfig.Snapshot statusAndAfter = new GhostConfig.Snapshot(
+                false, false, false, false, false, false, false, false, false, false,
+                true, true, false, false);
+        assertTrue(statusAndAfter.hideOnlineStatus);
+        assertTrue(statusAndAfter.hideOnlineAfterAction);
+        assertFalse(statusAndAfter.hideOnlineReadBadges);
+        assertFalse(statusAndAfter.hideOnlineSavedMessages);
+        assertTrue(statusAndAfter.hideOnline);
+    }
+
     @Test
     public void findVisibleMenuAnchorFallsBackToAttachItemWhenHeaderIsHidden() {
         FakeView header = new FakeView();

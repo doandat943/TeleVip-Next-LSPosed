@@ -167,7 +167,7 @@ public class EditOnlineTextView {
 
                 UserConfig uc = UserConfig.getInstance(account);
                 long selfId = uc != null ? uc.getClientUserId() : 0L;
-                if (uid != selfId || !GhostPolicy.shouldHideOnline()) return;
+                if (uid != selfId || !GhostPolicy.shouldHideOnlineStatus()) return;
 
                 IN_FORMAT.set(Boolean.TRUE);
                 try {
@@ -415,7 +415,7 @@ public class EditOnlineTextView {
     }
 
     private static void applyOwnStatusBeforeUpdateOnline(Object profileObj, Field statusTextField) {
-        if (profileObj == null || !GhostPolicy.shouldHideOnline()) return;
+        if (profileObj == null || !GhostPolicy.shouldHideOnlineStatus()) return;
         try {
             ProfileActivity pa = new ProfileActivity(profileObj);
             long uid = pa.getUserId();
@@ -434,7 +434,7 @@ public class EditOnlineTextView {
     }
 
     private static void applyClassicProfileFallback(Object profileObj) {
-        if (profileObj == null || !GhostPolicy.shouldHideOnline()) return;
+        if (profileObj == null || !GhostPolicy.shouldHideOnlineStatus()) return;
         try {
             ProfileActivity pa = new ProfileActivity(profileObj);
             long uid = pa.getUserId();

@@ -27,6 +27,7 @@ import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
+import com.magiii.televipnext.features.messages.tts.MessageTtsController;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
@@ -258,6 +259,19 @@ public final class MessageMenuHubHooks {
                 Keys.MsgMenuCopyPart,
                 new String[]{"msg_copy", "msg_select"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF6366F1, null));
+
+        list.add(new MessageMenuAction(
+                MenuHubConfig.MSG_SPEAK_TEXT, MessageMenuHooks.OPTION_SPEAK_TEXT,
+                Keys.MsgMenuSpeak,
+                new String[]{"msg_voice_speaker", "msg_voice_unmuted", "msg_unmute"},
+                UiVectorIcons.ICON_MEDIA, 0xFF0EA5E9, false,
+                ctx -> MessageTtsController.hasSpeakableText(ctx.text),
+                null, null,
+                ctx -> Translator.get(
+                        MessageTtsController.isSpeakingMessage(ctx.account, ctx.dialogId, ctx.msgId)
+                                ? Keys.MsgMenuStopSpeaking : Keys.MsgMenuSpeak),
+                ctx -> MessageTtsController.toggleSpeakMessage(
+                        Utils.getCurrentActivity(), ctx.account, ctx.dialogId, ctx.msgId, ctx.rawMsgObj, ctx.text)));
 
         list.add(packAction(
                 MenuHubConfig.MSG_REPLY_IN_PRIVATE, MessageMenuHooks.OPTION_REPLY_IN_PRIVATE,

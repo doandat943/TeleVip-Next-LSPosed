@@ -210,7 +210,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.group(Keys.HideSeen),
                                 RowSpec.group(Keys.HideTyping),
                                 RowSpec.toggle(Keys.HideStoryView),
-                                RowSpec.toggle(Keys.HideOnline),
+                                RowSpec.group(Keys.HideOnline),
                                 RowSpec.sheet(Keys.GhostMode)
                         ),
                         Collections.singletonList(Keys.OfflineVisibilityInfo)),
@@ -225,6 +225,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.picker(Keys.HidePhone,
                                         Keys.HidePhoneOff, Keys.HidePhoneHide, Keys.HidePhoneSpoiler, Keys.HidePhoneCustom)
                                         .withCustomPickerDialog(),
+                                RowSpec.sheet(Keys.ScreenPrivacy),
                                 RowSpec.sheet(Keys.PrivacyShield),
                                 RowSpec.sheet(Keys.CleanLinks),
                                 RowSpec.group(Keys.BlockAds)

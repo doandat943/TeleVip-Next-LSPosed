@@ -670,4 +670,40 @@ public class SettingsBackupCodecTest {
         assertFalse(resetKeys.contains("FixStuckMentions"));
         assertFalse(resetKeys.contains("BugFixes"));
     }
+
+    @Test
+    public void hideOnlineSubOptionsRoundTripAndLegacyHideOnlineExpandsWhenChildrenMissing() {
+        Map<String, Object> prefs = new LinkedHashMap<>();
+        prefs.put(Keys.HideOnlineStatus, Boolean.TRUE);
+        prefs.put(Keys.HideOnlineAfterAction, Boolean.FALSE);
+        prefs.put(Keys.HideOnlineReadBadges, Boolean.TRUE);
+        prefs.put(Keys.HideOnlineSavedMessages, Boolean.FALSE);
+
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideOnlineStatus));
+        assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.HideOnlineAfterAction));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideOnlineReadBadges));
+        assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.HideOnlineSavedMessages));
+
+        SettingsBackupCodec.ApplyPlan directPlan = SettingsBackupCodec.buildApplyPlan(parsed, Collections.emptyMap(), false);
+        assertEquals(Boolean.TRUE, directPlan.valuesToWrite.get(Keys.HideOnlineStatus));
+        assertEquals(Boolean.FALSE, directPlan.valuesToWrite.get(Keys.HideOnlineAfterAction));
+
+        // Legacy backup containing only HideOnline=true expands to all 4 child keys
+        SettingsBackupCodec.ParseResult legacy = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"HideOnline\":true}}");
+        assertTrue(legacy.validFormat);
+        SettingsBackupCodec.ApplyPlan legacyPlan = SettingsBackupCodec.buildApplyPlan(legacy, Collections.emptyMap(), true);
+        for (String childKey : new String[]{
+                Keys.HideOnlineStatus,
+                Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges,
+                Keys.HideOnlineSavedMessages
+        }) {
+            assertEquals(Boolean.TRUE, legacyPlan.valuesToWrite.get(childKey));
+            assertFalse(legacyPlan.keysToRemove.contains(childKey));
+        }
+    }
 }

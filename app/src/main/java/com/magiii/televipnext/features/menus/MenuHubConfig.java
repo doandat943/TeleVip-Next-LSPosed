@@ -55,6 +55,7 @@ public final class MenuHubConfig {
     public static final String MAIN_DND = "main.dnd";
     public static final String MAIN_GHOST_MODE = "main.ghost_mode";
     public static final String MAIN_HIDDEN_CHATS = "main.hidden_chats";
+    public static final String MAIN_SCREEN_PRIVACY = "main.screen_privacy";
 
     // -------------------------------------------------------------------------
     // 18 Chat ⋮ overflow TeleVip action IDs
@@ -80,7 +81,7 @@ public final class MenuHubConfig {
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
-    // 25 Message context menu TeleVip action IDs
+    // 26 Message context menu TeleVip action IDs
     // -------------------------------------------------------------------------
 
     public static final String MSG_SAVE_TO_SAVED = "msg.save_to_saved";
@@ -88,6 +89,7 @@ public final class MenuHubConfig {
     public static final String MSG_FORWARD_PLAIN_TEXT = "msg.forward_plain_text";
     public static final String MSG_REPEAT = "msg.repeat";
     public static final String MSG_COPY_PART = "msg.copy_part";
+    public static final String MSG_SPEAK_TEXT = "msg.speak_text";
     public static final String MSG_REPLY_IN_PRIVATE = "msg.reply_in_private";
     public static final String MSG_BOOKMARK = "msg.bookmark";
     public static final String MSG_READING_CHECKPOINT = "msg.reading_checkpoint";
@@ -201,6 +203,7 @@ public final class MenuHubConfig {
         main.add(new ActionMeta(MAIN_DND, -88));
         main.add(new ActionMeta(MAIN_GHOST_MODE, -86));
         main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85));
+        main.add(new ActionMeta(MAIN_SCREEN_PRIVACY, -81));
         MAIN_ACTION_META = Collections.unmodifiableList(main);
 
         Map<String, ActionMeta> mainMap = new LinkedHashMap<>();
@@ -248,6 +251,7 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_FORWARD_PLAIN_TEXT, 8353918, false, true));
         msg.add(new ActionMeta(MSG_REPEAT, 8353912, false, false));
         msg.add(new ActionMeta(MSG_COPY_PART, 8353913, false, false));
+        msg.add(new ActionMeta(MSG_SPEAK_TEXT, 8353927, false, false));
         msg.add(new ActionMeta(MSG_REPLY_IN_PRIVATE, 8353914, false, true));
         msg.add(new ActionMeta(MSG_BOOKMARK, 8353916, false, false));
         msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, false, false));

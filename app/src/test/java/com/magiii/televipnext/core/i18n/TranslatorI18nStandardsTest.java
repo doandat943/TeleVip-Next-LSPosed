@@ -72,8 +72,10 @@ public class TranslatorI18nStandardsTest {
         Map<String, Set<String>> m = new HashMap<>();
         // Swedish singular "1 version" is genuinely identical to English "%d version".
         m.put("sv", Collections.singleton("VersionsCountOne"));
-        // French "Messages / Vault" combines the genuine cognate "Messages" with the proper noun "Vault".
-        m.put("fr", Collections.singleton("BugReportCategoryMessages"));
+        // French "Messages / Vault" combines the genuine cognate "Messages" with the proper noun "Vault",
+        // and "Contacts · %d" uses the genuine French cognate "Contacts".
+        m.put("fr", Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+                "BugReportCategoryMessages", "GroupContactsSectionCount"))));
         return Collections.unmodifiableMap(m);
     }
 
@@ -319,5 +321,29 @@ public class TranslatorI18nStandardsTest {
         String enResult = Translator.formatWithLocale("en", Locale.US, "Error in %s", "@user/path");
         assertEquals("Error in @user/path", enResult);
         assertFalse(enResult.contains("\u2068"));
+    }
+
+    @Test
+    public void allLocalesUseTeleVipNextBrandingConsistently() throws Exception {
+        File langDir = new File(resolveModuleRoot(), "src/main/assets/lang");
+        File[] files = langDir.listFiles((d, n) -> n.endsWith(".json"));
+        assertNotNull(files);
+        assertEquals(42, files.length);
+
+        Pattern urlOrHandle = Pattern.compile("https?://\\S+|@\\w+|com\\.magiii\\.\\w+");
+        Pattern bareTeleVip = Pattern.compile("televip(?![\\s\\-]+next)", Pattern.CASE_INSENSITIVE);
+        List<String> violations = new ArrayList<>();
+        for (File f : files) {
+            String code = f.getName().substring(0, f.getName().length() - 5);
+            JsonObject loc = loadJson(f);
+            for (Map.Entry<String, JsonElement> entry : loc.entrySet()) {
+                String val = entry.getValue().getAsString();
+                String cleaned = urlOrHandle.matcher(val).replaceAll("");
+                if (bareTeleVip.matcher(cleaned).find()) {
+                    violations.add(code + "." + entry.getKey() + " = '" + val + "'");
+                }
+            }
+        }
+        assertTrue("Bare 'TeleVip' without 'Next' found: " + violations, violations.isEmpty());
     }
 }

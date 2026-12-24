@@ -98,6 +98,10 @@ public final class GhostConfig {
         public final boolean hideTypingMedia;
         public final boolean hideStoryView;
         public final boolean hideOnline;
+        public final boolean hideOnlineStatus;
+        public final boolean hideOnlineAfterAction;
+        public final boolean hideOnlineReadBadges;
+        public final boolean hideOnlineSavedMessages;
 
         public Snapshot(
                 boolean masterPaused,
@@ -112,7 +116,8 @@ public final class GhostConfig {
                 boolean hideOnline) {
             this(masterPaused, hideSeenPrivate, hideSeenGroups, hideSeenChannels,
                     markReadAfterSend, markReadOnReaction,
-                    hideTypingText, hideTypingMedia, hideTypingMedia, hideStoryView, hideOnline);
+                    hideTypingText, hideTypingMedia, hideTypingMedia, hideStoryView,
+                    hideOnline, hideOnline, hideOnline, hideOnline);
         }
 
         public Snapshot(
@@ -127,6 +132,27 @@ public final class GhostConfig {
                 boolean hideTypingMedia,
                 boolean hideStoryView,
                 boolean hideOnline) {
+            this(masterPaused, hideSeenPrivate, hideSeenGroups, hideSeenChannels,
+                    markReadAfterSend, markReadOnReaction,
+                    hideTypingText, hideTypingRecording, hideTypingMedia, hideStoryView,
+                    hideOnline, hideOnline, hideOnline, hideOnline);
+        }
+
+        public Snapshot(
+                boolean masterPaused,
+                boolean hideSeenPrivate,
+                boolean hideSeenGroups,
+                boolean hideSeenChannels,
+                boolean markReadAfterSend,
+                boolean markReadOnReaction,
+                boolean hideTypingText,
+                boolean hideTypingRecording,
+                boolean hideTypingMedia,
+                boolean hideStoryView,
+                boolean hideOnlineStatus,
+                boolean hideOnlineAfterAction,
+                boolean hideOnlineReadBadges,
+                boolean hideOnlineSavedMessages) {
             this.masterPaused = masterPaused;
             this.hideSeenPrivate = hideSeenPrivate;
             this.hideSeenGroups = hideSeenGroups;
@@ -137,7 +163,14 @@ public final class GhostConfig {
             this.hideTypingRecording = hideTypingRecording;
             this.hideTypingMedia = hideTypingMedia;
             this.hideStoryView = hideStoryView;
-            this.hideOnline = hideOnline;
+            this.hideOnlineStatus = hideOnlineStatus;
+            this.hideOnlineAfterAction = hideOnlineAfterAction;
+            this.hideOnlineReadBadges = hideOnlineReadBadges;
+            this.hideOnlineSavedMessages = hideOnlineSavedMessages;
+            this.hideOnline = hideOnlineStatus
+                    || hideOnlineAfterAction
+                    || hideOnlineReadBadges
+                    || hideOnlineSavedMessages;
         }
 
         public boolean isAnyHideSeenEnabled() {
@@ -176,6 +209,17 @@ public final class GhostConfig {
                     Keys.HideTypingRecording,
                     ConfigPreferences.getBoolean(Keys.HideTypingMedia));
         }
+        if (!ConfigPreferences.contains(Keys.HideOnlineStatus)
+                && !ConfigPreferences.contains(Keys.HideOnlineAfterAction)
+                && !ConfigPreferences.contains(Keys.HideOnlineReadBadges)
+                && !ConfigPreferences.contains(Keys.HideOnlineSavedMessages)
+                && ConfigPreferences.contains(Keys.HideOnline)) {
+            boolean legacy = ConfigPreferences.getBoolean(Keys.HideOnline);
+            ConfigPreferences.putBoolean(Keys.HideOnlineStatus, legacy);
+            ConfigPreferences.putBoolean(Keys.HideOnlineAfterAction, legacy);
+            ConfigPreferences.putBoolean(Keys.HideOnlineReadBadges, legacy);
+            ConfigPreferences.putBoolean(Keys.HideOnlineSavedMessages, legacy);
+        }
     }
 
     public static Snapshot loadSnapshot() {
@@ -190,7 +234,10 @@ public final class GhostConfig {
                 isItemEnabled(ConfigManager.hideTypingRecording),
                 isItemEnabled(ConfigManager.hideTypingMedia),
                 isItemEnabled(ConfigManager.hideStoryView),
-                isItemEnabled(ConfigManager.hideOnline)
+                isItemEnabled(ConfigManager.hideOnlineStatus),
+                isItemEnabled(ConfigManager.hideOnlineAfterAction),
+                isItemEnabled(ConfigManager.hideOnlineReadBadges),
+                isItemEnabled(ConfigManager.hideOnlineSavedMessages)
         );
     }
 
@@ -198,8 +245,27 @@ public final class GhostConfig {
         return item != null && item.isEnable();
     }
 
+    public static boolean isHideOnlineStatusEnabled() {
+        return !isMasterPaused() && isItemEnabled(ConfigManager.hideOnlineStatus);
+    }
+
+    public static boolean isHideOnlineAfterActionEnabled() {
+        return !isMasterPaused() && isItemEnabled(ConfigManager.hideOnlineAfterAction);
+    }
+
+    public static boolean isHideOnlineReadBadgesEnabled() {
+        return !isMasterPaused() && isItemEnabled(ConfigManager.hideOnlineReadBadges);
+    }
+
+    public static boolean isHideOnlineSavedMessagesEnabled() {
+        return !isMasterPaused() && isItemEnabled(ConfigManager.hideOnlineSavedMessages);
+    }
+
     public static boolean isHideOnlineEnabled() {
-        return !isMasterPaused() && isItemEnabled(ConfigManager.hideOnline);
+        return !isMasterPaused() && (isItemEnabled(ConfigManager.hideOnlineStatus)
+                || isItemEnabled(ConfigManager.hideOnlineAfterAction)
+                || isItemEnabled(ConfigManager.hideOnlineReadBadges)
+                || isItemEnabled(ConfigManager.hideOnlineSavedMessages));
     }
 
     private static long nowMs() {
@@ -319,7 +385,10 @@ public final class GhostConfig {
                 || isItemEnabled(ConfigManager.hideTypingRecording)
                 || isItemEnabled(ConfigManager.hideTypingMedia)
                 || isItemEnabled(ConfigManager.hideStoryView)
-                || isItemEnabled(ConfigManager.hideOnline);
+                || isItemEnabled(ConfigManager.hideOnlineStatus)
+                || isItemEnabled(ConfigManager.hideOnlineAfterAction)
+                || isItemEnabled(ConfigManager.hideOnlineReadBadges)
+                || isItemEnabled(ConfigManager.hideOnlineSavedMessages);
     }
 
     static boolean hasAnyForceGhostFast() {
@@ -354,7 +423,8 @@ public final class GhostConfig {
         }
         if (!paused) {
             GhostMode.ensureInitializedIfNeeded();
-            if (isItemEnabled(ConfigManager.hideOnline)) {
+            if (isItemEnabled(ConfigManager.hideOnlineStatus)
+                    || isItemEnabled(ConfigManager.hideOnlineAfterAction)) {
                 sendOfflineAllActiveAccounts();
             }
         }
@@ -367,7 +437,8 @@ public final class GhostConfig {
             ConfigPreferences.putBoolean(PREF_MASTER_PAUSED, false);
             ConfigPreferences.putLong(PREF_MASTER_PAUSE_UNTIL_MS, 0L);
         }
-        if (isItemEnabled(ConfigManager.hideOnline)) {
+        if (isItemEnabled(ConfigManager.hideOnlineStatus)
+                || isItemEnabled(ConfigManager.hideOnlineAfterAction)) {
             sendOfflineAllActiveAccounts();
         }
         notifyUiStateChanged();
@@ -438,7 +509,11 @@ public final class GhostConfig {
         setSwitchItem(ConfigManager.hideTypingMedia, Keys.HideTypingMedia, true);
         if (ConfigManager.hideTyping != null) ConfigManager.hideTyping.syncEnableFromChildren();
         setSwitchItem(ConfigManager.hideStoryView, Keys.HideStoryView, true);
-        setSwitchItem(ConfigManager.hideOnline, Keys.HideOnline, true);
+        setSwitchItem(ConfigManager.hideOnlineStatus, Keys.HideOnlineStatus, true);
+        setSwitchItem(ConfigManager.hideOnlineAfterAction, Keys.HideOnlineAfterAction, true);
+        setSwitchItem(ConfigManager.hideOnlineReadBadges, Keys.HideOnlineReadBadges, true);
+        setSwitchItem(ConfigManager.hideOnlineSavedMessages, Keys.HideOnlineSavedMessages, true);
+        if (ConfigManager.hideOnline != null) ConfigManager.hideOnline.syncEnableFromChildren();
     }
 
     private static void setSwitchItem(ConfigItem item, String key, boolean val) {

@@ -75,6 +75,11 @@ public class MessagesController {
 
     /** Resolves a native {@code TLRPC$InputChannel} from a positive channel ID or its cached {@code TLRPC$Chat}. */
     public static Object getInputChannel(long channelId) {
+        return getInputChannel(UserConfig.getSelectedAccount(), channelId);
+    }
+
+    /** Account-aware {@code TLRPC$InputChannel} lookup from a positive channel ID or its cached {@code TLRPC$Chat}. */
+    public static Object getInputChannel(int account, long channelId) {
         if (channelId <= 0L) return null;
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
         Class<?> channelType = ClassLoad.getClass(ClassNames.TL_INPUT_CHANNEL_BASE);
@@ -83,12 +88,55 @@ public class MessagesController {
         Object fromId = invokeCompatibleInputChannel(mcCls, channelType, names, Long.valueOf(channelId));
         if (fromId != null) return fromId;
         try {
-            MessagesController inst = getMessagesController();
+            MessagesController inst = getInstance(account);
             Object chat = inst != null ? inst.getChat(channelId) : null;
             return invokeCompatibleInputChannel(mcCls, channelType, names, chat);
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /** Registers a list of {@code TLRPC$User} objects into this account's {@code MessagesController} RAM cache. */
+    public boolean putUsers(java.util.List<?> users, boolean fromCache) {
+        if (messagesController == null || users == null || users.isEmpty()) return false;
+        Class<?> mcCls = messagesController.getClass();
+        Method putUsersM = ReflectHelper.findMethodExactIfExists(mcCls, "putUsers", java.util.ArrayList.class, boolean.class);
+        if (putUsersM != null && !Modifier.isStatic(putUsersM.getModifiers())) {
+            try {
+                putUsersM.setAccessible(true);
+                putUsersM.invoke(messagesController, new java.util.ArrayList<>(users), fromCache);
+                return true;
+            } catch (Throwable ignored) {}
+        }
+        Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER);
+        if (userCls == null) {
+            Object first = users.get(0);
+            if (first != null) userCls = first.getClass();
+        }
+        if (userCls == null) return false;
+        Method putUserM = ReflectHelper.findMethodExactIfExists(mcCls, "putUser", userCls, boolean.class);
+        if (putUserM == null) {
+            for (Method m : mcCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 2 && pt[0] == userCls && pt[1] == boolean.class
+                        && (m.getReturnType() == boolean.class || m.getReturnType() == void.class)) {
+                    putUserM = m;
+                    break;
+                }
+            }
+        }
+        if (putUserM == null) return false;
+        boolean any = false;
+        putUserM.setAccessible(true);
+        for (Object u : users) {
+            if (u == null || !userCls.isInstance(u)) continue;
+            try {
+                putUserM.invoke(messagesController, u, fromCache);
+                any = true;
+            } catch (Throwable ignored) {}
+        }
+        return any;
     }
 
     static Object invokeCompatibleInputChannel(

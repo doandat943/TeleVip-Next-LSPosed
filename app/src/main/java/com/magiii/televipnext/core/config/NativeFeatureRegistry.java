@@ -372,12 +372,14 @@ public final class NativeFeatureRegistry {
                 new String[]{"DontReadStories"},
                 "Do Not Mark Stories as Read"));
 
-        put(c, Keys.HideOnline, nagramGhost(
+        putAll(c, nagramGhost(
                 "sendOnlinePackets",
                 NativeMappingKeys.NAGRAM_SEND_ONLINE_PACKETS,
                 true,
                 new String[]{"DontSendOnlinePackets"},
-                "Disable Online Status"));
+                "Disable Online Status"),
+                Keys.HideOnline, Keys.HideOnlineStatus, Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone", "Hide my phone number", "Nagram > General"));
 
@@ -553,10 +555,12 @@ public final class NativeFeatureRegistry {
                 "isSendReadStoriesPackets", "setSendReadStoriesPackets", true,
                 new String[]{"DontReadStoriesPackets"}, "Don't Read Stories"));
 
-        put(c, Keys.HideOnline, nxfGhost(label, "inv_sendOnlinePackets",
+        putAll(c, nxfGhost(label, "inv_sendOnlinePackets",
                 "isSendOnlinePackets", "setSendOnlinePackets", true,
                 new String[]{"DontSendOnlinePackets", "SendOfflinePacketAfterOnline"},
-                "Don't Send Online", "Go Offline Automatically"));
+                "Don't Send Online", "Go Offline Automatically"),
+                Keys.HideOnline, Keys.HideOnlineStatus, Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone",
                 "Hide Phone Number", label + " > General"));
@@ -1197,10 +1201,12 @@ public final class NativeFeatureRegistry {
         put(c, Keys.HideStoryView, entiny("ghost-hide-story-read", ghost,
                 "entinyGram > Privacy & Freedom > Ghost Mode",
                 inuBool("ghost_hide_story_read").withGate("ghost_mode_enabled", false)));
-        put(c, Keys.HideOnline, entiny("ghost-presence-mode", ghost,
+        putAll(c, entiny("ghost-presence-mode", ghost,
                 "entinyGram > Privacy & Freedom > Ghost Mode",
                 NativeConfigBinding.inuIntDisable(INU_CONFIG, "ghost_presence_mode", 0)
-                        .withGate("ghost_mode_enabled", false)));
+                        .withGate("ghost_mode_enabled", false)),
+                Keys.HideOnline, Keys.HideOnlineStatus, Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         // Privacy
         put(c, Keys.HidePhone, entiny("streamer-mode",
@@ -1353,7 +1359,8 @@ public final class NativeFeatureRegistry {
         putAll(c, ayuGhostTarget,
                 Keys.HideSeen, Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel,
                 Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia,
-                Keys.HideStoryView, Keys.HideOnline);
+                Keys.HideStoryView, Keys.HideOnline, Keys.HideOnlineStatus,
+                Keys.HideOnlineAfterAction, Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         put(c, Keys.MarkReadAfterSend, extera("markReadAfterAction", ayuGhost,
                 "MarkReadAfterAction", "Read on Interact", "AyuGram > Ghost Mode"));
@@ -1428,8 +1435,10 @@ public final class NativeFeatureRegistry {
         put(c, Keys.HideStoryView, nxtGhost("sendReadStoriesPackets", true,
                 new String[]{"DontReadStoriesPackets"}, "Don't Read Stories"));
 
-        put(c, Keys.HideOnline, nxtGhost("sendOnlinePackets", true,
-                new String[]{"DontSendOnlinePackets"}, "Don't Send Online"));
+        putAll(c, nxtGhost("sendOnlinePackets", true,
+                new String[]{"DontSendOnlinePackets"}, "Don't Send Online"),
+                Keys.HideOnline, Keys.HideOnlineStatus, Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone",
                 "Hide Phone Number", "Nagram X Turbo > General"));
@@ -1602,13 +1611,15 @@ public final class NativeFeatureRegistry {
                 "storyStealthMode", NativeMappingKeys.NULLGRAM_STORY_STEALTH_MODE));
 
         // keepOnlineStatusAs: 0=Default, 1=Always Online, 2=Offline (Hide Online).
-        put(c, Keys.HideOnline, NativeFeatureTarget.fragment(experimental)
+        putAll(c, NativeFeatureTarget.fragment(experimental)
                 .resKeys("keepOnlineStatusAs")
                 .texts("Keep online status as")
                 .hint("Nullgram > Experimental")
                 .nativeConfig(NativeConfigBinding.sharedPrefsIntMatchDisable(
                         "globalConfig", "keepOnlineStatusAs", 0, 2, 0))
-                .build());
+                .build(),
+                Keys.HideOnline, Keys.HideOnlineStatus, Keys.HideOnlineAfterAction,
+                Keys.HideOnlineReadBadges, Keys.HideOnlineSavedMessages);
 
         put(c, Keys.HideSponsoredAds, nullgramBool(experimental, "blockSponsorAds",
                 "Block Sponsor Ads", "Nullgram > Experimental",

@@ -96,8 +96,14 @@ public final class SettingsBackupCodec {
         allow(Keys.GhostQuickToggle, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.GhostChatIndicator, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideOnlineStatus, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideOnlineAfterAction, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideOnlineReadBadges, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideOnlineSavedMessages, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.HidePhoneCustomNumber, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.ScreenPrivacy + "Int", ValueType.INT, CAT_PRIVACY);
+        allow(Keys.ScreenPrivacy + "Data", ValueType.STRING, CAT_PRIVACY);
         allow(Keys.CleanLinks, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.CleanLinksData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
@@ -204,6 +210,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowProfilePeerInfo, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ObservedLastSeen, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.GroupContactsFirst, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadges, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadgesMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
@@ -702,6 +709,25 @@ public final class SettingsBackupCodec {
             writes.put(e.getKey(), value);
             removals.remove(e.getKey());
             applied++;
+        }
+
+        if (parsed.flatSettings.containsKey(Keys.HideOnline)
+                && !parsed.flatSettings.containsKey(Keys.HideOnlineStatus)
+                && !parsed.flatSettings.containsKey(Keys.HideOnlineAfterAction)
+                && !parsed.flatSettings.containsKey(Keys.HideOnlineReadBadges)
+                && !parsed.flatSettings.containsKey(Keys.HideOnlineSavedMessages)) {
+            Object legacyOnline = parsed.flatSettings.get(Keys.HideOnline);
+            if (legacyOnline instanceof Boolean) {
+                for (String childKey : new String[]{
+                        Keys.HideOnlineStatus,
+                        Keys.HideOnlineAfterAction,
+                        Keys.HideOnlineReadBadges,
+                        Keys.HideOnlineSavedMessages
+                }) {
+                    writes.put(childKey, legacyOnline);
+                    removals.remove(childKey);
+                }
+            }
         }
 
         if (resetFirst) {

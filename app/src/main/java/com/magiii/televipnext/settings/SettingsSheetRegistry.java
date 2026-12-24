@@ -30,6 +30,7 @@ import com.magiii.televipnext.settings.sheets.PeerBadgesSheet;
 import com.magiii.televipnext.settings.sheets.PlaybackSheet;
 import com.magiii.televipnext.settings.sheets.PrivacyShieldSheet;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
+import com.magiii.televipnext.settings.sheets.ScreenPrivacySheet;
 import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
 import com.magiii.televipnext.settings.sheets.StoragePathSheet;
 import com.magiii.televipnext.settings.sheets.TranslatorSheet;
@@ -57,6 +58,7 @@ public final class SettingsSheetRegistry {
                 // Tab 0: Privacy
                 GhostModeSheet.SPEC,
                 HiddenChatsSheet.SPEC,
+                ScreenPrivacySheet.SPEC,
                 PrivacyShieldSheet.SPEC,
                 CleanLinksSheet.SPEC,
                 SpecialContactsSheet.SPEC,

@@ -45,6 +45,7 @@ import java.util.concurrent.Executors;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
+import com.magiii.televipnext.features.messages.tts.MessageTtsController;
 /**
  * Provides pack availability checks, execution handlers, and chat bookmarks for
  * {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} and
@@ -75,6 +76,7 @@ public final class MessageMenuHooks {
     public static final int OPTION_HIDE_FOR_ME = 8353920;
     public static final int OPTION_SEND_READ_HERE = 8353921;
     public static final int OPTION_READING_CHECKPOINT = 8353925;
+    public static final int OPTION_SPEAK_TEXT = 8353927;
 
     private static final ExecutorService MENU_IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-MsgMenuIO");
@@ -106,6 +108,8 @@ public final class MessageMenuHooks {
                 return dialogId != 0L;
             case MenuHubConfig.MSG_COPY_PART:
             case MenuHubConfig.MSG_FORWARD_PLAIN_TEXT:
+                return hasText;
+            case MenuHubConfig.MSG_SPEAK_TEXT:
                 return hasText;
             case MenuHubConfig.MSG_REPLY_IN_PRIVATE: {
                 if (isOutgoing || dialogId >= 0L || senderUserId <= 0L) return false;
@@ -183,6 +187,11 @@ public final class MessageMenuHooks {
                 if (act != null && !act.isFinishing()) {
                     showCopyPartSheet(act, rawMsgObj);
                 }
+                break;
+            }
+            case OPTION_SPEAK_TEXT: {
+                int msgId = resolveMessageId(rawMsgObj);
+                MessageTtsController.toggleSpeakMessage(act, account, dialogId, msgId, rawMsgObj, null);
                 break;
             }
             case OPTION_REPLY_IN_PRIVATE: {

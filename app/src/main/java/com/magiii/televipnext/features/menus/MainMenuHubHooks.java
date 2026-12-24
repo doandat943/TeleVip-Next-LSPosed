@@ -30,6 +30,8 @@ import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksSheet;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
+import com.magiii.televipnext.features.privacy.screenprivacy.ScreenPrivacyConfig;
+import com.magiii.televipnext.features.privacy.screenprivacy.ScreenPrivacyHooks;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
@@ -340,6 +342,21 @@ public final class MainMenuHubHooks {
                 ctx -> !HiddenChatsConfig.isEnabled(),
                 null, null,
                 ctx -> HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity())));
+
+        list.add(new MainMenuAction(
+                MenuHubConfig.MAIN_SCREEN_PRIVACY, -81, Keys.ScreenPrivacy,
+                new String[]{"msg_secret", "msg_stories_stealth", "msg_mask"},
+                ctx -> ScreenPrivacyConfig.isActive()
+                        ? new String[]{"msg_visible", "msg_info", "msg_secret"}
+                        : new String[]{"msg_secret", "msg_stories_stealth", "msg_mask"},
+                UiVectorIcons.ICON_GHOST, 0xFF14B8A6,
+                ctx -> true,
+                null, null,
+                ctx -> Translator.get(ScreenPrivacyConfig.isActive()
+                        ? Keys.ScreenPrivacyTurnOff
+                        : Keys.ScreenPrivacyTurnOn),
+                ctx -> ScreenPrivacyConfig.isActive() ? Translator.get(Keys.CopyAttrOn) : null,
+                ctx -> ScreenPrivacyHooks.toggleFromMainMenu()));
 
         ACTIONS = Collections.unmodifiableList(list);
         Map<String, MainMenuAction> byId = new LinkedHashMap<>();

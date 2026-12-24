@@ -344,4 +344,36 @@ public class LocalReadWatermarkTest {
         LocalReadWatermark.removeWatermark(0, 777L);
         assertNull(LocalReadWatermark.getWatermarkSnapshot(0, 777L));
     }
+
+    @Test
+    public void reconcileDialogStateAppliesReadAndSubCounterWatermarksIndependently() {
+        LocalReadWatermark.WatermarkEntry wm = new LocalReadWatermark.WatermarkEntry();
+        wm.readMaxId = 1000;
+        wm.clearedMentionsAtId = 1000;
+        wm.clearedMentionsCount = 2;
+        wm.clearedReactionsAtId = 1000;
+        wm.clearedReactionsCount = 3;
+        wm.clearedPollVotesAtId = 1000;
+
+        // Only sub-counter watermark active (HideOnlineReadBadges=true, HideSeen=false)
+        LocalReadWatermark.DialogReconcileResult subOnly = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1000, 50, 2, 3, 1, true, Boolean.FALSE, -1, false, true);
+        assertTrue(subOnly.modified);
+        assertEquals(950, subOnly.newReadInboxMaxId);
+        assertEquals(50, subOnly.newUnreadCount);
+        assertEquals(0, subOnly.newUnreadMentions);
+        assertEquals(0, subOnly.newUnreadReactions);
+        assertEquals(0, subOnly.newUnreadPollVotes);
+
+        // Only read watermark active (HideSeen=true, HideOnlineReadBadges=false):
+        // readMaxId + READ_CONTENTS-recorded mentions remain active, reactions/polls pass through
+        LocalReadWatermark.DialogReconcileResult readOnly = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1000, 50, 2, 3, 1, true, Boolean.FALSE, -1, true, false);
+        assertTrue(readOnly.modified);
+        assertEquals(1000, readOnly.newReadInboxMaxId);
+        assertEquals(0, readOnly.newUnreadCount);
+        assertEquals(0, readOnly.newUnreadMentions);
+        assertEquals(3, readOnly.newUnreadReactions);
+        assertEquals(1, readOnly.newUnreadPollVotes);
+    }
 }

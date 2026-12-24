@@ -6,6 +6,7 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ public final class MessageTimeConfig {
         public String pattern = "";
         public String timezoneId = "";
         public int calendarType = ConverterCalendar.CALENDAR_GREGORIAN;
+        public boolean relativeTime = false;
 
         public State copy() {
             State c = new State();
@@ -59,6 +61,7 @@ public final class MessageTimeConfig {
             c.pattern = pattern != null ? pattern : "";
             c.timezoneId = timezoneId != null ? timezoneId : "";
             c.calendarType = sanitizeCalendarType(calendarType);
+            c.relativeTime = relativeTime;
             return c;
         }
 
@@ -78,10 +81,33 @@ public final class MessageTimeConfig {
             return enabled && sanitizeCalendarType(calendarType) != ConverterCalendar.CALENDAR_GREGORIAN;
         }
 
+        public boolean hasRelativeTime() {
+            return enabled && relativeTime;
+        }
+
         public boolean isEffective() {
-            return hasCustomPattern() || hasCustomTimezone() || hasCustomCalendar();
+            return hasCustomPattern() || hasCustomTimezone() || hasCustomCalendar() || hasRelativeTime();
         }
     }
+
+    /** Localized relative-time label provider (pure-Java injectable for JVM unit tests). */
+    public interface RelativeLabels {
+        String today();
+        String yesterday();
+        String daysAgo(int days);
+        String weeksAgo(int weeks);
+        String monthsAgo(int months);
+        String yearsAgo(int years);
+    }
+
+    public static final RelativeLabels DEFAULT_ENGLISH_RELATIVE_LABELS = new RelativeLabels() {
+        @Override public String today() { return "Today"; }
+        @Override public String yesterday() { return "Yesterday"; }
+        @Override public String daysAgo(int days) { return days == 1 ? "1 day ago" : (days + " days ago"); }
+        @Override public String weeksAgo(int weeks) { return weeks == 1 ? "1 week ago" : (weeks + " weeks ago"); }
+        @Override public String monthsAgo(int months) { return months == 1 ? "1 month ago" : (months + " months ago"); }
+        @Override public String yearsAgo(int years) { return years == 1 ? "1 year ago" : (years + " years ago"); }
+    };
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore.builder(
                     State.class,
@@ -349,6 +375,114 @@ public final class MessageTimeConfig {
     }
 
     /**
+     * Formats a timestamp relative to {@code nowMillis} in the active display timezone:
+     * <ul>
+     *     <li>Same calendar day: {@code "Today 09:28"} (or {@code "Today"} when {@code includeTimeForRecent} is false)</li>
+     *     <li>Previous calendar day: {@code "Yesterday 09:28"} (or {@code "Yesterday"})</li>
+     *     <li>2–6 days ago: {@code "3 days ago"}</li>
+     *     <li>7–29 days ago: {@code "1 week ago"} – {@code "4 weeks ago"}</li>
+     *     <li>30–364 days ago: {@code "1 month ago"} – {@code "12 months ago"}</li>
+     *     <li>365+ days ago: {@code "1 year ago"}+</li>
+     * </ul>
+     * Returns {@code null} for future timestamps (e.g. scheduled messages or clock skew) so callers
+     * fall back to an absolute timestamp cleanly.
+     */
+    public static String formatRelativeMillis(
+            State state,
+            long millis,
+            long nowMillis,
+            boolean is24HourDevice,
+            Locale locale,
+            boolean includeTimeForRecent,
+            RelativeLabels labels) {
+        if (state == null || !state.hasRelativeTime() || millis < MIN_WALL_CLOCK_MILLIS) {
+            return null;
+        }
+        Locale safeLocale = locale != null ? locale : Locale.getDefault();
+        TimeZone tz = resolveTimeZone(state);
+        int dayDelta = computeCalendarDayDelta(nowMillis, millis, tz, safeLocale);
+        if (dayDelta < 0) {
+            return null;
+        }
+        RelativeLabels safeLabels = labels != null ? labels : DEFAULT_ENGLISH_RELATIVE_LABELS;
+        if (dayDelta == 0) {
+            String today = safeTrim(safeLabels.today(), "Today");
+            if (!includeTimeForRecent) return today;
+            String time = formatAppTimeMillisUnconditional(state, millis, is24HourDevice, safeLocale);
+            return time != null && !time.isEmpty() ? (today + " " + time) : today;
+        }
+        if (dayDelta == 1) {
+            String yesterday = safeTrim(safeLabels.yesterday(), "Yesterday");
+            if (!includeTimeForRecent) return yesterday;
+            String time = formatAppTimeMillisUnconditional(state, millis, is24HourDevice, safeLocale);
+            return time != null && !time.isEmpty() ? (yesterday + " " + time) : yesterday;
+        }
+        if (dayDelta < 7) {
+            return safeTrim(safeLabels.daysAgo(dayDelta), dayDelta + " days ago");
+        }
+        if (dayDelta < 30) {
+            int weeks = Math.max(1, dayDelta / 7);
+            return safeTrim(safeLabels.weeksAgo(weeks), weeks == 1 ? "1 week ago" : (weeks + " weeks ago"));
+        }
+        if (dayDelta < 365) {
+            int months = Math.max(1, dayDelta / 30);
+            return safeTrim(safeLabels.monthsAgo(months), months == 1 ? "1 month ago" : (months + " months ago"));
+        }
+        int years = Math.max(1, dayDelta / 365);
+        return safeTrim(safeLabels.yearsAgo(years), years == 1 ? "1 year ago" : (years + " years ago"));
+    }
+
+    /**
+     * Formats a message-bubble timestamp (seconds) honoring relative-time mode first when enabled,
+     * falling back to custom pattern / timezone formatting for future or non-relative timestamps.
+     */
+    public static String formatMessageBubbleEpochSeconds(
+            State state,
+            long epochSeconds,
+            long nowMillis,
+            boolean is24HourDevice,
+            Locale locale,
+            RelativeLabels labels) {
+        if (state == null || epochSeconds <= 0L || epochSeconds >= 0x7ffffff0L) return null;
+        if (state.hasRelativeTime()) {
+            String rel = formatRelativeMillis(
+                    state, epochSeconds * 1000L, nowMillis, is24HourDevice, locale, true, labels);
+            if (rel != null && !rel.isEmpty()) {
+                return rel;
+            }
+        }
+        return formatEpochSeconds(state, epochSeconds, is24HourDevice, locale);
+    }
+
+    static int computeCalendarDayDelta(long nowMillis, long targetMillis, TimeZone tz, Locale locale) {
+        TimeZone safeTz = tz != null ? tz : TimeZone.getDefault();
+        Locale safeLocale = locale != null ? locale : Locale.getDefault();
+        Calendar nowCal = Calendar.getInstance(safeTz, safeLocale);
+        nowCal.setTimeInMillis(nowMillis);
+        resetToNoon(nowCal);
+
+        Calendar targetCal = Calendar.getInstance(safeTz, safeLocale);
+        targetCal.setTimeInMillis(targetMillis);
+        resetToNoon(targetCal);
+
+        long diffMs = nowCal.getTimeInMillis() - targetCal.getTimeInMillis();
+        return (int) Math.round(diffMs / 86_400_000d);
+    }
+
+    private static void resetToNoon(Calendar cal) {
+        cal.set(Calendar.HOUR_OF_DAY, 12);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+    }
+
+    private static String safeTrim(String val, String fallback) {
+        if (val == null) return fallback;
+        String t = val.trim();
+        return t.isEmpty() ? fallback : t;
+    }
+
+    /**
      * Formats a message-bubble epoch timestamp (in seconds) according to {@code state}, respecting
      * the full custom pattern (including date tokens when configured) and timezone override.
      */
@@ -387,16 +521,25 @@ public final class MessageTimeConfig {
     }
 
     public static String formatSummaryLabel(State state, String offLabel, String systemTzLabel) {
-        return formatSummaryLabel(state, offLabel, systemTzLabel, null);
+        return formatSummaryLabel(state, offLabel, systemTzLabel, null, null);
     }
 
     public static String formatSummaryLabel(
             State state, String offLabel, String systemTzLabel, String calendarLabel) {
+        return formatSummaryLabel(state, offLabel, systemTzLabel, calendarLabel, null);
+    }
+
+    public static String formatSummaryLabel(
+            State state, String offLabel, String systemTzLabel, String calendarLabel, String relativeLabel) {
         if (state == null || !state.isEffective()) {
             return offLabel;
         }
         StringBuilder sb = new StringBuilder();
+        if (state.hasRelativeTime()) {
+            sb.append(relativeLabel != null && !relativeLabel.trim().isEmpty() ? relativeLabel.trim() : "Relative");
+        }
         if (state.hasCustomPattern()) {
+            if (sb.length() > 0) sb.append(" · ");
             sb.append(state.pattern.trim());
         }
         if (state.hasCustomTimezone()) {
@@ -419,6 +562,7 @@ public final class MessageTimeConfig {
         obj.addProperty("pattern", sanitizePattern(s.pattern));
         obj.addProperty("timezoneId", sanitizeTimezoneId(s.timezoneId));
         obj.addProperty("calendarType", sanitizeCalendarType(s.calendarType));
+        obj.addProperty("relativeTime", s.relativeTime);
         return obj.toString();
     }
 
@@ -434,6 +578,7 @@ public final class MessageTimeConfig {
         s.pattern = sanitizePattern(JsonConfigStore.optString(obj, "pattern", ""));
         s.timezoneId = sanitizeTimezoneId(JsonConfigStore.optString(obj, "timezoneId", ""));
         s.calendarType = sanitizeCalendarType(JsonConfigStore.optInt(obj, "calendarType", ConverterCalendar.CALENDAR_GREGORIAN));
+        s.relativeTime = JsonConfigStore.optBool(obj, "relativeTime", false);
         return s;
     }
 }

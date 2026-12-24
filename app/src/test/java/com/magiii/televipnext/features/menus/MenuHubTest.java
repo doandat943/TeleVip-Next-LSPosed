@@ -234,9 +234,9 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsAndBackupKeyStayConsistent() {
-        assertEquals(8, MenuHubConfig.MAIN_ACTION_META.size());
+        assertEquals(9, MenuHubConfig.MAIN_ACTION_META.size());
         assertEquals(18, MenuHubConfig.CHAT_ACTION_META.size());
-        assertEquals(25, MenuHubConfig.MESSAGE_ACTION_META.size());
+        assertEquals(26, MenuHubConfig.MESSAGE_ACTION_META.size());
 
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME,
@@ -280,7 +280,7 @@ public class MenuHubTest {
             assertTrue("Duplicate main numericId: " + meta.numericId, mainMenuIds.add(meta.numericId));
             assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(8, MainMenuHubHooks.getRegisteredActions().size());
+        assertEquals(9, MainMenuHubHooks.getRegisteredActions().size());
 
         Set<String> chatIds = new HashSet<>();
         Set<Integer> chatMenuIds = new HashSet<>();
@@ -307,7 +307,7 @@ public class MenuHubTest {
             assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
             assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
         }
-        assertEquals(25, MessageMenuHubHooks.getRegisteredActions().size());
+        assertEquals(26, MessageMenuHubHooks.getRegisteredActions().size());
     }
 
     @Test

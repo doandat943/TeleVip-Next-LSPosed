@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -423,7 +424,7 @@ public final class GhostQuickToggle {
                     if (!(param.args[0] instanceof List<?>) || !(param.args[1] instanceof Integer)) return;
                     int action = (Integer) param.args[1];
                     if (action != ACTION_NATIVE_MARK_READ) return;
-                    if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+                    if (!GhostPolicy.isAnyWatermarkPotentiallyActive()) return;
 
                     int account = MappedReflect.getInt(
                             param.thisObject, "BaseFragment", "currentAccount", UserConfig.getSelectedAccount());
@@ -509,9 +510,10 @@ public final class GhostQuickToggle {
                         if (dialogsActivity == null) return;
 
                         param.setResult(null);
-                        List<Long> selected = extractSelectedDialogIds(dialogsActivity);
+                        List<?> liveSelected = findSelectedDialogsList(dialogsActivity);
+                        List<Long> selected = copySelectedDialogIds(liveSelected);
                         int account = resolveFragmentAccount(dialogsActivity);
-                        hideActionMode(dialogsActivity);
+                        exitActionModeAndClearSelection(dialogsActivity, liveSelected);
                         if (selected.isEmpty()) return;
 
                         if (id == ID_DIALOGS_MARK_READ) {
@@ -653,7 +655,7 @@ public final class GhostQuickToggle {
         return null;
     }
 
-    private static void hideActionMode(Object dialogsActivity) {
+    static void hideActionMode(Object dialogsActivity) {
         try {
             Object actionBar = getActionBar(dialogsActivity);
             if (actionBar == null) return;
@@ -665,7 +667,73 @@ public final class GhostQuickToggle {
                     return;
                 }
             }
+            ViewGroup am = getActionModeViewGroup(actionBar);
+            if (am != null) {
+                am.setVisibility(View.GONE);
+            }
         } catch (Throwable ignored) {}
+    }
+
+    static void notifyDialogsAdapters(Object dialogsActivity) {
+        if (dialogsActivity == null) return;
+        IdentityHashMap<Object, Boolean> notified = new IdentityHashMap<>();
+        for (Class<?> c = dialogsActivity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String pkg = c.getName();
+            if (pkg.startsWith("java.") || pkg.startsWith("android.")) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(dialogsActivity);
+                    if (val == null) continue;
+                    if (invokeNotifyIfPresent(val, notified)) {
+                        continue;
+                    }
+                    if (val instanceof Object[]) {
+                        for (Object page : (Object[]) val) {
+                            if (page == null) continue;
+                            for (Class<?> pc = page.getClass(); pc != null && pc != Object.class; pc = pc.getSuperclass()) {
+                                String ppkg = pc.getName();
+                                if (ppkg.startsWith("java.") || ppkg.startsWith("android.")) break;
+                                for (Field pf : pc.getDeclaredFields()) {
+                                    if (Modifier.isStatic(pf.getModifiers())) continue;
+                                    pf.setAccessible(true);
+                                    Object pv = pf.get(page);
+                                    if (pv != null) {
+                                        invokeNotifyIfPresent(pv, notified);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static boolean invokeNotifyIfPresent(Object target, IdentityHashMap<Object, Boolean> notified) {
+        try {
+            Method notify = ReflectHelper.findMethodInHierarchy(target.getClass(), "notifyDataSetChanged");
+            if (notify != null && !Modifier.isStatic(notify.getModifiers())
+                    && notify.getParameterCount() == 0) {
+                if (notified.put(target, Boolean.TRUE) == null) {
+                    notify.setAccessible(true);
+                    notify.invoke(target);
+                }
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    static void exitActionModeAndClearSelection(Object dialogsActivity, List<?> liveSelected) {
+        if (liveSelected != null) {
+            try {
+                liveSelected.clear();
+            } catch (Throwable ignored) {}
+        }
+        hideActionMode(dialogsActivity);
+        notifyDialogsAdapters(dialogsActivity);
     }
 
     private static View findLastActionBarMenuItem(ViewGroup actionMode) {
@@ -681,40 +749,50 @@ public final class GhostQuickToggle {
         return last;
     }
 
-    private static List<Long> extractSelectedDialogIds(Object dialogsActivity) {
-        List<Long> out = new ArrayList<>();
-        if (dialogsActivity == null) return out;
+    static List<?> findSelectedDialogsList(Object dialogsActivity) {
+        if (dialogsActivity == null) return null;
         String mapped = Obfuscate.getFieldName("DialogsActivity", "selectedDialogs");
         for (String name : new String[]{mapped, "selectedDialogs"}) {
             if (name != null && !name.isEmpty()
                     && ReflectHelper.findFieldIfExists(dialogsActivity.getClass(), name) != null) {
                 Object val = ReflectHelper.getObjectField(dialogsActivity, name);
                 if (val instanceof List<?>) {
-                    for (Object o : (List<?>) val) {
-                        if (o instanceof Long && (Long) o != 0L) out.add((Long) o);
-                    }
-                    if (!out.isEmpty()) return out;
+                    return (List<?>) val;
                 }
             }
         }
         // Fallback for clients whose addOrRemoveSelectedDialog was inlined (Nicegram, iMe, Telegraph)
-        for (Field f : dialogsActivity.getClass().getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers()) || !ArrayList.class.isAssignableFrom(f.getType())) continue;
-            try {
-                f.setAccessible(true);
-                Object val = f.get(dialogsActivity);
-                if (val instanceof List<?>) {
-                    List<?> list = (List<?>) val;
-                    if (!list.isEmpty() && list.get(0) instanceof Long) {
-                        for (Object o : list) {
-                            if (o instanceof Long && (Long) o != 0L) out.add((Long) o);
+        for (Class<?> c = dialogsActivity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String pkg = c.getName();
+            if (pkg.startsWith("java.") || pkg.startsWith("android.")) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !ArrayList.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(dialogsActivity);
+                    if (val instanceof List<?>) {
+                        List<?> list = (List<?>) val;
+                        if (!list.isEmpty() && list.get(0) instanceof Long) {
+                            return list;
                         }
-                        if (!out.isEmpty()) return out;
                     }
-                }
-            } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    static List<Long> copySelectedDialogIds(List<?> rawList) {
+        List<Long> out = new ArrayList<>();
+        if (rawList == null) return out;
+        for (Object o : rawList) {
+            if (o instanceof Long && (Long) o != 0L) out.add((Long) o);
         }
         return out;
+    }
+
+    private static List<Long> extractSelectedDialogIds(Object dialogsActivity) {
+        return copySelectedDialogIds(findSelectedDialogsList(dialogsActivity));
     }
 
     private static Object resolveOuterDialogsActivity(Object listener) {

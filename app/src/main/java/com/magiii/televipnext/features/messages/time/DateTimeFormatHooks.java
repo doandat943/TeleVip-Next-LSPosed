@@ -7,6 +7,7 @@ import com.magiii.televipnext.core.calendar.CalendarDate;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
@@ -57,6 +58,43 @@ public final class DateTimeFormatHooks {
         TIME_DAY_MONTH_YEAR,
         NUMERIC_DATE,
         UNKNOWN
+    }
+
+    private static final MessageTimeConfig.RelativeLabels TRANSLATED_RELATIVE_LABELS =
+            new MessageTimeConfig.RelativeLabels() {
+                @Override
+                public String today() {
+                    return Translator.getOrDefault(Keys.MessageTimeRelativeToday, "Today");
+                }
+
+                @Override
+                public String yesterday() {
+                    return Translator.getOrDefault(Keys.MessageTimeRelativeYesterday, "Yesterday");
+                }
+
+                @Override
+                public String daysAgo(int days) {
+                    return Translator.getPlural("MessageTimeRelativeDaysAgo", days, days);
+                }
+
+                @Override
+                public String weeksAgo(int weeks) {
+                    return Translator.getPlural("MessageTimeRelativeWeeksAgo", weeks, weeks);
+                }
+
+                @Override
+                public String monthsAgo(int months) {
+                    return Translator.getPlural("MessageTimeRelativeMonthsAgo", months, months);
+                }
+
+                @Override
+                public String yearsAgo(int years) {
+                    return Translator.getPlural("MessageTimeRelativeYearsAgo", years, years);
+                }
+            };
+
+    public static MessageTimeConfig.RelativeLabels translatedRelativeLabels() {
+        return TRANSLATED_RELATIVE_LABELS;
     }
 
     private DateTimeFormatHooks() {}
@@ -124,7 +162,8 @@ public final class DateTimeFormatHooks {
                             long millis = extractMillis(param.args != null && param.args.length > 0 ? param.args[0] : null);
                             if (millis < MessageTimeConfig.MIN_WALL_CLOCK_MILLIS) return;
                             String formatted = formatAppTimestamp(
-                                    st, millis, (String) res, isDevice24HourCached(), resolveFormattingLocale());
+                                    st, millis, System.currentTimeMillis(), (String) res,
+                                    isDevice24HourCached(), resolveFormattingLocale(), TRANSLATED_RELATIVE_LABELS);
                             if (formatted != null && !formatted.isEmpty()) {
                                 param.setResult(formatted);
                             }
@@ -197,6 +236,24 @@ public final class DateTimeFormatHooks {
             String original,
             boolean is24HourDevice,
             Locale locale) {
+        return formatAppTimestamp(
+                state, millis, System.currentTimeMillis(), original, is24HourDevice, locale,
+                MessageTimeConfig.DEFAULT_ENGLISH_RELATIVE_LABELS);
+    }
+
+    /**
+     * Pure formatter for {@code FastDateFormat.format} outputs with explicit wall clock and labels.
+     * Note: {@code TIME_ONLY} never prepends relative day words because Telegram wraps it inside
+     * phrases like {@code "last seen today at %s"}.
+     */
+    public static String formatAppTimestamp(
+            MessageTimeConfig.State state,
+            long millis,
+            long nowMillis,
+            String original,
+            boolean is24HourDevice,
+            Locale locale,
+            MessageTimeConfig.RelativeLabels relativeLabels) {
         if (state == null || !state.isEffective() || millis < MessageTimeConfig.MIN_WALL_CLOCK_MILLIS) {
             return null;
         }
@@ -208,6 +265,15 @@ public final class DateTimeFormatHooks {
                 return null;
             }
             return MessageTimeConfig.formatTimeOnlyMillis(state, millis, is24HourDevice, locale);
+        }
+
+        if (state.hasRelativeTime()) {
+            boolean includeTime = (type == DateFormatType.TIME_DAY_MONTH_YEAR);
+            String rel = MessageTimeConfig.formatRelativeMillis(
+                    state, millis, nowMillis, is24HourDevice, locale, includeTime, relativeLabels);
+            if (rel != null && !rel.isEmpty()) {
+                return rel;
+            }
         }
 
         if (!state.hasCustomCalendar()) {

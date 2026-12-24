@@ -175,6 +175,28 @@ public final class GhostPolicy {
         return GhostConfig.isHideOnlineEnabled();
     }
 
+    public static boolean shouldHideOnlineStatus() {
+        return GhostConfig.isHideOnlineStatusEnabled();
+    }
+
+    public static boolean shouldHideOnlineAfterAction() {
+        return GhostConfig.isHideOnlineAfterActionEnabled();
+    }
+
+    public static boolean shouldHideOnlineReadBadges() {
+        return GhostConfig.isHideOnlineReadBadgesEnabled();
+    }
+
+    public static boolean shouldHideOnlineSavedMessages() {
+        return GhostConfig.isHideOnlineSavedMessagesEnabled();
+    }
+
+    public static boolean isAnyWatermarkPotentiallyActive() {
+        return isHideReadPotentiallyActive()
+                || shouldHideOnlineReadBadges()
+                || shouldHideOnlineSavedMessages();
+    }
+
     /**
      * Returns {@code true} if Ghost Mode is unpaused AND at least one global toggle or
      * force-hide per-chat rule is enabled.

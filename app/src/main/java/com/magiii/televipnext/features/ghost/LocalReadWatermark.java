@@ -158,6 +158,19 @@ public final class LocalReadWatermark {
         return GhostPolicy.shouldHideRead(account, dialogId);
     }
 
+    static boolean isReadWatermarkActiveForDialog(int account, long dialogId) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
+        long selfId = GhostRpcClassifier.resolveSelfUserId(account);
+        if (dialogId > 0L && selfId > 0L && dialogId == selfId) {
+            return GhostPolicy.shouldHideOnlineSavedMessages();
+        }
+        return GhostPolicy.shouldHideRead(account, dialogId);
+    }
+
+    static boolean isSubCounterWatermarkActiveForDialog() {
+        return GhostPolicy.shouldHideOnlineReadBadges();
+    }
+
     static String serializeEntries(Map<Long, WatermarkEntry> entries) {
         if (entries == null || entries.isEmpty()) return "";
         List<Map.Entry<Long, WatermarkEntry>> valid = new ArrayList<>();
@@ -247,6 +260,26 @@ public final class LocalReadWatermark {
             boolean allowPrune,
             Boolean topMsgOutgoing,
             int exactNewUnreadFromResponse) {
+        return reconcileDialogState(
+                wm, serverReadId, serverTopId, serverUnread,
+                serverMentions, serverReactions, serverPollVotes,
+                allowPrune, topMsgOutgoing, exactNewUnreadFromResponse,
+                true, true);
+    }
+
+    static DialogReconcileResult reconcileDialogState(
+            WatermarkEntry wm,
+            int serverReadId,
+            int serverTopId,
+            int serverUnread,
+            int serverMentions,
+            int serverReactions,
+            int serverPollVotes,
+            boolean allowPrune,
+            Boolean topMsgOutgoing,
+            int exactNewUnreadFromResponse,
+            boolean applyReadWatermark,
+            boolean applySubCounterWatermark) {
         if (wm == null) {
             return new DialogReconcileResult(false, false,
                     serverReadId, serverUnread, serverMentions, serverReactions, serverPollVotes, false);
@@ -264,7 +297,7 @@ public final class LocalReadWatermark {
         boolean pruned = false;
         boolean needsAsync = false;
 
-        if (wm.readMaxId > 0) {
+        if (applyReadWatermark && wm.readMaxId > 0) {
             if (allowPrune && serverReadId >= wm.readMaxId) {
                 wm.readMaxId = 0;
                 wm.cachedServerReadId = 0;
@@ -309,7 +342,8 @@ public final class LocalReadWatermark {
             }
         }
 
-        if (wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0) {
+        if ((applySubCounterWatermark || applyReadWatermark)
+                && (wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0)) {
             if (allowPrune && serverMentions <= 0) {
                 wm.clearedMentionsAtId = 0;
                 wm.clearedMentionsCount = 0;
@@ -331,7 +365,7 @@ public final class LocalReadWatermark {
                 }
             }
         }
-        if (wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) {
+        if (applySubCounterWatermark && (wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0)) {
             if (allowPrune && serverReactions <= 0) {
                 wm.clearedReactionsAtId = 0;
                 wm.clearedReactionsCount = 0;
@@ -353,7 +387,7 @@ public final class LocalReadWatermark {
                 }
             }
         }
-        if (wm.clearedPollVotesAtId > 0) {
+        if (applySubCounterWatermark && wm.clearedPollVotesAtId > 0) {
             if (allowPrune && serverPollVotes <= 0 && serverReadId >= wm.clearedPollVotesAtId) {
                 wm.clearedPollVotesAtId = 0;
                 pruned = true;
@@ -666,7 +700,8 @@ public final class LocalReadWatermark {
     static void recordBlockedRead(int account, GhostRpcClassifier.RpcInfo info) {
         if (info == null || info.dialogId == 0L || GhostPeerResolver.isEncryptedDialog(info.dialogId)) return;
         try {
-            if (info.kind == GhostRpcClassifier.Kind.READ_HISTORY) {
+            if (info.kind == GhostRpcClassifier.Kind.READ_HISTORY
+                    || info.kind == GhostRpcClassifier.Kind.READ_SAVED_HISTORY) {
                 recordReadOrResolveTop(account, info.dialogId, info.maxId);
             } else if (info.kind == GhostRpcClassifier.Kind.READ_CONTENTS) {
                 recordBlockedContentRead(account, info.dialogId, info.contentMessageIds);
@@ -752,7 +787,7 @@ public final class LocalReadWatermark {
 
     static void wrapDialogSyncIfNeeded(int account, Object[] args) {
         if (args == null || args.length < 2 || args[1] == null) return;
-        if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+        if (!GhostPolicy.isAnyWatermarkPotentiallyActive()) return;
         try {
             Object wrapped = wrapSyncDelegate(args[1], account);
             if (wrapped != null) {
@@ -796,7 +831,7 @@ public final class LocalReadWatermark {
                     }
                     if (args != null && args.length == 2
                             && (runName == null || runName.equals(method.getName()))) {
-                        if (args[0] != null && args[1] == null && GhostPolicy.isHideReadPotentiallyActive()) {
+                        if (args[0] != null && args[1] == null && GhostPolicy.isAnyWatermarkPotentiallyActive()) {
                             try {
                                 applyToSyncResponse(account, args[0]);
                             } catch (Throwable t) {
@@ -891,7 +926,11 @@ public final class LocalReadWatermark {
             for (Object d : dialogs) {
                 if (d == null || isFolderDialog(d)) continue;
                 long did = extractDialogId(d);
-                if (!isDialogScopeHidden(account, did)) continue;
+                boolean applyRead = isReadWatermarkActiveForDialog(account, did);
+                boolean applySubCounter = did != 0L
+                        && !GhostPeerResolver.isEncryptedDialog(did)
+                        && isSubCounterWatermarkActiveForDialog();
+                if (!applyRead && !applySubCounter) continue;
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.isEmpty()) continue;
 
@@ -904,7 +943,7 @@ public final class LocalReadWatermark {
 
                 Boolean topOutgoing = null;
                 int exactNewFromResp = -1;
-                if (msgsByDialog != null && serverTopId > wm.readMaxId && wm.readMaxId > serverReadId) {
+                if (applyRead && msgsByDialog != null && serverTopId > wm.readMaxId && wm.readMaxId > serverReadId) {
                     List<Object> dlgMsgs = msgsByDialog.get(did);
                     if (dlgMsgs != null && !dlgMsgs.isEmpty()) {
                         topOutgoing = findTopMessageOutgoing(dlgMsgs, serverTopId);
@@ -917,7 +956,8 @@ public final class LocalReadWatermark {
                 DialogReconcileResult res = reconcileDialogState(
                         wm, serverReadId, serverTopId, serverUnread,
                         serverMentions, serverReactions, serverPolls,
-                        allowPrune, topOutgoing, exactNewFromResp);
+                        allowPrune, topOutgoing, exactNewFromResp,
+                        applyRead, applySubCounter);
 
                 if (res.modified) {
                     if (res.newReadInboxMaxId != serverReadId) {
@@ -964,7 +1004,7 @@ public final class LocalReadWatermark {
         long chatId = MappedReflect.getLong(fullChat, "TLRPC$ChatFull", "id");
         if (chatId <= 0L) return;
         long did = -chatId;
-        if (!isDialogScopeHidden(account, did)) return;
+        if (!isReadWatermarkActiveForDialog(account, did)) return;
 
         int serverReadId = MappedReflect.getInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id");
         int serverUnread = MappedReflect.getInt(fullChat, "TLRPC$ChatFull", "unread_count");
@@ -1028,7 +1068,7 @@ public final class LocalReadWatermark {
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length <= finalDlgIdx) {
+                    if (!GhostPolicy.isAnyWatermarkPotentiallyActive() || param.args == null || param.args.length <= finalDlgIdx) {
                         return;
                     }
                     Object tlDialogs = param.args[finalDlgIdx];
@@ -1052,7 +1092,7 @@ public final class LocalReadWatermark {
 
     private static void hookProcessUpdateArray() {
         UpdateArrayPipeline.registerBefore("local_read_watermark", UpdateArrayPipeline.PRIORITY_LOCAL_READ_WATERMARK, ctx -> {
-            if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+            if (!GhostPolicy.isAnyWatermarkPotentiallyActive()) return;
             List<?> updates = ctx.getUpdatesAsList();
             if (updates == null || updates.isEmpty()) return;
             try {
@@ -1086,7 +1126,7 @@ public final class LocalReadWatermark {
                     Object peer = MappedReflect.getObject(u, clsKey, "peer");
                     did = extractPeerDialogId(peer);
                 }
-                if (!isDialogScopeHidden(account, did)) continue;
+                if (!isReadWatermarkActiveForDialog(account, did)) continue;
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.readMaxId <= 0) continue;
 
@@ -1256,21 +1296,24 @@ public final class LocalReadWatermark {
 
     private static void scheduleStartupRepair() {
         try {
-            if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+            if (!GhostPolicy.isAnyWatermarkPotentiallyActive()) return;
             int account = UserConfig.getSelectedAccount();
+            boolean applySubCounter = isSubCounterWatermarkActiveForDialog();
             Map<Long, StartupTarget> targets = new HashMap<>();
             synchronized (LOCK) {
                 Map<Long, WatermarkEntry> map = getAccountMapLocked(account);
                 for (Map.Entry<Long, WatermarkEntry> e : map.entrySet()) {
+                    long did = e.getKey();
                     WatermarkEntry wm = e.getValue();
-                    if (wm == null || !isDialogScopeHidden(account, e.getKey())) continue;
-                    if (wm.readMaxId > 0
-                            || wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0
-                            || wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) {
-                        targets.put(e.getKey(), new StartupTarget(
-                                wm.readMaxId,
-                                wm.clearedMentionsAtId, wm.clearedMentionsCount,
-                                wm.clearedReactionsAtId, wm.clearedReactionsCount));
+                    if (wm == null || did == 0L || GhostPeerResolver.isEncryptedDialog(did)) continue;
+                    boolean applyRead = isReadWatermarkActiveForDialog(account, did);
+                    int rMax = applyRead ? wm.readMaxId : 0;
+                    int cmAt = (applySubCounter || applyRead) ? wm.clearedMentionsAtId : 0;
+                    int cmCnt = (applySubCounter || applyRead) ? wm.clearedMentionsCount : 0;
+                    int crAt = applySubCounter ? wm.clearedReactionsAtId : 0;
+                    int crCnt = applySubCounter ? wm.clearedReactionsCount : 0;
+                    if (rMax > 0 || cmAt > 0 || cmCnt > 0 || crAt > 0 || crCnt > 0) {
+                        targets.put(did, new StartupTarget(rMax, cmAt, cmCnt, crAt, crCnt));
                     }
                 }
             }
