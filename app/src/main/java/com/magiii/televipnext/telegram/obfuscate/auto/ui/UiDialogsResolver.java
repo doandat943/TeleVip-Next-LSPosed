@@ -744,16 +744,19 @@ public final class UiDialogsResolver {
                     continue;
                 }
                 if (lazyItemDesc != null) {
-                    boolean callsLazyItemAdd = false;
-                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
-                            menuItemDesc, mm.name, mm.paramDescs, lazyItemDesc)) {
-                        if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 1
-                                && menuItemDesc.equals(mr.paramDescs[0])) {
-                            callsLazyItemAdd = true;
-                            break;
+                    boolean usesLazyItem = !scanner.getReadInstanceFieldsInMethod(
+                            menuItemDesc, mm.name, mm.paramDescs, lazyItemDesc).isEmpty();
+                    if (!usesLazyItem) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                menuItemDesc, mm.name, mm.paramDescs, lazyItemDesc)) {
+                            if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 1
+                                    && menuItemDesc.equals(mr.paramDescs[0])) {
+                                usesLazyItem = true;
+                                break;
+                            }
                         }
                     }
-                    if (callsLazyItemAdd) {
+                    if (usesLazyItem) {
                         for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                                 menuItemDesc, mm.name, mm.paramDescs, "Ljava/util/ArrayList;")) {
                             if ("clear".equals(mr.name) && mr.paramDescs.length == 0) {
