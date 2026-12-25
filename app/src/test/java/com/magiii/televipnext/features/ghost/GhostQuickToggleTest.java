@@ -96,4 +96,13 @@ public class GhostQuickToggleTest {
         assertEquals(1, da.actionBar.hideCalls);
         assertEquals(1, da.b.notifyCalls);
     }
+
+    @Test
+    public void shouldShowGhostMarkReadInActionModeSuppressesDuplicateWhenNativeVisible() {
+        org.junit.Assert.assertFalse(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(true, true, true));
+        assertTrue(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(true, true, false));
+        assertTrue(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(true, false, false));
+        org.junit.Assert.assertFalse(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(false, false, false));
+        org.junit.Assert.assertFalse(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(false, true, false));
+    }
 }

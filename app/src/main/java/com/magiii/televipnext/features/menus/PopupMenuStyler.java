@@ -162,6 +162,9 @@ public final class PopupMenuStyler {
                 if (menuItemCls == null) return;
                 String addLazyName = Obfuscate.getMethodName("ActionBarMenuItem", "addLazyItems");
                 Method addLazyMethod = ReflectHelper.findMethodExactIfExists(menuItemCls, addLazyName);
+                if (addLazyMethod == null && !"layoutLazyItems".equals(addLazyName)) {
+                    addLazyMethod = ReflectHelper.findMethodExactIfExists(menuItemCls, "layoutLazyItems");
+                }
                 if (addLazyMethod == null && !"addLazyItems".equals(addLazyName)) {
                     addLazyMethod = ReflectHelper.findMethodExactIfExists(menuItemCls, "addLazyItems");
                 }
@@ -594,7 +597,21 @@ public final class PopupMenuStyler {
         ));
     }
 
-    static String extractSubItemLabel(View view) {
+    public static View findPopupSubItemByTag(Object rawMenuItem, int itemId) {
+        if (rawMenuItem == null) return null;
+        LinearLayout container = findPopupLinearLayoutFromMenuItem(rawMenuItem);
+        if (container == null) return null;
+        Integer target = Integer.valueOf(itemId);
+        for (int i = 0, n = container.getChildCount(); i < n; i++) {
+            View child = container.getChildAt(i);
+            if (child != null && target.equals(child.getTag())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    public static String extractSubItemLabel(View view) {
         if (view == null) return "";
         SubItemMethods m = resolveSubItemMethods(view.getClass());
         TextView subTv = null;
@@ -641,7 +658,7 @@ public final class PopupMenuStyler {
         return null;
     }
 
-    static int extractSubItemIconRes(View view) {
+    public static int extractSubItemIconRes(View view) {
         if (view == null) return 0;
         SubItemMethods m = resolveSubItemMethods(view.getClass());
         if (m != null && m.getIconResId != null) {

@@ -469,7 +469,11 @@ public final class GhostQuickToggle {
                         menuItem.addSubItem(ID_DIALOGS_MARK_READ, readIcon, Translator.get(Keys.GhostMarkAsRead));
                         menuItem.addSubItem(ID_DIALOGS_GHOST_MODE, ghostIcon, Translator.get(Keys.GhostModeSettings));
                         PopupMenuStyler.registerActionBarMenu(
-                                otherItem, Arrays.asList(ID_DIALOGS_MARK_READ, ID_DIALOGS_GHOST_MODE), 0, null, null);
+                                otherItem,
+                                Arrays.asList(ID_DIALOGS_MARK_READ, ID_DIALOGS_GHOST_MODE),
+                                0,
+                                () -> syncActionModeMarkReadVisibility(otherItem),
+                                null);
                     }
 
                     String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
@@ -484,6 +488,61 @@ public final class GhostQuickToggle {
                 }
             }
         });
+    }
+
+    static boolean shouldShowGhostMarkReadInActionMode(
+            boolean watermarkActive, boolean nativeReadItemVisible, boolean nativeReadItemIsMarkAsRead) {
+        return watermarkActive && !(nativeReadItemVisible && nativeReadItemIsMarkAsRead);
+    }
+
+    private static void syncActionModeMarkReadVisibility(View otherItem) {
+        try {
+            View ghostMarkRead = PopupMenuStyler.findPopupSubItemByTag(otherItem, ID_DIALOGS_MARK_READ);
+            if (ghostMarkRead == null) return;
+            View nativeRead = PopupMenuStyler.findPopupSubItemByTag(otherItem, ACTION_NATIVE_MARK_READ);
+            boolean nativeVisible = nativeRead != null && nativeRead.getVisibility() == View.VISIBLE;
+            boolean nativeIsMarkAsRead = false;
+            if (nativeVisible) {
+                int iconRes = PopupMenuStyler.extractSubItemIconRes(nativeRead);
+                int readIcon = TelegramDrawableResolver.resolveDrawableId("msg_markread");
+                int unreadIcon = TelegramDrawableResolver.resolveDrawableId("msg_markunread");
+                if (iconRes != 0 && (readIcon != 0 || unreadIcon != 0)) {
+                    nativeIsMarkAsRead = (unreadIcon == 0 || iconRes != unreadIcon)
+                            && (readIcon == 0 || iconRes == readIcon);
+                } else {
+                    String label = PopupMenuStyler.extractSubItemLabel(nativeRead);
+                    String markReadText = resolveTelegramLocaleString("MarkAsRead");
+                    String markUnreadText = resolveTelegramLocaleString("MarkAsUnread");
+                    if (!markReadText.isEmpty() && markReadText.equals(label)) {
+                        nativeIsMarkAsRead = true;
+                    } else if (!markUnreadText.isEmpty() && markUnreadText.equals(label)) {
+                        nativeIsMarkAsRead = false;
+                    } else {
+                        nativeIsMarkAsRead = false;
+                    }
+                }
+            }
+            boolean show = shouldShowGhostMarkReadInActionMode(
+                    GhostPolicy.isAnyWatermarkPotentiallyActive(), nativeVisible, nativeIsMarkAsRead);
+            ghostMarkRead.setVisibility(show ? View.VISIBLE : View.GONE);
+        } catch (Throwable ignored) {}
+    }
+
+    private static String resolveTelegramLocaleString(String key) {
+        try {
+            Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+            if (lcCls == null) return "";
+            String getStr = Obfuscate.getMethodName("LocaleController", "getString");
+            for (String mName : new String[]{getStr, "getString"}) {
+                if (mName == null || mName.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodExactIfExists(lcCls, mName, String.class);
+                if (m != null && Modifier.isStatic(m.getModifiers())) {
+                    Object res = m.invoke(null, key);
+                    if (res instanceof String) return ((String) res).trim();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "";
     }
 
     private static void hookActionModeClick(Class<?> listenerCls) {

@@ -683,6 +683,7 @@ public final class UiDialogsResolver {
             ctx.addClass("org.telegram.ui.ActionBar.ActionBarMenuItem", menuItemDesc);
             String lazilyAddSubItem = null;
             String addSubItem = null;
+            String lazyItemDesc = null;
             String addColoredGap = null;
             String gapViewDesc = null;
             String popupLayoutDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT);
@@ -702,6 +703,7 @@ public final class UiDialogsResolver {
                     if ("Ljava/lang/Object;".equals(retSup)) {
                         if ("lazilyAddSubItem".equals(mm.name) || lazilyAddSubItem == null) {
                             lazilyAddSubItem = mm.name;
+                            lazyItemDesc = mm.returnDesc;
                         }
                     } else if (!"V".equals(mm.returnDesc)) {
                         if ("addSubItem".equals(mm.name) || addSubItem == null) {
@@ -718,18 +720,52 @@ public final class UiDialogsResolver {
                 }
             }
             String addLazyItems = null;
+            String addLazyFallback = null;
             for (DexScanner.MethodInfo mm : scanner.getMethods(menuItemDesc)) {
                 if (mm.isStatic || !"V".equals(mm.returnDesc) || mm.paramDescs.length != 0 || mm.codeOff == 0) continue;
+                if ("layoutLazyItems".equals(mm.name) || "addLazyItems".equals(mm.name)) {
+                    addLazyItems = mm.name;
+                    if ("layoutLazyItems".equals(mm.name)) break;
+                    continue;
+                }
+                boolean callsPopupAddView = false;
                 for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                         menuItemDesc, mm.name, mm.paramDescs, popupLayoutDesc)) {
                     if ("addView".equals(mr.name) && mr.paramDescs.length == 1
                             && "Landroid/view/View;".equals(mr.paramDescs[0])) {
-                        if ("addLazyItems".equals(mm.name) || addLazyItems == null) {
-                            addLazyItems = mm.name;
-                        }
+                        callsPopupAddView = true;
                         break;
                     }
                 }
+                if (callsPopupAddView) {
+                    if (addLazyFallback == null) {
+                        addLazyFallback = mm.name;
+                    }
+                    continue;
+                }
+                if (lazyItemDesc != null) {
+                    boolean callsLazyItemAdd = false;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            menuItemDesc, mm.name, mm.paramDescs, lazyItemDesc)) {
+                        if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 1
+                                && menuItemDesc.equals(mr.paramDescs[0])) {
+                            callsLazyItemAdd = true;
+                            break;
+                        }
+                    }
+                    if (callsLazyItemAdd) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                menuItemDesc, mm.name, mm.paramDescs, "Ljava/util/ArrayList;")) {
+                            if ("clear".equals(mr.name) && mr.paramDescs.length == 0) {
+                                addLazyFallback = mm.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (addLazyItems == null) {
+                addLazyItems = addLazyFallback;
             }
             if (lazilyAddSubItem != null) ctx.addMethod("ActionBarMenuItem", "lazilyAddSubItem", lazilyAddSubItem);
             if (addSubItem != null) ctx.addMethod("ActionBarMenuItem", "addSubItem", addSubItem);
