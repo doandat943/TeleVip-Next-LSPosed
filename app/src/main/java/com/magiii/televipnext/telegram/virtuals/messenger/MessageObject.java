@@ -154,18 +154,44 @@ public class MessageObject {
     }
 
     /**
-     * Extracts trimmed user-authored text or caption from a {@code MessageObject}.
+     * Returns {@code true} when {@code tlMsg} has an expanded, finalized, non-empty voice transcript.
+     */
+    public static boolean isVoiceTranscriptionReady(Object tlMsg) {
+        if (tlMsg == null) return false;
+        if (!MappedReflect.getBoolean(tlMsg, "TLRPC$Message", "voiceTranscriptionOpen", false)) {
+            return false;
+        }
+        if (!MappedReflect.getBoolean(tlMsg, "TLRPC$Message", "voiceTranscriptionFinal", false)) {
+            return false;
+        }
+        String transcript = MappedReflect.getString(tlMsg, "TLRPC$Message", "voiceTranscription");
+        return transcript != null && !transcript.trim().isEmpty();
+    }
+
+    /**
+     * Returns the trimmed voice transcript when expanded and finalized, or {@code ""} otherwise.
+     */
+    public static String extractVoiceTranscriptionText(Object tlMsg) {
+        if (!isVoiceTranscriptionReady(tlMsg)) return "";
+        String transcript = MappedReflect.getString(tlMsg, "TLRPC$Message", "voiceTranscription");
+        return transcript != null ? transcript.trim() : "";
+    }
+
+    /**
+     * Extracts trimmed user-authored text, caption, or finalized open voice transcript from a {@code MessageObject}.
      *
-     * <p>Checks {@code messageOwner.message} first, then {@code caption}. Only falls back to
-     * {@code messageText} when {@code messageOwner} (or its {@code message} field) is unavailable,
-     * because Telegram populates {@code messageText} with localized media placeholders such as
-     * {@code "Photo"} or {@code "Video"} on captionless media messages.</p>
+     * <p>Checks an expanded, finalized {@code voiceTranscription} first, then {@code messageOwner.message},
+     * then {@code caption}. Only falls back to {@code messageText} when {@code messageOwner} (or its
+     * {@code message} field) is unavailable, because Telegram populates {@code messageText} with localized
+     * media placeholders such as {@code "Photo"} or {@code "Video"} on captionless media messages.</p>
      */
     public static String extractText(Object rawMsgObj) {
         if (rawMsgObj == null) return "";
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         boolean hasResolvableOwnerMessage = false;
         if (owner != null) {
+            String voiceText = extractVoiceTranscriptionText(owner);
+            if (!voiceText.isEmpty()) return voiceText;
             hasResolvableOwnerMessage = MappedReflect.probeField(owner.getClass(), "TLRPC$Message", "message") != null;
             String msg = MappedReflect.getString(owner, "TLRPC$Message", "message");
             if (msg != null && !msg.trim().isEmpty()) return msg.trim();

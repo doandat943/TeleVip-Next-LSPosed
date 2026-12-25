@@ -1373,9 +1373,43 @@ public final class ChatCellResolver {
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc, String themeDesc) {
         if (chatMsgCellDesc == null) return;
         resolveSetMessageObject6Arg(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        resolveMessageObjectForceUpdate(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveDrawMessageText(ctx, scanner, chatMsgCellDesc);
         resolveSideButtonAndCoords(ctx, scanner, chatMsgCellDesc, themeDesc);
         resolveBackgroundDrawableBounds(ctx, scanner, chatMsgCellDesc);
+    }
+
+    private static void resolveMessageObjectForceUpdate(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (msgObjDesc == null || ctx.fieldMap.containsKey("MessageObject#forceUpdate")) return;
+        if (MappingContext.hasFieldNamed(scanner, msgObjDesc, "forceUpdate")) {
+            ctx.addField("MessageObject", "forceUpdate", "forceUpdate");
+            return;
+        }
+        DexScanner.MethodInfo bigM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 6) continue;
+            if (!msgObjDesc.equals(m.paramDescs[0]) || m.getInsnsSize() <= 1000) continue;
+            if (bigM == null || m.getInsnsSize() > bigM.getInsnsSize()) {
+                bigM = m;
+            }
+        }
+        if (bigM == null) return;
+        Set<String> writtenBools = new HashSet<>();
+        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                chatMsgCellDesc, bigM.name, bigM.paramDescs, msgObjDesc)) {
+            if ("Z".equals(wf.typeDesc)) {
+                writtenBools.add(wf.name);
+            }
+        }
+        if (writtenBools.isEmpty()) return;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                chatMsgCellDesc, bigM.name, bigM.paramDescs, msgObjDesc)) {
+            if ("Z".equals(rf.typeDesc) && writtenBools.contains(rf.name)) {
+                ctx.addField("MessageObject", "forceUpdate", rf.name);
+                return;
+            }
+        }
     }
 
     private static void resolveSetMessageObject6Arg(

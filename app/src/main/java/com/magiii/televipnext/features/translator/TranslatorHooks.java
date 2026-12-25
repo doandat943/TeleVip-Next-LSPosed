@@ -119,13 +119,28 @@ public final class TranslatorHooks {
         final Object translatedTwe;
         final String sourceText;
         final int configVersion;
+        final boolean voiceTranscription;
 
         InlineTranslationEntry(String targetLang, Object translatedTwe, String sourceText, int configVersion) {
+            this(targetLang, translatedTwe, sourceText, configVersion, false);
+        }
+
+        InlineTranslationEntry(
+                String targetLang,
+                Object translatedTwe,
+                String sourceText,
+                int configVersion,
+                boolean voiceTranscription) {
             this.targetLang = targetLang;
             this.translatedTwe = translatedTwe;
             this.sourceText = sourceText != null ? sourceText : "";
             this.configVersion = configVersion;
+            this.voiceTranscription = voiceTranscription;
         }
+    }
+
+    static String resolveTranslationFieldName(boolean voiceTranscription) {
+        return voiceTranscription ? "translatedVoiceTranscription" : "translatedText";
     }
 
     private static final Map<String, InlineTranslationEntry> INLINE_TRANSLATION_CACHE = Collections.synchronizedMap(
@@ -195,7 +210,8 @@ public final class TranslatorHooks {
             if (lang == null || lang.trim().isEmpty()) {
                 return null;
             }
-            Object twe = MappedReflect.getObject(owner, "TLRPC$Message", "translatedText");
+            boolean voiceMode = MessageObject.isVoiceTranscriptionReady(owner);
+            Object twe = MappedReflect.getObject(owner, "TLRPC$Message", resolveTranslationFieldName(voiceMode));
             if (twe == null) return null;
             String translated = MappedReflect.getString(twe, "TL_textWithEntities", "text");
             if (translated == null || translated.trim().isEmpty()) return null;
@@ -2071,7 +2087,16 @@ public final class TranslatorHooks {
 
     static boolean isMessageInlineTranslatedByKey(String key, Object rawMsgObj) {
         if (key == null) return false;
-        if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key)) return true;
+        if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key)) {
+            InlineTranslationEntry entry = INLINE_TRANSLATION_CACHE.get(key);
+            if (entry != null && entry.voiceTranscription && rawMsgObj != null) {
+                Object tlMsg = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+                if (tlMsg != null && !MessageObject.isVoiceTranscriptionReady(tlMsg)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(key)) return false;
         return rawMsgObj != null && MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
     }
@@ -2117,7 +2142,14 @@ public final class TranslatorHooks {
         InlineTranslationEntry cached = INLINE_TRANSLATION_CACHE.get(key);
         if (cached == null || cached.translatedTwe == null) return false;
 
-        String curSrc = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
+        boolean curVoiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
+        if (cached.voiceTranscription != curVoiceReady) {
+            return false;
+        }
+
+        String curSrc = curVoiceReady
+                ? MessageObject.extractVoiceTranscriptionText(tlMsg)
+                : MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
         if (curSrc != null && !curSrc.isEmpty()
                 && !cached.sourceText.isEmpty()
                 && !cached.sourceText.equals(curSrc)) {
@@ -2127,14 +2159,15 @@ public final class TranslatorHooks {
             return false;
         }
 
-        Object curTwe = MappedReflect.getObject(tlMsg, "TLRPC$Message", "translatedText");
+        String fieldName = resolveTranslationFieldName(curVoiceReady);
+        Object curTwe = MappedReflect.getObject(tlMsg, "TLRPC$Message", fieldName);
         String curLang = MappedReflect.getString(tlMsg, "TLRPC$Message", "translatedToLanguage");
         String expectedLang = cached.targetLang != null ? cached.targetLang : activeLang;
         if (curTwe != null && curLang != null && curLang.equalsIgnoreCase(expectedLang)) {
             return false;
         }
 
-        MappedReflect.setObject(tlMsg, "TLRPC$Message", "translatedText", cached.translatedTwe);
+        MappedReflect.setObject(tlMsg, "TLRPC$Message", fieldName, cached.translatedTwe);
         MappedReflect.setObject(tlMsg, "TLRPC$Message", "translatedToLanguage", expectedLang);
         return true;
     }
@@ -2184,9 +2217,19 @@ public final class TranslatorHooks {
 
     static void putInlineCacheForTests(
             String key, String targetLang, Object twe, String sourceText, int configVersion) {
+        putInlineCacheForTests(key, targetLang, twe, sourceText, configVersion, false);
+    }
+
+    static void putInlineCacheForTests(
+            String key,
+            String targetLang,
+            Object twe,
+            String sourceText,
+            int configVersion,
+            boolean voiceTranscription) {
         if (key == null) return;
         INLINE_TRANSLATION_CACHE.put(
-                key, new InlineTranslationEntry(targetLang, twe, sourceText, configVersion));
+                key, new InlineTranslationEntry(targetLang, twe, sourceText, configVersion, voiceTranscription));
     }
 
     static void clearInlineStateForTests() {
@@ -2285,20 +2328,25 @@ public final class TranslatorHooks {
         }
 
         // 2. Existing cached translation matching target language & config version -> show immediately without network
+        final boolean voiceMode = MessageObject.isVoiceTranscriptionReady(id.tlMsg);
+        final String trFieldName = resolveTranslationFieldName(voiceMode);
         final int curCfgVer = TranslatorConfig.getVersion() * 961
                 + AiConfig.getVersion() * 31
                 + ChatTranslatePrefs.getVersion();
         InlineTranslationEntry cached = INLINE_TRANSLATION_CACHE.get(id.key);
-        String curRawMsg = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "message");
+        String curRawMsg = voiceMode
+                ? MessageObject.extractVoiceTranscriptionText(id.tlMsg)
+                : MappedReflect.getString(id.tlMsg, "TLRPC$Message", "message");
         boolean sourceMatches = curRawMsg == null || curRawMsg.isEmpty()
                 || cached == null || cached.sourceText.isEmpty() || cached.sourceText.equals(curRawMsg);
         if (cached != null
+                && cached.voiceTranscription == voiceMode
                 && cached.configVersion == curCfgVer
                 && cached.translatedTwe != null
                 && cached.targetLang != null
                 && cached.targetLang.equalsIgnoreCase(effectiveTargetLang)
                 && sourceMatches) {
-            MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedText", cached.translatedTwe);
+            MappedReflect.setObject(id.tlMsg, "TLRPC$Message", trFieldName, cached.translatedTwe);
             MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedToLanguage", cached.targetLang);
             INLINE_REVERTED_KEYS.remove(id.key);
             hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
@@ -2316,12 +2364,19 @@ public final class TranslatorHooks {
         }
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(id.account, id.dialogId, true);
 
-        String rawText = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "message");
-        List<EntitySpan> srcSpans = extractEntitySpans(
-                MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "entities"));
-        if (rawText == null || rawText.trim().isEmpty()) {
-            rawText = MessageObject.extractText(rawMsgObj);
+        String rawText;
+        List<EntitySpan> srcSpans;
+        if (voiceMode) {
+            rawText = MessageObject.extractVoiceTranscriptionText(id.tlMsg);
             srcSpans = Collections.emptyList();
+        } else {
+            rawText = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "message");
+            srcSpans = extractEntitySpans(
+                    MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "entities"));
+            if (rawText == null || rawText.trim().isEmpty()) {
+                rawText = MessageObject.extractText(rawMsgObj);
+                srcSpans = Collections.emptyList();
+            }
         }
         if (rawText == null || TranslatorEngine.shouldSkipTranslation(rawText)) {
             return;
@@ -2372,10 +2427,10 @@ public final class TranslatorHooks {
                     INLINE_REVERTED_KEYS.remove(id.key);
                     hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
                     if (twe != null) {
-                        MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedText", twe);
+                        MappedReflect.setObject(id.tlMsg, "TLRPC$Message", trFieldName, twe);
                         MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedToLanguage", effectiveTargetLang);
                         INLINE_TRANSLATION_CACHE.put(id.key, new InlineTranslationEntry(
-                                effectiveTargetLang, twe, finalSrcText, cfgVersionAtStart));
+                                effectiveTargetLang, twe, finalSrcText, cfgVersionAtStart, voiceMode));
                         INLINE_TRANSLATED_KEYS.put(id.key, effectiveTargetLang);
                         hasInlineTranslated = true;
                         refreshCellsForMessageKey(id.key, rawMsgObj, cell);
@@ -2479,20 +2534,28 @@ public final class TranslatorHooks {
             }
             Object[] savedArgs = LAST_BIND_ARGS.get(cell);
             Method setMsg = cachedCellSetMessageObject;
-            if (savedArgs != null && setMsg != null && setMsg.getParameterCount() == savedArgs.length) {
-                Object[] callArgs = savedArgs.clone();
-                callArgs[0] = rawMsgObj;
-                setMsg.invoke(cell, callArgs);
-            } else if (setMsg != null) {
-                Object group = MessageBubblePipeline.getCellMessagesGroup(cell);
-                Class<?>[] pts = setMsg.getParameterTypes();
-                if (group != null && pts.length > 1 && !pts[1].isInstance(group)) {
-                    group = null;
-                }
-                if (pts.length == 6) {
-                    setMsg.invoke(cell, rawMsgObj, group, false, false, false, false);
-                } else if (pts.length == 5) {
-                    setMsg.invoke(cell, rawMsgObj, group, false, false, false);
+            boolean prevForceUpdate = MappedReflect.getBoolean(rawMsgObj, "MessageObject", "forceUpdate", false);
+            if (setMsg != null) {
+                MappedReflect.setBoolean(rawMsgObj, "MessageObject", "forceUpdate", true);
+                try {
+                    if (savedArgs != null && setMsg.getParameterCount() == savedArgs.length) {
+                        Object[] callArgs = savedArgs.clone();
+                        callArgs[0] = rawMsgObj;
+                        setMsg.invoke(cell, callArgs);
+                    } else {
+                        Object group = MessageBubblePipeline.getCellMessagesGroup(cell);
+                        Class<?>[] pts = setMsg.getParameterTypes();
+                        if (group != null && pts.length > 1 && !pts[1].isInstance(group)) {
+                            group = null;
+                        }
+                        if (pts.length == 6) {
+                            setMsg.invoke(cell, rawMsgObj, group, false, false, false, false);
+                        } else if (pts.length == 5) {
+                            setMsg.invoke(cell, rawMsgObj, group, false, false, false);
+                        }
+                    }
+                } finally {
+                    MappedReflect.setBoolean(rawMsgObj, "MessageObject", "forceUpdate", prevForceUpdate);
                 }
             }
             cell.requestLayout();

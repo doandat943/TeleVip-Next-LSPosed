@@ -12,10 +12,22 @@ import static org.junit.Assert.assertTrue;
 
 public class BubbleQuickTranslateTest {
 
+    static final class StubTextWithEntities {
+        public String text;
+
+        StubTextWithEntities(String text) {
+            this.text = text;
+        }
+    }
+
     static final class StubTlMessage {
         public String message;
         public Object translatedText;
+        public Object translatedVoiceTranscription;
         public String translatedToLanguage;
+        public String voiceTranscription;
+        public boolean voiceTranscriptionOpen;
+        public boolean voiceTranscriptionFinal;
     }
 
     static final class StubMessageObject {
@@ -299,6 +311,106 @@ public class BubbleQuickTranslateTest {
             assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, freshTlMsg, null));
             assertNull(freshTlMsg.translatedText);
             assertNull(freshTlMsg.translatedToLanguage);
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
+        }
+    }
+
+    @Test
+    public void extractText_usesOpenFinalVoiceTranscriptionAndIgnoresClosedOrStreaming() {
+        StubMessageObject voice = new StubMessageObject();
+        voice.messageOwner = new StubTlMessage();
+        voice.messageOwner.message = "";
+        voice.messageOwner.voiceTranscription = "  Hello from voice note  ";
+
+        // Collapsed transcript -> empty
+        voice.messageOwner.voiceTranscriptionOpen = false;
+        voice.messageOwner.voiceTranscriptionFinal = true;
+        assertEquals("", MessageObject.extractText(voice));
+        assertFalse(MessageObject.isVoiceTranscriptionReady(voice.messageOwner));
+
+        // Open but still streaming -> empty
+        voice.messageOwner.voiceTranscriptionOpen = true;
+        voice.messageOwner.voiceTranscriptionFinal = false;
+        assertEquals("", MessageObject.extractText(voice));
+        assertFalse(MessageObject.isVoiceTranscriptionReady(voice.messageOwner));
+
+        // Open and finalized -> returns trimmed transcript
+        voice.messageOwner.voiceTranscriptionFinal = true;
+        assertTrue(MessageObject.isVoiceTranscriptionReady(voice.messageOwner));
+        assertEquals("Hello from voice note", MessageObject.extractText(voice));
+
+        // Open and finalized transcript takes precedence over caption/message
+        voice.messageOwner.message = "Outer caption";
+        voice.caption = "Outer caption";
+        assertEquals("Hello from voice note", MessageObject.extractText(voice));
+    }
+
+    @Test
+    public void resolveDisplayedTranslation_readsTranslatedVoiceTranscriptionWhenOpenAndSkipsWhenClosed() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            StubMessageObject voice = new StubMessageObject();
+            voice.messageOwner = new StubTlMessage();
+            voice.messageOwner.voiceTranscription = "Bonjour tout le monde";
+            voice.messageOwner.voiceTranscriptionOpen = true;
+            voice.messageOwner.voiceTranscriptionFinal = true;
+            voice.messageOwner.translatedVoiceTranscription = new StubTextWithEntities("Hello everyone");
+            voice.messageOwner.translatedText = new StubTextWithEntities("Wrong field");
+            voice.messageOwner.translatedToLanguage = "en";
+
+            String[] outLang = new String[1];
+            assertEquals("Hello everyone",
+                    TranslatorHooks.resolveDisplayedTranslation(0, 100L, 1, voice, outLang));
+            assertEquals("en", outLang[0]);
+
+            voice.messageOwner.voiceTranscriptionOpen = false;
+            assertEquals("Wrong field",
+                    TranslatorHooks.resolveDisplayedTranslation(0, 100L, 1, voice, outLang));
+            voice.messageOwner.translatedText = null;
+            assertNull(TranslatorHooks.resolveDisplayedTranslation(0, 100L, 1, voice, outLang));
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
+        }
+    }
+
+    @Test
+    public void inlineTranslationRehydration_restoresVoiceTranscriptionFieldWithoutCrossWritingTranslatedText() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            String key = "0:-1001:88";
+            StubTextWithEntities voiceTwe = new StubTextWithEntities("Xin chào");
+            TranslatorHooks.putInlineCacheForTests(key, "vi", voiceTwe, "Hello voice", 1, true);
+            TranslatorHooks.setInlineStateForTests(key, "vi", false, false);
+
+            // Collapsed transcript: skip without cross-writing translatedText or evicting state
+            StubTlMessage collapsed = new StubTlMessage();
+            collapsed.voiceTranscription = "Hello voice";
+            collapsed.voiceTranscriptionOpen = false;
+            collapsed.voiceTranscriptionFinal = true;
+            assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, collapsed, null));
+            assertNull(collapsed.translatedVoiceTranscription);
+            assertNull(collapsed.translatedText);
+            assertTrue(TranslatorHooks.shouldForceInlineTranslatableKey(key));
+
+            // Expanded + finalized: hydrates translatedVoiceTranscription only
+            StubTlMessage expanded = new StubTlMessage();
+            expanded.voiceTranscription = "Hello voice";
+            expanded.voiceTranscriptionOpen = true;
+            expanded.voiceTranscriptionFinal = true;
+            assertTrue(TranslatorHooks.rehydrateInlineTranslationForKey(key, expanded, null));
+            assertEquals(voiceTwe, expanded.translatedVoiceTranscription);
+            assertNull(expanded.translatedText);
+            assertEquals("vi", expanded.translatedToLanguage);
+
+            // Different transcript text: evicts stale cached translation
+            StubTlMessage changed = new StubTlMessage();
+            changed.voiceTranscription = "Different transcript text";
+            changed.voiceTranscriptionOpen = true;
+            changed.voiceTranscriptionFinal = true;
+            assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, changed, null));
+            assertNull(changed.translatedVoiceTranscription);
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(key));
         } finally {
             TranslatorHooks.clearInlineStateForTests();
         }

@@ -263,6 +263,13 @@ public final class MessageObjectResolver {
             }
         }
 
+        if (!ctx.fieldMap.containsKey("MessageObject#forceUpdate")) {
+            String forceUpdate = findExactInstanceFieldNamed(scanner, msgObjDesc, "forceUpdate", "Z");
+            if (forceUpdate != null) {
+                ctx.addField("MessageObject", "forceUpdate", forceUpdate);
+            }
+        }
+
         resolveTlMessageTranslationFields(ctx, scanner, msgObjDesc, updTr);
         resolveIsTranslateDialogHidden(ctx, scanner, msgObjDesc, updTr);
     }
@@ -381,6 +388,76 @@ public final class MessageObjectResolver {
         }
         if (trToLang != null) {
             ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "translatedToLanguage", trToLang);
+        }
+
+        String voiceTr = ctx.fieldMap.get("TLRPC$Message#voiceTranscription");
+        if (voiceTr == null) {
+            voiceTr = findExactInstanceFieldNamed(scanner, tlMsgDesc, "voiceTranscription", "Ljava/lang/String;");
+        }
+        String voiceOpen = ctx.fieldMap.get("TLRPC$Message#voiceTranscriptionOpen");
+        if (voiceOpen == null) {
+            voiceOpen = findExactInstanceFieldNamed(scanner, tlMsgDesc, "voiceTranscriptionOpen", "Z");
+        }
+        String voiceFinal = ctx.fieldMap.get("TLRPC$Message#voiceTranscriptionFinal");
+        if (voiceFinal == null) {
+            voiceFinal = findExactInstanceFieldNamed(scanner, tlMsgDesc, "voiceTranscriptionFinal", "Z");
+        }
+        String trVoice = ctx.fieldMap.get("TLRPC$Message#translatedVoiceTranscription");
+        if (trVoice == null && tweDesc != null) {
+            trVoice = findExactInstanceFieldNamed(scanner, tlMsgDesc, "translatedVoiceTranscription", tweDesc);
+        }
+
+        if ((voiceOpen == null || trVoice == null) && updTr != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    msgObjDesc, updTr, new String[]{"Z"}, tlMsgDesc)) {
+                if (voiceOpen == null && "Z".equals(rf.typeDesc)) {
+                    voiceOpen = rf.name;
+                } else if (trVoice == null && tweDesc != null && tweDesc.equals(rf.typeDesc)
+                        && !rf.name.equals(trText)) {
+                    trVoice = rf.name;
+                }
+                if (voiceOpen != null && trVoice != null) break;
+            }
+        }
+
+        String isTranslatable = ctx.methodMap.get("TranslateController#isTranslatable");
+        if ((voiceOpen == null || voiceFinal == null || voiceTr == null)
+                && tcDesc != null && isTranslatable != null) {
+            String msgField = ctx.fieldMap.get("TLRPC$Message#message");
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (!isTranslatable.equals(m.name) || m.paramDescs.length < 1 || m.paramDescs.length > 2) {
+                    continue;
+                }
+                if (!msgObjDesc.equals(m.paramDescs[0])) continue;
+                if (m.paramDescs.length == 2 && !"Z".equals(m.paramDescs[1])) continue;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        tcDesc, m.name, m.paramDescs, tlMsgDesc)) {
+                    if ("Z".equals(rf.typeDesc)) {
+                        if (voiceOpen == null) {
+                            voiceOpen = rf.name;
+                        } else if (voiceFinal == null && !rf.name.equals(voiceOpen)) {
+                            voiceFinal = rf.name;
+                        }
+                    } else if (voiceTr == null && "Ljava/lang/String;".equals(rf.typeDesc)
+                            && !rf.name.equals(msgField) && !"message".equals(rf.name)) {
+                        voiceTr = rf.name;
+                    }
+                }
+                if (voiceOpen != null && voiceFinal != null && voiceTr != null) break;
+            }
+        }
+
+        if (voiceTr != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "voiceTranscription", voiceTr);
+        }
+        if (voiceOpen != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "voiceTranscriptionOpen", voiceOpen);
+        }
+        if (voiceFinal != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "voiceTranscriptionFinal", voiceFinal);
+        }
+        if (trVoice != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "translatedVoiceTranscription", trVoice);
         }
     }
 

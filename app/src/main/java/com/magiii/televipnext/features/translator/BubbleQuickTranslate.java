@@ -53,6 +53,8 @@ public final class BubbleQuickTranslate {
         String targetLang;
         boolean pendingDetect;
         boolean textEligible;
+        boolean voiceTranscriptionReady;
+        int voiceTranscriptionHash;
     }
 
     private BubbleQuickTranslate() {}
@@ -116,6 +118,8 @@ public final class BubbleQuickTranslate {
                     String targetLang = null;
                     boolean pendingDetect = false;
                     boolean textEligible = false;
+                    boolean voiceReady = false;
+                    int voiceHash = 0;
                     if (!outgoingBlocked) {
                         tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
                         account = TranslatorHooks.extractMessageAccount(targetMsgObj);
@@ -125,9 +129,11 @@ public final class BubbleQuickTranslate {
                                 ? (account + ":" + dialogId + ":" + msgId) : null;
                         privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
                         if (privacyAllowed) {
+                            voiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
+                            voiceHash = voiceReady ? MessageObject.extractVoiceTranscriptionText(tlMsg).hashCode() : 0;
                             rawText = MessageObject.extractText(targetMsgObj);
                             textKey = BubbleLangDetector.normalizeForDetectionKey(rawText);
-                            origLang = tlMsg != null
+                            origLang = (!voiceReady && tlMsg != null)
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
                             detectedLang = textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(textKey);
                             targetLang = TranslatorHooks.resolveBubbleTargetLangCached(account, dialogId, state, configStamp);
@@ -156,6 +162,8 @@ public final class BubbleQuickTranslate {
                         cache.targetLang = targetLang;
                         cache.pendingDetect = pendingDetect;
                         cache.textEligible = textEligible;
+                        cache.voiceTranscriptionReady = voiceReady;
+                        cache.voiceTranscriptionHash = voiceHash;
                     } else {
                         if (!privacyAllowed) return null;
                         boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(msgKey, targetMsgObj);
@@ -164,26 +172,49 @@ public final class BubbleQuickTranslate {
                         return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
                     }
                 } else if (cache.privacyAllowed) {
-                    String curOrigLang = (cache.origLang == null && cache.tlMsg != null)
-                            ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage")
-                            : cache.origLang;
-                    String curTargetLang = TranslatorHooks.resolveBubbleTargetLangCached(
-                            cache.account, cache.dialogId, state, configStamp);
-                    String curDetectedLang = (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty())
-                            ? OnDeviceLangDetector.peekCached(cache.textKey)
-                            : cache.detectedLang;
-                    if (!Objects.equals(curOrigLang, cache.origLang)
-                            || !Objects.equals(curTargetLang, cache.targetLang)
-                            || !Objects.equals(curDetectedLang, cache.detectedLang)) {
-                        cache.origLang = curOrigLang;
-                        cache.targetLang = curTargetLang;
-                        cache.detectedLang = curDetectedLang;
+                    boolean curVoiceReady = MessageObject.isVoiceTranscriptionReady(cache.tlMsg);
+                    int curVoiceHash = curVoiceReady
+                            ? MessageObject.extractVoiceTranscriptionText(cache.tlMsg).hashCode() : 0;
+                    if (curVoiceReady != cache.voiceTranscriptionReady
+                            || curVoiceHash != cache.voiceTranscriptionHash) {
+                        cache.voiceTranscriptionReady = curVoiceReady;
+                        cache.voiceTranscriptionHash = curVoiceHash;
+                        cache.rawText = MessageObject.extractText(targetMsgObj);
+                        cache.textKey = BubbleLangDetector.normalizeForDetectionKey(cache.rawText);
+                        cache.origLang = (!curVoiceReady && cache.tlMsg != null)
+                                ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage") : null;
+                        cache.detectedLang = cache.textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(cache.textKey);
+                        cache.targetLang = TranslatorHooks.resolveBubbleTargetLangCached(
+                                cache.account, cache.dialogId, state, configStamp);
                         BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
-                                state, cache.rawText, curOrigLang, curDetectedLang, curTargetLang);
+                                state, cache.rawText, cache.origLang, cache.detectedLang, cache.targetLang);
                         cache.textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
                         cache.pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
-                        if (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty()) {
+                        if (cache.pendingDetect && !cache.textKey.isEmpty()) {
                             requestOnDeviceDetection(cell, cache.textKey);
+                        }
+                    } else {
+                        String curOrigLang = (!cache.voiceTranscriptionReady && cache.origLang == null && cache.tlMsg != null)
+                                ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage")
+                                : (cache.voiceTranscriptionReady ? null : cache.origLang);
+                        String curTargetLang = TranslatorHooks.resolveBubbleTargetLangCached(
+                                cache.account, cache.dialogId, state, configStamp);
+                        String curDetectedLang = (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty())
+                                ? OnDeviceLangDetector.peekCached(cache.textKey)
+                                : cache.detectedLang;
+                        if (!Objects.equals(curOrigLang, cache.origLang)
+                                || !Objects.equals(curTargetLang, cache.targetLang)
+                                || !Objects.equals(curDetectedLang, cache.detectedLang)) {
+                            cache.origLang = curOrigLang;
+                            cache.targetLang = curTargetLang;
+                            cache.detectedLang = curDetectedLang;
+                            BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
+                                    state, cache.rawText, curOrigLang, curDetectedLang, curTargetLang);
+                            cache.textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
+                            cache.pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
+                            if (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty()) {
+                                requestOnDeviceDetection(cell, cache.textKey);
+                            }
                         }
                     }
                 }
