@@ -2360,4 +2360,33 @@ public class Keys {
     public static final String HideUpdateAppLockedEmbedded = "HideUpdateAppLockedEmbedded";
     public static final String AutoUpdateCheckEmbeddedDesc = "AutoUpdateCheckEmbeddedDesc";
     public static final String UpdateOpenAssetsChannelAction = "UpdateOpenAssetsChannelAction";
+
+    // Bilingual translation highlight style
+    public static final String TranslatorBilingualStyle = "TranslatorBilingualStyle";
+    public static final String TranslatorBilingualStyleDesc = "TranslatorBilingualStyleDesc";
+    public static final String TranslatorBilingualStylePlain = "TranslatorBilingualStylePlain";
+    public static final String TranslatorBilingualStyleQuote = "TranslatorBilingualStyleQuote";
+    public static final String TranslatorBilingualStyleItalic = "TranslatorBilingualStyleItalic";
+    public static final String TranslatorBilingualStyleQuoteItalic = "TranslatorBilingualStyleQuoteItalic";
+
+    // Anti-Delete chat/topic filter & allowlist
+    public static final String DeletedChatFilterTitle = "DeletedChatFilterTitle";
+    public static final String DeletedFilterModeExclude = "DeletedFilterModeExclude";
+    public static final String DeletedFilterModeAllowlist = "DeletedFilterModeAllowlist";
+    public static final String DeletedAllowlistDesc = "DeletedAllowlistDesc";
+    public static final String DeletedNoAllowedChats = "DeletedNoAllowedChats";
+    public static final String DeletedAddAllowedChat = "DeletedAddAllowedChat";
+    public static final String DeletedAddTopic = "DeletedAddTopic";
+    public static final String DeletedPickForumGroup = "DeletedPickForumGroup";
+    public static final String DeletedPickTopics = "DeletedPickTopics";
+    public static final String DeletedTopicManualId = "DeletedTopicManualId";
+    public static final String DeletedTopicManualHint = "DeletedTopicManualHint";
+
+    // Auto-Forward target forum topic
+    public static final String AutoForwardTargetTopic = "AutoForwardTargetTopic";
+    public static final String AutoForwardPickTopic = "AutoForwardPickTopic";
+    public static final String AutoForwardTopicDefault = "AutoForwardTopicDefault";
+    public static final String AutoForwardLoadingTopics = "AutoForwardLoadingTopics";
+    public static final String AutoForwardNoTopics = "AutoForwardNoTopics";
+    public static final String AutoForwardTopicIdInvalid = "AutoForwardTopicIdInvalid";
 }

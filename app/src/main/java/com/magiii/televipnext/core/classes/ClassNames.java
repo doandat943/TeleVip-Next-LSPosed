@@ -424,4 +424,6 @@ public class ClassNames {
     public static final String TL_PHONE_CONFIRM_CALL = "org.telegram.tgnet.tl.TL_phone$confirmCall";
     public static final String TL_MESSAGES_CREATE_CHAT = "org.telegram.tgnet.TLRPC$TL_messages_createChat";
     public static final String TL_CHANNELS_CREATE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_createChannel";
+    public static final String TL_FORUM_TOPIC = "org.telegram.tgnet.TLRPC$TL_forumTopic";
+    public static final String TL_FORUM_TOPIC_BASE = "org.telegram.tgnet.TLRPC$ForumTopic";
 }

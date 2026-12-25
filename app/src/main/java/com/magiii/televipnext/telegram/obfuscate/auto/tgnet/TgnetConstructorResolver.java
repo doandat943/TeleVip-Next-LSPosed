@@ -1763,6 +1763,93 @@ public final class TgnetConstructorResolver {
                 }
             }
         }
+
+        resolveForumTopicSymbols(ctx, scanner, tlObjectDesc);
+    }
+
+    private static void resolveForumTopicSymbols(
+            MappingContext ctx, DexScanner scanner, String tlObjectDesc) {
+        if (scanner == null) return;
+        String rawFt = DexScanner.javaToDesc(ClassNames.TL_FORUM_TOPIC);
+        String ftDesc = MappingContext.hasClass(scanner, rawFt) ? rawFt : null;
+        if (ftDesc == null && tlObjectDesc != null) {
+            final int[] ftCtors = {0xfcdad815, 0x71701da9, 0xcdff0eca, 0x023f109b};
+            ftDesc = scanner.findClassByPredicate(null, tlObjectDesc, (d, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
+                    for (int c : ftCtors) {
+                        if (m.containsConstInt(c)) return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (ftDesc == null) return;
+        ctx.addClass(ClassNames.TL_FORUM_TOPIC, ftDesc);
+
+        String sup = scanner.getSuperClass(ftDesc);
+        if (sup != null && !sup.equals(tlObjectDesc) && !"Ljava/lang/Object;".equals(sup)) {
+            ctx.addClass(ClassNames.TL_FORUM_TOPIC_BASE, sup);
+            String deserM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(sup)) {
+                if (!m.isStatic || m.paramDescs.length != 3) continue;
+                if (!"I".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])) continue;
+                if (sup.equals(m.returnDesc) || ftDesc.equals(m.returnDesc)) {
+                    if ("TLdeserialize".equals(m.name)) {
+                        deserM = m.name;
+                        break;
+                    }
+                    if (deserM == null) deserM = m.name;
+                }
+            }
+            if (deserM != null) {
+                ctx.addMethod("TLRPC$ForumTopic", "TLdeserialize", deserM);
+            }
+        }
+
+        boolean hasId = MappingContext.hasFieldNamed(scanner, ftDesc, "id");
+        boolean hasTitle = MappingContext.hasFieldNamed(scanner, ftDesc, "title");
+        if (!hasId || !hasTitle) {
+            String idFld = null;
+            String titleFld = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(ftDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
+                List<String> ints = new ArrayList<>();
+                List<String> strs = new ArrayList<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(ftDesc, m.name, m.paramDescs, ftDesc)) {
+                    if ("I".equals(rf.typeDesc) && !ints.contains(rf.name)) ints.add(rf.name);
+                    if ("Ljava/lang/String;".equals(rf.typeDesc) && !strs.contains(rf.name)) strs.add(rf.name);
+                }
+                if (ints.size() >= 2 && !strs.isEmpty()) {
+                    idFld = ints.get(1);
+                    titleFld = strs.get(0);
+                    break;
+                }
+            }
+            if (idFld == null || titleFld == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(ftDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                            || !"Z".equals(m.paramDescs[1])) {
+                        continue;
+                    }
+                    List<String> ints = new ArrayList<>();
+                    List<String> strs = new ArrayList<>();
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(ftDesc, m.name, m.paramDescs, ftDesc)) {
+                        if ("I".equals(wf.typeDesc) && !ints.contains(wf.name)) ints.add(wf.name);
+                        if ("Ljava/lang/String;".equals(wf.typeDesc) && !strs.contains(wf.name)) strs.add(wf.name);
+                    }
+                    if (idFld == null && ints.size() >= 2) idFld = ints.get(1);
+                    if (titleFld == null && !strs.isEmpty()) titleFld = strs.get(0);
+                    if (idFld != null && titleFld != null) break;
+                }
+            }
+            if (!hasId && idFld != null) {
+                ctx.addField("TLRPC$TL_forumTopic", "id", idFld);
+            }
+            if (!hasTitle && titleFld != null) {
+                ctx.addField("TLRPC$TL_forumTopic", "title", titleFld);
+            }
+        }
     }
 
     private static void resolveTlgenMethodClasses(
