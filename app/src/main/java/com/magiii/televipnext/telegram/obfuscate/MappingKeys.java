@@ -33,6 +33,9 @@ public final class MappingKeys {
     public static final String OWNER_IME_FORK_PREMIUM_PREFERENCE = "IMeForkPremiumPreference";
     public static final String OWNER_IME_FORK_PREMIUM_HELPER = "IMeForkPremiumHelper";
 
+    public static final String OWNER_PLUS_ADS_MANAGER = "PlusAdsManager";
+    public static final String OWNER_PLUS_AD_LOADER = "PlusAdLoader";
+
     public static final String METHOD_ON_RESUME = "onResume";
     public static final String METHOD_CREATE_VIEW = "createView";
     public static final String METHOD_GET_INSTANCE = "getInstance";
@@ -54,6 +57,13 @@ public final class MappingKeys {
     public static final String METHOD_IME_BIND = "bind";
     public static final String METHOD_IME_SHOW_BANNER = "showBanner";
     public static final String METHOD_IME_ANY_ACCOUNT_HAS_PREMIUM = "anyAccountHasPremium";
+
+    public static final String METHOD_PLUS_IS_ADS_DISABLED = "isAdsDisabled";
+    public static final String METHOD_PLUS_IS_NEWS_FEED_ADS_DISABLED = "isNewsFeedAdsDisabled";
+    public static final String METHOD_PLUS_SHOULD_REPLACE_SPONSORED = "shouldReplaceSponsored";
+    public static final String METHOD_PLUS_PRELOAD_NATIVE_AD = "preloadNativeAd";
+    public static final String METHOD_PLUS_LOAD_NATIVE_AD = "loadNativeAd";
+    public static final String METHOD_PLUS_LOAD_BANNER_AD = "loadBannerAd";
 
     public static final String FIELD_DIALOG_ID = "dialog_id";
     public static final String FIELD_CURRENT_ACCOUNT = "currentAccount";
