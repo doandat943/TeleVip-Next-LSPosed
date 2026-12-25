@@ -27,7 +27,9 @@ public final class BubbleSideButton {
     public static final int POSITION_FLAG_TOP = 4;
     public static final int POSITION_FLAG_BOTTOM = 8;
 
-    static final float WIDE_OUTER_GUTTER_RATIO = 0.65f;
+    static final float MIN_TIGHT_BTN_RATIO = 0.75f;
+    static final float TIGHT_GAP_RATIO = 0.125f;
+    static final float TIGHT_EDGE_RATIO = 0.5f;
     static final float NATIVE_SIDE_SPAN_RATIO = 1.15f;
 
     /**
@@ -308,34 +310,43 @@ public final class BubbleSideButton {
             return out;
         }
 
+        float colRadius = out[0].radius;
+        float colBtnSize = (!out[0].insideBubble && colRadius < radius) ? (colRadius * 2f) : btnSizePx;
+        float colEdgePad = (!out[0].insideBubble && colRadius < radius)
+                ? Math.max(1f, edgePadPx * TIGHT_EDGE_RATIO) : edgePadPx;
+        float colMinCx = colRadius + colEdgePad;
+        float colMaxCx = Math.max(colMinCx, cellWidth - colRadius - colEdgePad);
+        float colMinCy = colRadius + colEdgePad;
+        float colMaxCy = Math.max(colMinCy, cellHeight - colRadius - colEdgePad);
+
         float anchorBottomCy = clamp(
-                Math.max(anchorTop + radius + edgePadPx, anchorBottom - edgePadPx - radius),
-                minCy, maxCy);
+                Math.max(anchorTop + colRadius + colEdgePad, anchorBottom - colEdgePad - colRadius),
+                colMinCy, colMaxCy);
         float nativeRowCy = clamp(sideStartY + radius, minCy, maxCy);
-        float minTopCy = Math.max(edgePadPx, anchorTop) + radius;
-        float stepX = btnSizePx + hGapPx;
+        float minTopCy = Math.max(colEdgePad, anchorTop) + colRadius;
+        float stepX = colBtnSize + hGapPx;
 
         for (int i = 1; i < slotCount; i++) {
             SlotLayout prev = out[i - 1];
             SlotLayout next = null;
 
             // 1. Stack vertically directly above Slot i - 1 when outer gutter has vertical headroom
-            float aboveCy = prev.cy - btnSizePx - vGapPx;
+            float aboveCy = prev.cy - colBtnSize - vGapPx;
             if (!prev.insideBubble && aboveCy >= minTopCy - 2f) {
-                float candCy = Math.max(minCy, aboveCy);
-                if (!overlapsAny(prev.cx, candCy, btnSizePx, radius, out, i,
+                float candCy = Math.max(colMinCy, aboveCy);
+                if (!overlapsAny(prev.cx, candCy, colBtnSize, colRadius, out, i,
                         hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
                         hasNativeSecondBtn, secondStartX, secondStartY)) {
-                    next = new SlotLayout(true, prev.cx, candCy, radius, false);
+                    next = new SlotLayout(true, prev.cx, candCy, colRadius, false);
                 } else if (hasNativeSecondBtn) {
                     // Jump cleanly above Telegram's native summarize button when Slot i - 1 sat just below it
-                    float aboveSecondCy = secondStartY - vGapPx - radius;
+                    float aboveSecondCy = secondStartY - vGapPx - colRadius;
                     if (aboveSecondCy >= minTopCy - 2f) {
-                        float cand2Cy = Math.max(minCy, aboveSecondCy);
-                        if (!overlapsAny(prev.cx, cand2Cy, btnSizePx, radius, out, i,
+                        float cand2Cy = Math.max(colMinCy, aboveSecondCy);
+                        if (!overlapsAny(prev.cx, cand2Cy, colBtnSize, colRadius, out, i,
                                 hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
                                 hasNativeSecondBtn, secondStartX, secondStartY)) {
-                            next = new SlotLayout(true, prev.cx, cand2Cy, radius, false);
+                            next = new SlotLayout(true, prev.cx, cand2Cy, colRadius, false);
                         }
                     }
                 }
@@ -351,14 +362,14 @@ public final class BubbleSideButton {
                             prev, i, out, bgLeft, bgRight, isOutgoing,
                             hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
                             hasNativeSecondBtn, secondStartX, secondStartY,
-                            nativeRowCy, btnSizePx, radius, hGapPx, edgePadPx, stepX, resetCy, minCx, maxCx);
+                            nativeRowCy, colBtnSize, colRadius, hGapPx, colEdgePad, stepX, resetCy, colMinCx, colMaxCx);
                 }
                 if (next == null) {
                     next = findInsideBubbleSlot(
                             prev, i, out, bgLeft, bgRight, anchorTop, isOutgoing,
                             hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
                             hasNativeSecondBtn, secondStartX, secondStartY,
-                            btnSizePx, radius, hGapPx, vGapPx, edgePadPx, stepX,
+                            btnSizePx, radius, hGapPx, vGapPx, edgePadPx, btnSizePx + hGapPx,
                             minCx, maxCx, minCy, maxCy, rtl);
                 }
             }
@@ -395,6 +406,8 @@ public final class BubbleSideButton {
             boolean rtl) {
         float cx;
         float cy = 0f;
+        float effRadius = radius;
+        float effEdge = edgePadPx;
         boolean insideBubble = false;
 
         if (hasNativeSideBtn) {
@@ -433,32 +446,57 @@ public final class BubbleSideButton {
                 }
             }
         } else {
-            cy = Math.max(anchorTop + radius + edgePadPx, anchorBottom - edgePadPx - radius);
+            float minGap = Math.min(hGapPx, btnSizePx * TIGHT_GAP_RATIO);
+            float minEdge = Math.max(1f, edgePadPx * TIGHT_EDGE_RATIO);
+            float minBtn = btnSizePx * MIN_TIGHT_BTN_RATIO;
+
             if (!isOutgoing) {
-                if (bgRight + hGapPx + btnSizePx <= cellWidth - edgePadPx) {
+                float outerGutter = cellWidth - bgRight;
+                if (outerGutter >= btnSizePx + hGapPx + edgePadPx) {
                     cx = bgRight + hGapPx + radius;
-                } else if (cellWidth - bgRight >= btnSizePx * WIDE_OUTER_GUTTER_RATIO) {
-                    // Wide incoming bubble with ~21..41dp outer space: keep outside at bottom-right cleanly
-                    cx = cellWidth - edgePadPx - radius;
+                } else if (outerGutter >= btnSizePx + minGap + minEdge) {
+                    effEdge = clamp(outerGutter - btnSizePx - minGap, minEdge, edgePadPx);
+                    cx = cellWidth - effEdge - radius;
+                } else if (outerGutter >= minBtn + minGap + minEdge) {
+                    float effBtn = clamp(outerGutter - minGap - minEdge, minBtn, btnSizePx);
+                    effRadius = effBtn * 0.5f;
+                    effEdge = minEdge;
+                    cx = cellWidth - effEdge - effRadius;
                 } else {
                     insideBubble = true;
                     cx = rtl ? (bgLeft + hGapPx + radius) : (bgRight - hGapPx - radius);
                     cy = Math.max(edgePadPx, anchorTop + edgePadPx * 2f) + radius;
                 }
             } else {
-                if (bgLeft - hGapPx - btnSizePx >= edgePadPx) {
+                float outerGutter = bgLeft;
+                if (outerGutter >= btnSizePx + hGapPx + edgePadPx) {
                     cx = bgLeft - hGapPx - radius;
-                } else if (bgLeft >= btnSizePx * WIDE_OUTER_GUTTER_RATIO) {
-                    cx = edgePadPx + radius;
+                } else if (outerGutter >= btnSizePx + minGap + minEdge) {
+                    effEdge = clamp(outerGutter - btnSizePx - minGap, minEdge, edgePadPx);
+                    cx = effEdge + radius;
+                } else if (outerGutter >= minBtn + minGap + minEdge) {
+                    float effBtn = clamp(outerGutter - minGap - minEdge, minBtn, btnSizePx);
+                    effRadius = effBtn * 0.5f;
+                    effEdge = minEdge;
+                    cx = effEdge + effRadius;
                 } else {
                     insideBubble = true;
                     cx = rtl ? (bgRight - hGapPx - radius) : (bgLeft + hGapPx + radius);
                     cy = Math.max(edgePadPx, anchorTop + edgePadPx * 2f) + radius;
                 }
             }
+            if (!insideBubble) {
+                cy = Math.max(anchorTop + effRadius + effEdge, anchorBottom - effEdge - effRadius);
+            }
         }
 
-        return new SlotLayout(true, clamp(cx, minCx, maxCx), clamp(cy, minCy, maxCy), radius, insideBubble);
+        float effMinCx = effRadius + effEdge;
+        float effMaxCx = Math.max(effMinCx, cellWidth - effRadius - effEdge);
+        float effMinCy = effRadius + effEdge;
+        float effMaxCy = (effRadius < radius || effEdge < edgePadPx)
+                ? Math.max(effMinCy, (maxCy + radius + edgePadPx) - effRadius - effEdge)
+                : maxCy;
+        return new SlotLayout(true, clamp(cx, effMinCx, effMaxCx), clamp(cy, effMinCy, effMaxCy), effRadius, insideBubble);
     }
 
     private static SlotLayout findOuterColumnSlot(

@@ -344,8 +344,11 @@ final class BubbleSideButtonHost {
                     anyLoading = true;
                 }
 
+                float slotIconSizePx = (btnSizePx > 0f)
+                        ? iconSizePx * ((layout.radius * 2f) / btnSizePx)
+                        : iconSizePx;
                 try {
-                    action.drawIcon(ctx, canvas, layout.cx, layout.cy, iconSizePx, state);
+                    action.drawIcon(ctx, canvas, layout.cx, layout.cy, slotIconSizePx, state);
                 } catch (Throwable ignored) {}
 
                 if (pressed) {

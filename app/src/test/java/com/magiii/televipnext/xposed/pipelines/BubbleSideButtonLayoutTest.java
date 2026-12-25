@@ -50,14 +50,17 @@ public class BubbleSideButtonLayoutTest {
         assertEquals(480f - H_GAP - RADIUS, outLayout.cx, 0.01f);
         assertEquals(200f - EDGE - RADIUS, outLayout.cy, 0.01f);
 
-        // 3. Wide quoted incoming bubble (~90px right margin >= 0.65 * 80) stays outside bottom-right
+        // 3. Wide quoted incoming bubble (90px = 36dp outer gutter): adapts diameter to keep strict clearance
         SlotLayout wideIn = BubbleSideButton.computeButtonPosition(
                 1080, 260, 120, 20, 990, 240,
                 false, false, -1f, -1f,
                 BTN, H_GAP, V_GAP, EDGE, MIN_W, MIN_H, false);
         assertTrue(wideIn.visible);
         assertFalse(wideIn.insideBubble);
-        assertEquals(1080f - EDGE - RADIUS, wideIn.cx, 0.01f);
+        float minGap = Math.min(H_GAP, BTN * BubbleSideButton.TIGHT_GAP_RATIO);
+        float minEdge = Math.max(1f, EDGE * BubbleSideButton.TIGHT_EDGE_RATIO);
+        assertTrue("Wide bubble button must clear bgRight by minGap", wideIn.cx - wideIn.radius >= 990f + minGap - 0.01f);
+        assertTrue("Wide bubble button must stay inside cell by minEdge", wideIn.cx + wideIn.radius <= 1080f - minEdge + 0.01f);
         assertTrue(wideIn.cy > 20f && wideIn.cy < 240f);
 
         // 4. Full-width bubble falls back inside top-end corner, clamped within cell
@@ -310,6 +313,68 @@ public class BubbleSideButtonLayoutTest {
         for (SlotLayout s : tallSticky) {
             double distSum = Math.hypot(s.cx - (620f + RADIUS), s.cy - (40f + RADIUS));
             assertTrue("Slot must not overlap sticky summarize button: " + distSum, distSum >= BTN - 1f);
+        }
+    }
+
+    @Test
+    public void wideGutterSweep_neverOverlapsBubbleEdgeForIncomingOutgoingAndStacked() {
+        float density = 2.5f;
+        float btn = 32f * density;
+        float hGap = 8f * density;
+        float vGap = 6f * density;
+        float edge = 4f * density;
+        float minGap = Math.min(hGap, btn * BubbleSideButton.TIGHT_GAP_RATIO);
+        float minEdge = Math.max(1f, edge * BubbleSideButton.TIGHT_EDGE_RATIO);
+        float[] guttersDp = {20f, 29f, 30f, 34.4f, 36.5f, 38f, 40f, 44f};
+
+        for (float gutterDp : guttersDp) {
+            int gutterPx = Math.round(gutterDp * density);
+            int cellW = 1080;
+            int cellH = 360;
+
+            SlotLayout[] inSlots = BubbleSideButton.computeStackedLayouts(
+                    2, cellW, cellH, 120, 20, cellW - gutterPx, 340,
+                    false, false, -1f, -1f,
+                    btn, hGap, vGap, edge, MIN_W, MIN_H, false);
+            for (int i = 0; i < inSlots.length; i++) {
+                SlotLayout s = inSlots[i];
+                assertTrue("in slot visible gutter=" + gutterDp, s.visible);
+                if (gutterDp < 30f) {
+                    assertTrue("gutter=" + gutterDp + " should fall back insideBubble", s.insideBubble);
+                } else {
+                    assertFalse("gutter=" + gutterDp + " should stay outside", s.insideBubble);
+                    assertTrue("in overlap gutter=" + gutterDp + " slot=" + i,
+                            s.cx - s.radius >= (cellW - gutterPx) + minGap - 0.5f);
+                    assertTrue("in edge clip gutter=" + gutterDp + " slot=" + i,
+                            s.cx + s.radius <= cellW - minEdge + 0.5f);
+                }
+            }
+            if (!inSlots[0].insideBubble && !inSlots[1].insideBubble) {
+                assertEquals(inSlots[0].cx, inSlots[1].cx, 0.01f);
+                assertEquals(inSlots[0].radius, inSlots[1].radius, 0.01f);
+            }
+
+            SlotLayout[] outSlots = BubbleSideButton.computeStackedLayouts(
+                    2, cellW, cellH, gutterPx, 20, 960, 340,
+                    true, false, -1f, -1f,
+                    btn, hGap, vGap, edge, MIN_W, MIN_H, false);
+            for (int i = 0; i < outSlots.length; i++) {
+                SlotLayout s = outSlots[i];
+                assertTrue("out slot visible gutter=" + gutterDp, s.visible);
+                if (gutterDp < 30f) {
+                    assertTrue("out gutter=" + gutterDp + " should fall back insideBubble", s.insideBubble);
+                } else {
+                    assertFalse("out gutter=" + gutterDp + " should stay outside", s.insideBubble);
+                    assertTrue("out overlap gutter=" + gutterDp + " slot=" + i,
+                            s.cx + s.radius <= gutterPx - minGap + 0.5f);
+                    assertTrue("out edge clip gutter=" + gutterDp + " slot=" + i,
+                            s.cx - s.radius >= minEdge - 0.5f);
+                }
+            }
+            if (!outSlots[0].insideBubble && !outSlots[1].insideBubble) {
+                assertEquals(outSlots[0].cx, outSlots[1].cx, 0.01f);
+                assertEquals(outSlots[0].radius, outSlots[1].radius, 0.01f);
+            }
         }
     }
 
