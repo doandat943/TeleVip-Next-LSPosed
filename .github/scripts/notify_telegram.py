@@ -7,6 +7,7 @@ import asyncio
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -25,6 +26,7 @@ TELEGRAM_MESSAGE_LIMIT = 4096
 BOT_API_MAX_UPLOAD_BYTES = 48 * 1024 * 1024
 MTPROTO_MAX_UPLOAD_BYTES = 2000 * 1024 * 1024
 MTPROTO_PART_SIZE_KB = 512
+_EXPLICIT_ABI_RE = re.compile(r"-(arm64-v8a|armeabi-v7a|x86_64|x86)$")
 
 
 def _continuation_title(title: str) -> str:
@@ -45,8 +47,10 @@ def _build_header_and_footer(
 
     if ref_type == "tag":
         header = f"👻 <b>TeleVip Next {html.escape(ref_name)}</b> (<code>{html.escape(sha)}</code>)"
+    elif not ref_name or ref_name == "main":
+        header = f"👻 <b>TeleVip Next Dev Build</b> (<code>{html.escape(sha)}</code>)"
     else:
-        header = f"👻 <b>TeleVip Next Build</b> (<code>{html.escape(ref_name)}</code> @ <code>{html.escape(sha)}</code>)"
+        header = f"👻 <b>TeleVip Next Dev Build</b> (<code>{html.escape(ref_name)}</code> @ <code>{html.escape(sha)}</code>)"
 
     footer = f'\n\n<a href="{html.escape(run_url)}">GitHub Actions Run</a>'
     if release_url:
@@ -223,18 +227,30 @@ def build_telegram_messages(
     return chunks, short_caption
 
 
-def tg_curl_post(token: str, chat_id: str, endpoint: str, form_args: list[str], max_time: int = 120) -> None:
-    res = subprocess.run(
+def tg_curl_post(
+    token: str,
+    chat_id: str,
+    endpoint: str,
+    form_args: list[str],
+    max_time: int = 120,
+    include_parse_mode: bool = True,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> None:
+    base_args = [
+        "curl", "-sS", "-f",
+        "-4", "--http1.1",
+        "--connect-timeout", "15",
+        "--max-time", str(max_time),
+        "--retry", "4",
+        "--retry-all-errors",
+        "--retry-delay", "3",
+        "--form-string", f"chat_id={chat_id}",
+    ]
+    if include_parse_mode:
+        base_args.extend(["--form-string", "parse_mode=HTML"])
+    res = runner(
         [
-            "curl", "-sS", "-f",
-            "-4", "--http1.1",
-            "--connect-timeout", "15",
-            "--max-time", str(max_time),
-            "--retry", "4",
-            "--retry-all-errors",
-            "--retry-delay", "3",
-            "--form-string", f"chat_id={chat_id}",
-            "--form-string", "parse_mode=HTML",
+            *base_args,
             *form_args,
             f"https://api.telegram.org/bot{token}/{endpoint}",
         ],
@@ -246,7 +262,14 @@ def tg_curl_post(token: str, chat_id: str, endpoint: str, form_args: list[str], 
     data = json.loads(res.stdout)
     if not data.get("ok"):
         raise RuntimeError(f"Telegram {endpoint} failed: {data}")
-    print(f"Telegram {endpoint} ok:", data["result"].get("message_id"))
+    result = data.get("result")
+    if isinstance(result, list):
+        msg_ids = [m.get("message_id") for m in result if isinstance(m, dict)]
+        print(f"Telegram {endpoint} ok:", msg_ids)
+    elif isinstance(result, dict):
+        print(f"Telegram {endpoint} ok:", result.get("message_id"))
+    else:
+        print(f"Telegram {endpoint} ok")
 
 
 def tg_post_message(token: str, chat_id: str, text: str) -> None:
@@ -305,13 +328,116 @@ def resolve_documents(
     return docs
 
 
-def _document_caption(base_caption: str, doc_path: Path, is_primary: bool, total_docs: int) -> str:
-    if is_primary and total_docs == 1:
-        return base_caption
-    label = doc_path.name
+def format_size_human(size_bytes: int) -> str:
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.0f} KB"
+    mb = size_bytes / (1024 * 1024)
+    if mb < 10:
+        return f"{mb:.2f} MB"
+    return f"{mb:.1f} MB"
+
+
+def describe_apk_item(doc_path: Path, is_primary: bool, size_bytes: int) -> str:
+    size_str = format_size_human(size_bytes)
     if is_primary:
-        return f"{base_caption}\n\n📦 <code>{html.escape(label)}</code>"
-    return f"📦 <b>{html.escape(label)}</b>"
+        return f"• <b>Module APK</b> ({size_str}) · Root (LSPosed / Vector)"
+
+    stem = doc_path.stem
+    if stem.endswith("-debug"):
+        stem = stem[:-6]
+    if "+TeleVip-Next" in stem:
+        client_part, right_part = stem.split("+TeleVip-Next", 1)
+    else:
+        client_part, right_part = stem, ""
+    client_name = re.sub(r"-v\d.*$", "", client_part).strip("-")
+    if not client_name or client_name.lower() == "telegram":
+        label = "Telegram Next APK"
+    else:
+        label = f"{client_name.replace('-', ' ')} Patched APK"
+
+    abi_match = _EXPLICIT_ABI_RE.search(right_part)
+    abi_note = f" · {abi_match.group(1)}" if abi_match else ""
+    return f"• <b>{html.escape(label)}</b> ({size_str}) · Non-Root (Patched{abi_note})"
+
+
+def build_group_caption(
+    base_text: str,
+    short_caption: str,
+    header: str,
+    footer: str,
+    items_meta: list[tuple[Path, bool, int]],
+    compact_only: bool = False,
+) -> tuple[str, bool]:
+    apks_block = (
+        "\n".join(describe_apk_item(p, prim, sz) for p, prim, sz in items_meta)
+        if len(items_meta) > 1
+        else ""
+    )
+    compact = f"{header}\n\n{apks_block}{footer}" if apks_block else short_caption
+    if compact_only:
+        return compact, False
+
+    if len(items_meta) == 1:
+        if changelog.telegram_visible_len(base_text) <= TELEGRAM_CAPTION_LIMIT:
+            return base_text, False
+        return short_caption, True
+
+    if apks_block:
+        if base_text.endswith(footer):
+            candidate = base_text[:-len(footer)] + "\n\n" + apks_block + footer
+        else:
+            candidate = base_text + "\n\n" + apks_block
+        if changelog.telegram_visible_len(candidate) <= TELEGRAM_CAPTION_LIMIT:
+            return candidate, False
+    return compact, True
+
+
+def send_documents_bot_api(
+    token: str,
+    chat_id: str,
+    doc_paths: list[Path],
+    caption: str,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> None:
+    if not doc_paths:
+        return
+    if len(doc_paths) == 1:
+        tg_curl_post(
+            token,
+            chat_id,
+            "sendDocument",
+            [
+                "--form-string", f"caption={caption}",
+                "-F", f"document=@{doc_paths[0]}",
+            ],
+            max_time=300,
+            runner=runner,
+        )
+        return
+
+    media_items: list[dict[str, str]] = []
+    form_args: list[str] = []
+    for idx, doc_path in enumerate(doc_paths):
+        attach_name = f"doc{idx}"
+        item: dict[str, str] = {
+            "type": "document",
+            "media": f"attach://{attach_name}",
+        }
+        if idx == len(doc_paths) - 1:
+            item["caption"] = caption
+            item["parse_mode"] = "HTML"
+        media_items.append(item)
+        form_args.extend(["-F", f"{attach_name}=@{doc_path}"])
+
+    tg_curl_post(
+        token,
+        chat_id,
+        "sendMediaGroup",
+        ["--form-string", f"media={json.dumps(media_items)}", *form_args],
+        max_time=600,
+        include_parse_mode=False,
+        runner=runner,
+    )
 
 
 def parse_api_id(raw: str) -> int | None:
@@ -390,21 +516,40 @@ def resolve_mtproto_target(
     return numeric_id
 
 
+def _extract_update_message_ids(result: object) -> list[int]:
+    ids: list[int] = []
+    for upd in getattr(result, "updates", None) or []:
+        mid = getattr(upd, "id", None)
+        if isinstance(mid, int):
+            ids.append(mid)
+            continue
+        msg = getattr(upd, "message", None)
+        msg_id = getattr(msg, "id", None)
+        if isinstance(msg_id, int):
+            ids.append(msg_id)
+    if not ids and isinstance(getattr(result, "id", None), int):
+        ids.append(result.id)
+    return list(dict.fromkeys(ids))
+
+
 def send_documents_mtproto(
     token: str,
     api_id: int,
     api_hash: str,
     chat_id: str,
-    uploads: list[tuple[Path, str]],
+    doc_paths: list[Path],
+    caption: str,
     client_factory: Callable[[int, str], object] | None = None,
     get_chat_username_fn: Callable[[str, str], str | None] = tg_get_chat_username,
 ) -> None:
+    if not doc_paths:
+        return
     target = resolve_mtproto_target(token, chat_id, get_chat_username_fn=get_chat_username_fn)
 
     if client_factory is None:
-        from telethon import TelegramClient
+        from telethon import TelegramClient, functions, types, utils
+        from telethon.extensions import html as tg_html
         from telethon.sessions import MemorySession
-        from telethon.tl.types import DocumentAttributeFilename
 
         client = TelegramClient(
             MemorySession(),
@@ -413,50 +558,156 @@ def send_documents_mtproto(
             connection_retries=5,
             retry_delay=2,
         )
-        filename_attr_cls = DocumentAttributeFilename
+        filename_attr_cls = types.DocumentAttributeFilename
+        uploaded_doc_cls = types.InputMediaUploadedDocument
+        upload_media_req_cls = functions.messages.UploadMediaRequest
+        input_single_media_cls = types.InputSingleMedia
+        send_multi_media_req_cls = functions.messages.SendMultiMediaRequest
+        get_input_media_fn = utils.get_input_media
+        parse_html_fn = tg_html.parse
     else:
         client = client_factory(api_id, api_hash)
         try:
-            from telethon.tl.types import DocumentAttributeFilename as filename_attr_cls
+            from telethon import functions, types, utils
+            from telethon.extensions import html as tg_html
+
+            filename_attr_cls = types.DocumentAttributeFilename
+            uploaded_doc_cls = types.InputMediaUploadedDocument
+            upload_media_req_cls = functions.messages.UploadMediaRequest
+            input_single_media_cls = types.InputSingleMedia
+            send_multi_media_req_cls = functions.messages.SendMultiMediaRequest
+            get_input_media_fn = utils.get_input_media
+            parse_html_fn = tg_html.parse
         except ImportError:
-            class filename_attr_cls:  # type: ignore[no-redef]
+            class DocumentAttributeFilename:
                 def __init__(self, file_name: str) -> None:
                     self.file_name = file_name
+
+            class InputMediaUploadedDocument:
+                def __init__(self, file, mime_type: str, attributes, force_file: bool = True) -> None:
+                    self.file = file
+                    self.mime_type = mime_type
+                    self.attributes = attributes
+                    self.force_file = force_file
+
+            class UploadMediaRequest:
+                def __init__(self, peer, media) -> None:
+                    self.peer = peer
+                    self.media = media
+
+            class InputSingleMedia:
+                def __init__(self, media, message: str, entities=None) -> None:
+                    self.media = media
+                    self.message = message
+                    self.entities = entities
+
+            class SendMultiMediaRequest:
+                def __init__(self, peer, multi_media) -> None:
+                    self.peer = peer
+                    self.multi_media = multi_media
+
+            filename_attr_cls = DocumentAttributeFilename
+            uploaded_doc_cls = InputMediaUploadedDocument
+            upload_media_req_cls = UploadMediaRequest
+            input_single_media_cls = InputSingleMedia
+            send_multi_media_req_cls = SendMultiMediaRequest
+
+            def get_input_media_fn(doc):
+                return doc
+
+            def parse_html_fn(text: str):
+                return text, None
+
+    async def _run_with_retry(label: str, action):
+        for attempt in range(1, 4):
+            try:
+                return await action()
+            except Exception as exc:
+                if attempt == 3:
+                    raise
+                wait_s = attempt * 2
+                print(
+                    f"Warning: MTProto {label} failed (attempt {attempt}/3): "
+                    f"{exc}; retrying in {wait_s}s"
+                )
+                await asyncio.sleep(wait_s)
 
     async def _upload_all() -> None:
         try:
             await client.start(bot_token=token)
             entity = await client.get_input_entity(target)
-            for idx, (doc_upload, caption) in enumerate(uploads):
-                if idx > 0:
-                    await asyncio.sleep(0.5)
+            if len(doc_paths) == 1:
+                doc_upload = doc_paths[0]
                 size_mb = doc_upload.stat().st_size / (1024 * 1024)
-                for attempt in range(1, 4):
-                    try:
-                        msg = await client.send_file(
-                            entity,
-                            str(doc_upload),
-                            caption=caption,
-                            parse_mode="html",
-                            force_document=True,
-                            attributes=[filename_attr_cls(doc_upload.name)],
-                            part_size_kb=MTPROTO_PART_SIZE_KB,
-                            link_preview=False,
-                        )
-                        print(
-                            f"Telegram MTProto send_file ok: {getattr(msg, 'id', None)} "
-                            f"({doc_upload.name}, {size_mb:.2f} MB)"
-                        )
-                        break
-                    except Exception as exc:
-                        if attempt == 3:
-                            raise
-                        wait_s = attempt * 2
-                        print(
-                            f"Warning: MTProto upload failed (attempt {attempt}/3) for "
-                            f"{doc_upload.name}: {exc}; retrying in {wait_s}s"
-                        )
-                        await asyncio.sleep(wait_s)
+                msg = await _run_with_retry(
+                    f"upload for {doc_upload.name}",
+                    lambda: client.send_file(
+                        entity,
+                        str(doc_upload),
+                        caption=caption,
+                        parse_mode="html",
+                        force_document=True,
+                        attributes=[filename_attr_cls(doc_upload.name)],
+                        part_size_kb=MTPROTO_PART_SIZE_KB,
+                        link_preview=False,
+                    ),
+                )
+                print(
+                    f"Telegram MTProto send_file ok: {getattr(msg, 'id', None)} "
+                    f"({doc_upload.name}, {size_mb:.2f} MB)"
+                )
+                return
+
+            uploaded_media: list[tuple[Path, object, float]] = []
+            for idx, doc_upload in enumerate(doc_paths):
+                if idx > 0:
+                    await asyncio.sleep(0.3)
+                size_mb = doc_upload.stat().st_size / (1024 * 1024)
+                mime = (
+                    "application/vnd.android.package-archive"
+                    if doc_upload.suffix.lower() == ".apk"
+                    else "application/octet-stream"
+                )
+
+                async def _upload_one(p: Path = doc_upload, m: str = mime):
+                    fh = await client.upload_file(
+                        str(p),
+                        part_size_kb=MTPROTO_PART_SIZE_KB,
+                        file_name=p.name,
+                    )
+                    media_req = uploaded_doc_cls(
+                        file=fh,
+                        mime_type=m,
+                        attributes=[filename_attr_cls(p.name)],
+                        force_file=True,
+                    )
+                    uploaded = await client(upload_media_req_cls(peer=entity, media=media_req))
+                    return get_input_media_fn(uploaded.document)
+
+                input_doc = await _run_with_retry(f"upload for {doc_upload.name}", _upload_one)
+                uploaded_media.append((doc_upload, input_doc, size_mb))
+
+            plain_text, entities = parse_html_fn(caption)
+            multi_media = []
+            for idx, (_, input_doc, _) in enumerate(uploaded_media):
+                is_last = idx == len(uploaded_media) - 1
+                multi_media.append(
+                    input_single_media_cls(
+                        media=input_doc,
+                        message=plain_text if is_last else "",
+                        entities=(entities or None) if is_last else None,
+                    )
+                )
+
+            result = await _run_with_retry(
+                "SendMultiMediaRequest",
+                lambda: client(send_multi_media_req_cls(peer=entity, multi_media=multi_media)),
+            )
+            names = ", ".join(f"{p.name} ({sz:.2f} MB)" for p, _, sz in uploaded_media)
+            print(
+                f"Telegram MTProto send_media_group ok: {_extract_update_message_ids(result)} "
+                f"[{names}]"
+            )
         finally:
             await client.disconnect()
 
@@ -497,6 +748,8 @@ def main() -> int:
             repo, ref_name, ref_type, sha, run_id, grouped
         )
 
+    header, footer = _build_header_and_footer(repo, ref_name, ref_type, sha, run_id)
+    compact_only = os.environ.get("COMPACT_CAPTION_ONLY", "false").lower() in ("1", "true", "yes")
     has_signed = os.environ.get("HAS_RELEASE_SIGNING", "false") == "true"
     skip_primary = os.environ.get("SKIP_PRIMARY_APK", "false").lower() == "true"
     extra_raw = os.environ.get("EXTRA_DOCUMENT_PATHS", "")
@@ -517,58 +770,48 @@ def main() -> int:
         is_debug_signed=not has_signed,
     )
     with tempfile.TemporaryDirectory() as tmp:
-        doc_caption = (
-            messages[0]
-            if (
-                len(messages) == 1
-                and changelog.telegram_visible_len(messages[0]) <= TELEGRAM_CAPTION_LIMIT
-            )
-            else short_caption
-        )
-
-        prepared: list[tuple[Path, str]] = []
-        for idx, doc_src in enumerate(docs):
+        upload_paths: list[Path] = []
+        items_meta: list[tuple[Path, bool, int]] = []
+        for doc_src in docs:
             is_primary = (not skip_primary) and (not docs_override_raw.strip()) and doc_src == primary_default
             if is_primary:
                 doc_upload = Path(tmp) / primary_name
                 shutil.copy2(doc_src, doc_upload)
             else:
                 doc_upload = doc_src
-            caption = _document_caption(
-                doc_caption if idx == 0 else short_caption,
-                doc_upload,
-                is_primary,
-                len(docs),
+            upload_paths.append(doc_upload)
+            items_meta.append((doc_upload, is_primary, doc_upload.stat().st_size))
+
+        if not compact_only and len(messages) > 1:
+            group_caption, _ = build_group_caption(
+                short_caption, short_caption, header, footer, items_meta, compact_only=True
             )
-            prepared.append((doc_upload, caption))
+            send_text_first = True
+        else:
+            group_caption, send_text_first = build_group_caption(
+                messages[0],
+                short_caption,
+                header,
+                footer,
+                items_meta,
+                compact_only=compact_only,
+            )
 
         transport = select_upload_transport(
-            [p.stat().st_size for p, _ in prepared],
+            [sz for _, _, sz in items_meta],
             api_id,
             api_hash,
             force_mtproto=force_mtproto,
         )
 
-        if doc_caption != messages[0] or len(messages) > 1:
+        if send_text_first:
             send_messages(token, chat_id, messages)
 
         if transport == "mtproto":
             assert api_id is not None
-            send_documents_mtproto(token, api_id, api_hash, chat_id, prepared)
+            send_documents_mtproto(token, api_id, api_hash, chat_id, upload_paths, group_caption)
         else:
-            for idx, (doc_upload, caption) in enumerate(prepared):
-                if idx > 0:
-                    time.sleep(0.5)
-                tg_curl_post(
-                    token,
-                    chat_id,
-                    "sendDocument",
-                    [
-                        "--form-string", f"caption={caption}",
-                        "-F", f"document=@{doc_upload}",
-                    ],
-                    max_time=300,
-                )
+            send_documents_bot_api(token, chat_id, upload_paths, group_caption)
     return 0
 
 

@@ -180,15 +180,105 @@ class TelegramChangelogTests(unittest.TestCase):
             )
             self.assertEqual([arm64], extras_only)
 
-    def test_document_caption_formats_multi_and_single_cleanly(self) -> None:
-        single = notify_telegram._document_caption("<b>Header</b>", Path("a.apk"), True, 1)
-        self.assertEqual("<b>Header</b>", single)
+    def test_build_group_caption_formats_dev_release_long_and_single_cleanly(self) -> None:
+        mod_path = Path("TeleVip-Next-v2.0.0-dev-e0b7ba6.apk")
+        pat_path = Path("Telegram-v13.4.6+TeleVip-Next-v2.0.0-dev-e0b7ba6.apk")
+        cherry_abi_path = Path("Cherrygram-v13.4.6+TeleVip-Next-v2.0.0-arm64-v8a.apk")
+        mod_sz = int(3.85 * 1024 * 1024)
+        pat_sz = int(98.5 * 1024 * 1024)
 
-        multi_primary = notify_telegram._document_caption("<b>Header</b>", Path("TeleVip-Next.apk"), True, 3)
-        self.assertIn("TeleVip-Next.apk", multi_primary)
+        self.assertIn("Module APK", notify_telegram.describe_apk_item(mod_path, True, mod_sz))
+        self.assertIn("Root (LSPosed / Vector)", notify_telegram.describe_apk_item(mod_path, True, mod_sz))
+        self.assertIn("Telegram Next APK", notify_telegram.describe_apk_item(pat_path, False, pat_sz))
+        self.assertIn("Non-Root (Patched)", notify_telegram.describe_apk_item(pat_path, False, pat_sz))
+        cherry_desc = notify_telegram.describe_apk_item(cherry_abi_path, False, pat_sz)
+        self.assertIn("Cherrygram Patched APK", cherry_desc)
+        self.assertIn("arm64-v8a", cherry_desc)
 
-        extra = notify_telegram._document_caption("<b>Header</b>", Path("Telegram-Next-arm64-v8a.apk"), False, 3)
-        self.assertIn("Telegram-Next-arm64-v8a.apk", extra)
+        entries = [("e0b7ba6", "fix(translator): allow inline bubble translation on outgoing messages")]
+        grouped = changelog.group_commits(entries)
+        header, footer = notify_telegram._build_header_and_footer(
+            "doandat943/TeleVip-Next-LSPosed", "main", "branch", "e0b7ba6", "51697931771"
+        )
+        messages, short_caption = notify_telegram.build_telegram_messages(
+            "doandat943/TeleVip-Next-LSPosed", "main", "branch", "e0b7ba6", "51697931771", grouped
+        )
+        self.assertIn("TeleVip Next Dev Build", header)
+        self.assertNotIn("main", header)
+
+        items_meta = [(mod_path, True, mod_sz), (pat_path, False, pat_sz)]
+        cap_dev, send_first = notify_telegram.build_group_caption(
+            messages[0], short_caption, header, footer, items_meta
+        )
+        self.assertFalse(send_first)
+        self._assert_valid_chunks([cap_dev], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+        self.assertIn("Module APK", cap_dev)
+        self.assertIn("Telegram Next APK", cap_dev)
+        self.assertNotIn("📦", cap_dev)
+        self.assertLess(cap_dev.index("Telegram Next APK"), cap_dev.index("GitHub Actions Run"))
+
+        rel_header, rel_footer = notify_telegram._build_header_and_footer(
+            "doandat943/TeleVip-Next-LSPosed", "v2.0.0", "tag", "a1a2680", "51685566825"
+        )
+        cap_rel, send_rel_first = notify_telegram.build_group_caption(
+            "huge changelog", f"{rel_header}{rel_footer}", rel_header, rel_footer, items_meta, compact_only=True
+        )
+        self.assertFalse(send_rel_first)
+        self._assert_valid_chunks([cap_rel], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+        self.assertIn("Release", cap_rel)
+        self.assertIn("Module APK", cap_rel)
+        self.assertNotIn("huge changelog", cap_rel)
+
+        huge_msg = f"{header}\n\n" + ("• fix: long change\n" * 80) + footer
+        cap_huge, send_huge_first = notify_telegram.build_group_caption(
+            huge_msg, short_caption, header, footer, items_meta
+        )
+        self.assertTrue(send_huge_first)
+        self._assert_valid_chunks([cap_huge], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+        self.assertIn("Module APK", cap_huge)
+        self.assertNotIn("long change", cap_huge)
+
+        cap_single, send_single_first = notify_telegram.build_group_caption(
+            messages[0], short_caption, header, footer, [(mod_path, True, mod_sz)]
+        )
+        self.assertFalse(send_single_first)
+        self.assertNotIn("Module APK", cap_single)
+
+    def test_send_documents_bot_api_sends_media_group_with_caption_on_last_item(self) -> None:
+        import json
+        import subprocess
+        import tempfile
+
+        recorded_cmds: list[list[str]] = []
+
+        def fake_run(cmd, capture_output=True, text=True):
+            recorded_cmds.append(cmd)
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=json.dumps({"ok": True, "result": [{"message_id": 10}, {"message_id": 11}]}), stderr=""
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            f1 = Path(td) / "TeleVip-Next-v2.0.0-dev-abc1234.apk"
+            f2 = Path(td) / "Telegram-v13.4.6+TeleVip-Next-v2.0.0-dev-abc1234.apk"
+            f1.write_bytes(b"mod")
+            f2.write_bytes(b"pat")
+            notify_telegram.send_documents_bot_api("tok", "@ch", [f1, f2], "<b>Cap</b>", runner=fake_run)
+
+        self.assertEqual(1, len(recorded_cmds))
+        cmd = recorded_cmds[0]
+        self.assertTrue(cmd[-1].endswith("/sendMediaGroup"))
+        media_idx = cmd.index("--form-string")
+        # Find the media JSON argument cleanly
+        media_arg = next(arg for arg in cmd if arg.startswith("media="))
+        media = json.loads(media_arg[len("media="):])
+        self.assertEqual(2, len(media))
+        self.assertNotIn("caption", media[0])
+        self.assertEqual("<b>Cap</b>", media[1]["caption"])
+        self.assertEqual("HTML", media[1]["parse_mode"])
+        self.assertIn(f"doc0=@{f1}", cmd)
+        self.assertIn(f"doc1=@{f2}", cmd)
+        self.assertNotIn("parse_mode=HTML", cmd)
+        self.assertIsNotNone(media_idx)
 
     def test_parse_api_id_handles_valid_and_invalid_values(self) -> None:
         self.assertEqual(123456, notify_telegram.parse_api_id("123456"))
@@ -260,14 +350,15 @@ class TelegramChangelogTests(unittest.TestCase):
 
         fake = _FakeClient()
         with tempfile.TemporaryDirectory() as td:
-            apk = Path(td) / "Telegram-Next-universal.apk"
+            apk = Path(td) / "Telegram-v13.4.6+TeleVip-Next-v2.0.0.apk"
             apk.write_bytes(b"universal-apk")
             notify_telegram.send_documents_mtproto(
                 "bot-tok",
                 12345,
                 "api-hash",
                 "@televipnext_assets",
-                [(apk, "<b>Caption</b>")],
+                [apk],
+                "<b>Caption</b>",
                 client_factory=lambda api_id, api_hash: fake,
             )
 
@@ -276,13 +367,122 @@ class TelegramChangelogTests(unittest.TestCase):
         self.assertTrue(fake.disconnected)
         self.assertEqual(1, len(fake.sent))
         sent_path, kwargs = fake.sent[0]
-        self.assertTrue(sent_path.endswith("Telegram-Next-universal.apk"))
+        self.assertTrue(sent_path.endswith("Telegram-v13.4.6+TeleVip-Next-v2.0.0.apk"))
         self.assertEqual("<b>Caption</b>", kwargs["caption"])
         self.assertEqual("html", kwargs["parse_mode"])
         self.assertTrue(kwargs["force_document"])
         self.assertEqual(512, kwargs["part_size_kb"])
         self.assertFalse(kwargs["link_preview"])
-        self.assertEqual("Telegram-Next-universal.apk", kwargs["attributes"][0].file_name)
+        self.assertEqual("Telegram-v13.4.6+TeleVip-Next-v2.0.0.apk", kwargs["attributes"][0].file_name)
+
+    def test_send_documents_mtproto_groups_multiple_apks_into_single_media_group(self) -> None:
+        import tempfile
+
+        class _FakeDoc:
+            def __init__(self, name: str) -> None:
+                self.id = hash(name) & 0xFFFF
+                self.access_hash = 42
+                self.file_reference = b"ref"
+
+        class _FakeUploaded:
+            def __init__(self, name: str) -> None:
+                try:
+                    from telethon.tl import types as tl_types
+
+                    self.document = tl_types.InputMediaDocument(
+                        id=tl_types.InputDocument(
+                            id=hash(name) & 0xFFFF,
+                            access_hash=42,
+                            file_reference=b"ref",
+                        )
+                    )
+                except ImportError:
+                    self.document = _FakeDoc(name)
+
+        class _FakeUpdateMsgId:
+            def __init__(self, mid: int) -> None:
+                self.id = mid
+
+        class _FakeUpdates:
+            def __init__(self, ids: list[int]) -> None:
+                self.updates = [_FakeUpdateMsgId(i) for i in ids]
+
+        class _FakeGroupClient:
+            def __init__(self) -> None:
+                self.uploads: list[tuple[str, int | None, str | None]] = []
+                self.requests: list[object] = []
+                self.disconnected = False
+                self._failed_send = False
+
+            async def start(self, bot_token: str) -> None:
+                pass
+
+            async def get_input_entity(self, target):
+                return ("entity", target)
+
+            async def upload_file(self, path: str, part_size_kb=None, file_name=None):
+                self.uploads.append((path, part_size_kb, file_name))
+                return ("handle", file_name)
+
+            async def __call__(self, req):
+                cls_name = type(req).__name__
+                self.requests.append(req)
+                if cls_name == "UploadMediaRequest":
+                    fname = req.media.attributes[0].file_name
+                    return _FakeUploaded(fname)
+                if cls_name == "SendMultiMediaRequest":
+                    if not self._failed_send:
+                        self._failed_send = True
+                        raise RuntimeError("transient multi-media error")
+                    return _FakeUpdates([101, 102])
+                raise AssertionError(f"Unexpected request: {cls_name}")
+
+            async def disconnect(self) -> None:
+                self.disconnected = True
+
+        fake = _FakeGroupClient()
+        caption_html = '👻 <b>TeleVip Next Dev Build</b> (<code>e0b7ba6</code>)\n<a href="https://example.com">Run</a>'
+        with tempfile.TemporaryDirectory() as td:
+            f1 = Path(td) / "TeleVip-Next-v2.0.0-dev-e0b7ba6.apk"
+            f2 = Path(td) / "Telegram-v13.4.6+TeleVip-Next-v2.0.0-dev-e0b7ba6.apk"
+            f1.write_bytes(b"module-apk")
+            f2.write_bytes(b"patched-apk")
+            notify_telegram.send_documents_mtproto(
+                "bot-tok",
+                12345,
+                "api-hash",
+                "@televipnext_assets",
+                [f1, f2],
+                caption_html,
+                client_factory=lambda api_id, api_hash: fake,
+            )
+
+        self.assertTrue(fake.disconnected)
+        self.assertEqual(2, len(fake.uploads))
+        self.assertEqual((str(f1), 512, f1.name), fake.uploads[0])
+        self.assertEqual((str(f2), 512, f2.name), fake.uploads[1])
+
+        upload_reqs = [r for r in fake.requests if type(r).__name__ == "UploadMediaRequest"]
+        multi_reqs = [r for r in fake.requests if type(r).__name__ == "SendMultiMediaRequest"]
+        self.assertEqual(2, len(upload_reqs))
+        self.assertEqual(f1.name, upload_reqs[0].media.attributes[0].file_name)
+        self.assertEqual(f2.name, upload_reqs[1].media.attributes[0].file_name)
+        self.assertEqual(2, len(multi_reqs))  # 1 failed attempt + 1 retry success
+
+        mm = multi_reqs[-1].multi_media
+        self.assertEqual(2, len(mm))
+        self.assertEqual("", mm[0].message)
+        self.assertIsNone(mm[0].entities)
+        self.assertIn("TeleVip Next Dev Build", mm[1].message)
+        try:
+            import telethon  # noqa: F401
+        except ImportError:
+            pass
+        else:
+            entity_types = {type(e).__name__ for e in (mm[1].entities or [])}
+            self.assertIn("MessageEntityBold", entity_types)
+            self.assertIn("MessageEntityCode", entity_types)
+            self.assertIn("MessageEntityTextUrl", entity_types)
 
     def test_curated_release_notes_lookup_markdown_and_telegram_formatting(self) -> None:
         import tempfile

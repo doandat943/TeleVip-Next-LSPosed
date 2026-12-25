@@ -85,6 +85,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_ASSETS_CHAT_ID != '' && secrets.TELEGRAM_ASSETS_CHAT_ID || '@televipnext_assets' }}
           HAS_RELEASE_SIGNING: ${{ steps.build.outputs.has_release_signing }}
           EXTRA_DOCUMENT_PATHS: ${{ steps.patch.outputs.apk_paths }}
+          COMPACT_CAPTION_ONLY: 'true'
         run: |
           python3 -m venv /tmp/tg-venv
           /tmp/tg-venv/bin/pip install --quiet telethon cryptg
