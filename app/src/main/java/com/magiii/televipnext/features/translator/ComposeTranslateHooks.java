@@ -11,6 +11,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -591,6 +592,11 @@ public final class ComposeTranslateHooks {
         final int textGapPx;
         final int idleGapPx;
         final Runnable syncLayout;
+        private final ViewTreeObserver.OnPreDrawListener preDrawListener = this::onParentPreDraw;
+        private final View.OnAttachStateChangeListener attachStateListener;
+        private WeakReference<ViewTreeObserver> registeredVtoRef;
+        private boolean preDrawRegistered;
+        private boolean attachListenerRegistered;
         private boolean lastUndoStyle;
         private boolean lastLightTheme = Theme.isLight();
         private boolean styledInitialized;
@@ -621,6 +627,95 @@ public final class ComposeTranslateHooks {
             this.textGapPx = textGapPx;
             this.idleGapPx = idleGapPx;
             this.syncLayout = this::performSyncLayout;
+            this.attachStateListener = new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    requestSync();
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    detachPreDrawListener();
+                }
+            };
+        }
+
+        void ensureAttachListenerAttached(ViewGroup parent) {
+            if (!attachListenerRegistered && parent instanceof FrameLayout) {
+                parent.addOnAttachStateChangeListener(attachStateListener);
+                attachListenerRegistered = true;
+            }
+        }
+
+        private void ensurePreDrawListenerAttached(ViewGroup parent) {
+            ViewTreeObserver currentVto = parent.getViewTreeObserver();
+            if (currentVto == null || !currentVto.isAlive()) {
+                return;
+            }
+            if (preDrawRegistered && registeredVtoRef != null && registeredVtoRef.get() == currentVto) {
+                return;
+            }
+            if (preDrawRegistered) {
+                detachPreDrawListener();
+            }
+            currentVto.addOnPreDrawListener(preDrawListener);
+            registeredVtoRef = new WeakReference<>(currentVto);
+            preDrawRegistered = true;
+        }
+
+        private void detachPreDrawListener() {
+            if (!preDrawRegistered) {
+                registeredVtoRef = null;
+                return;
+            }
+            ViewTreeObserver storedVto = registeredVtoRef != null ? registeredVtoRef.get() : null;
+            if (storedVto != null && storedVto.isAlive()) {
+                storedVto.removeOnPreDrawListener(preDrawListener);
+            }
+            ViewGroup p = parent();
+            if (p != null) {
+                ViewTreeObserver currentVto = p.getViewTreeObserver();
+                if (currentVto != null && currentVto.isAlive() && currentVto != storedVto) {
+                    currentVto.removeOnPreDrawListener(preDrawListener);
+                }
+            }
+            registeredVtoRef = null;
+            preDrawRegistered = false;
+        }
+
+        void detachAllListeners() {
+            detachPreDrawListener();
+            if (attachListenerRegistered) {
+                ViewGroup p = parent();
+                if (p != null) {
+                    p.removeOnAttachStateChangeListener(attachStateListener);
+                }
+                attachListenerRegistered = false;
+            }
+        }
+
+        private boolean onParentPreDraw() {
+            TextView btn = btn();
+            EditText et = et();
+            ViewGroup parent = parent();
+            if (btn == null
+                    || et == null
+                    || parent == null
+                    || btn.getVisibility() != View.VISIBLE
+                    || !(parent instanceof FrameLayout)
+                    || !(btn.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+                detachPreDrawListener();
+                return true;
+            }
+            FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
+            int desiredMarginEnd = computeComposeButtonMarginEnd(
+                    measureTrailingSiblingsExtentPx(parent, et, btn), idleGapPx);
+            int desiredBottomMargin = computeComposeButtonBottomMargin(
+                    measureComposerRowHeightPx(parent, et, btn, maxRowHeightPx), btnH, fallbackBottomMargin);
+            if (needsMarginSync(btnLp.getMarginEnd(), btnLp.bottomMargin, desiredMarginEnd, desiredBottomMargin)) {
+                requestSync();
+            }
+            return true;
         }
 
         TextView btn() {
@@ -701,11 +796,11 @@ public final class ComposeTranslateHooks {
             }
             if (parent instanceof FrameLayout && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
-                int[] want = computeDesiredBtnMargins(
-                        parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
-                int desiredMarginEnd = want[0];
-                int desiredBottomMargin = want[1];
-                if (btnLp.getMarginEnd() != desiredMarginEnd || btnLp.bottomMargin != desiredBottomMargin) {
+                int desiredMarginEnd = computeComposeButtonMarginEnd(
+                        measureTrailingSiblingsExtentPx(parent, et, btn), idleGapPx);
+                int desiredBottomMargin = computeComposeButtonBottomMargin(
+                        measureComposerRowHeightPx(parent, et, btn, maxRowHeightPx), btnH, fallbackBottomMargin);
+                if (needsMarginSync(btnLp.getMarginEnd(), btnLp.bottomMargin, desiredMarginEnd, desiredBottomMargin)) {
                     btnLp.setMarginEnd(desiredMarginEnd);
                     btnLp.bottomMargin = desiredBottomMargin;
                     btn.setLayoutParams(btnLp);
@@ -752,6 +847,12 @@ public final class ComposeTranslateHooks {
                                 et.getPaddingStart(), et.getPaddingTop(), basePadEnd, et.getPaddingBottom());
                     }
                     LAST_APPLIED_PAD_END.remove(et);
+                }
+
+                if (show && parent.isAttachedToWindow()) {
+                    ensurePreDrawListenerAttached(parent);
+                } else {
+                    detachPreDrawListener();
                 }
             }
         }
@@ -819,18 +920,69 @@ public final class ComposeTranslateHooks {
         return parentH > 0 ? Math.min(parentH, maxRowHeightPx) : 0;
     }
 
-    private static int[] computeDesiredBtnMargins(
-            ViewGroup parent, EditText et, View btn, int btnH, int fallbackBottomMargin, int idleGapPx, int maxRowHeightPx) {
-        int marginEnd = computeComposeButtonMarginEnd(measureTrailingSiblingsExtentPx(parent, et, btn), idleGapPx);
-        int bottomMargin = computeComposeButtonBottomMargin(
-                measureComposerRowHeightPx(parent, et, btn, maxRowHeightPx), btnH, fallbackBottomMargin);
-        return new int[]{marginEnd, bottomMargin};
+    static boolean needsMarginSync(
+            int currentMarginEnd,
+            int currentBottomMargin,
+            int desiredMarginEnd,
+            int desiredBottomMargin) {
+        return currentMarginEnd != desiredMarginEnd || currentBottomMargin != desiredBottomMargin;
+    }
+
+    static int computeSiblingTrailingExtentPx(
+            int parentWidth,
+            boolean rtl,
+            int siblingLeft,
+            int siblingRight,
+            int siblingWidth,
+            float translationX,
+            float scaleX,
+            float scaleY,
+            float pivotX,
+            float alpha) {
+        if (parentWidth <= 0 || siblingWidth <= 0 || alpha <= 0.05f || scaleX <= 0.05f || scaleY <= 0.05f) {
+            return 0;
+        }
+        int fullThreshold = (parentWidth * 2) / 3;
+        if (siblingWidth >= fullThreshold) {
+            return 0;
+        }
+        int halfParent = parentWidth / 2;
+        float clampedScaleX = Math.min(1f, scaleX);
+        float clampedPivotX = Math.max(0f, Math.min(siblingWidth, pivotX));
+        int extent;
+        if (!rtl) {
+            if (siblingLeft < halfParent) {
+                return 0;
+            }
+            float visualLeft = siblingLeft + translationX + clampedPivotX * (1f - clampedScaleX);
+            extent = parentWidth - Math.round(visualLeft);
+        } else {
+            if (siblingRight > halfParent) {
+                return 0;
+            }
+            float visualRight = siblingLeft + translationX + clampedPivotX + (siblingWidth - clampedPivotX) * clampedScaleX;
+            extent = Math.round(visualRight);
+        }
+        if (extent < 0) return 0;
+        return Math.min(extent, halfParent);
     }
 
     private static boolean hasVisibleDescendant(ViewGroup group) {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child.getVisibility() == View.VISIBLE && child.getAlpha() > 0.05f && child.getWidth() > 0) {
+            if (child.getVisibility() != View.VISIBLE
+                    || child.getAlpha() <= 0.05f
+                    || child.getScaleX() <= 0.05f
+                    || child.getScaleY() <= 0.05f
+                    || child.getWidth() <= 0
+                    || child.getHeight() <= 0) {
+                continue;
+            }
+            if (child instanceof ViewGroup) {
+                if (hasVisibleDescendant((ViewGroup) child)) {
+                    return true;
+                }
+            } else {
                 return true;
             }
         }
@@ -842,30 +994,25 @@ public final class ComposeTranslateHooks {
         if (parentWidth <= 0) return 0;
         boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int maxExtent = 0;
-        int halfParent = parentWidth / 2;
-        int fullThreshold = (parentWidth * 2) / 3;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View sibling = parent.getChildAt(i);
             if (sibling == et || sibling == btn) continue;
-            if (sibling.getVisibility() != View.VISIBLE
-                    || sibling.getAlpha() <= 0.05f
-                    || sibling.getWidth() <= 0
-                    || sibling.getHeight() <= 0) {
+            if (sibling.getVisibility() != View.VISIBLE || sibling.getHeight() <= 0) {
                 continue;
             }
-            if (sibling.getWidth() >= fullThreshold) continue;
             if (sibling instanceof ViewGroup && !hasVisibleDescendant((ViewGroup) sibling)) continue;
 
-            int extent;
-            if (!rtl) {
-                if (sibling.getLeft() < halfParent) continue;
-                extent = parentWidth - Math.round(sibling.getLeft() + sibling.getTranslationX());
-            } else {
-                if (sibling.getRight() > halfParent) continue;
-                extent = Math.round(sibling.getRight() + sibling.getTranslationX());
-            }
-            if (extent < 0) extent = 0;
-            if (extent > halfParent) extent = halfParent;
+            int extent = computeSiblingTrailingExtentPx(
+                    parentWidth,
+                    rtl,
+                    sibling.getLeft(),
+                    sibling.getRight(),
+                    sibling.getWidth(),
+                    sibling.getTranslationX(),
+                    sibling.getScaleX(),
+                    sibling.getScaleY(),
+                    sibling.getPivotX(),
+                    sibling.getAlpha());
             if (extent > maxExtent) maxExtent = extent;
         }
         return maxExtent;
@@ -1027,6 +1174,9 @@ public final class ComposeTranslateHooks {
             existingBinding.dialogId = dialogId;
             binding = existingBinding;
         } else {
+            if (existingBinding != null) {
+                existingBinding.detachAllListeners();
+            }
             binding = new ComposerBinding(
                     chatFrag, account, dialogId, btn, et, parent,
                     btnMinW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
@@ -1034,6 +1184,9 @@ public final class ComposeTranslateHooks {
         }
         EDIT_TO_PARENT.put(et, new WeakReference<>(parent));
 
+        if (parent instanceof FrameLayout) {
+            binding.ensureAttachListenerAttached(parent);
+        }
         binding.syncLayout.run();
 
         if (parent instanceof FrameLayout) {

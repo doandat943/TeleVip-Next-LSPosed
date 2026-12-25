@@ -434,6 +434,94 @@ public class TranslatorEngineTest {
     }
 
     @Test
+    public void siblingTrailingExtentHandlesTransformsRtlAndVisibilityThresholds() {
+        // LTR stationary icon occupying 824..934 in 934px parent -> 110px
+        assertEquals(110, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 0f, 1f, 1f, 55f, 1f));
+        // LTR sliding right by 40px -> 70px
+        assertEquals(70, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 40f, 1f, 1f, 55f, 0.6f));
+        // LTR shrinking around center pivotX=55 to scaleX=0.5 -> visualLeft=824+27.5=851.5 -> 934-852=82
+        assertEquals(82, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 0f, 0.5f, 0.5f, 55f, 0.5f));
+        // LTR hidden via alpha, scaleX, or scaleY <= 0.05f -> 0
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 0f, 1f, 1f, 55f, 0.05f));
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 0f, 0.05f, 1f, 55f, 1f));
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 0f, 1f, 0.05f, 55f, 1f));
+        // LTR translated past parent edge -> clamped to 0
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 824, 934, 110, 150f, 1f, 1f, 55f, 1f));
+        // LTR leading-side icon and full-width overlay ignored
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 108, 218, 110, 0f, 1f, 1f, 55f, 1f));
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, false, 0, 934, 934, 0f, 1f, 1f, 467f, 1f));
+
+        // RTL stationary trailing icon at 0..110 -> 110px
+        assertEquals(110, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, true, 0, 110, 110, 0f, 1f, 1f, 55f, 1f));
+        // RTL sliding left by -40px -> 70px
+        assertEquals(70, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, true, 0, 110, 110, -40f, 1f, 1f, 55f, 0.6f));
+        // RTL shrinking around center pivotX=55 to scaleX=0.5 -> visualRight=55+27.5=82.5 -> 83
+        assertEquals(83, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, true, 0, 110, 110, 0f, 0.5f, 0.5f, 55f, 0.5f));
+        // RTL translated past leading edge -> clamped to 0
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, true, 0, 110, 110, -150f, 1f, 1f, 55f, 1f));
+        // RTL leading-side (right half) icon ignored
+        assertEquals(0, ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                934, true, 824, 934, 110, 0f, 1f, 1f, 55f, 1f));
+    }
+
+    @Test
+    public void firstCharTypingHideAnimationConvergesComposeBadgeToIdleEdge() {
+        final int parentW = 934;
+        final int etEdgeGap = 5;
+        final int btnW = 107;
+        final int idleGap = 15;
+        final int textGap = 15;
+
+        // Frame 0: attachLayout (714..824) and attachButton (824..934) still visible at alpha=1, scale=1
+        int f0AttachLayout = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 714, 824, 110, 0f, 1f, 1f, 55f, 1f);
+        int f0AttachBtn = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 824, 934, 110, 0f, 1f, 1f, 55f, 1f);
+        int f0MarginEnd = ComposeTranslateHooks.computeComposeButtonMarginEnd(
+                Math.max(f0AttachLayout, f0AttachBtn), idleGap);
+        int f0PadEnd = ComposeTranslateHooks.computeEditTextPaddingEnd(0, etEdgeGap, f0MarginEnd, btnW, textGap, true);
+        assertEquals(220, f0MarginEnd);
+        assertEquals(337, f0PadEnd);
+
+        // Mid-animation: attachLayout slides right 55px & fades, attachButton scales to 0.5 & fades
+        int fMidAttachLayout = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 714, 824, 110, 55f, 1f, 1f, 55f, 0.5f);
+        int fMidAttachBtn = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 824, 934, 110, 0f, 0.5f, 0.5f, 55f, 0.5f);
+        int fMidMarginEnd = ComposeTranslateHooks.computeComposeButtonMarginEnd(
+                Math.max(fMidAttachLayout, fMidAttachBtn), idleGap);
+        assertEquals(165, fMidMarginEnd);
+        assertTrue(ComposeTranslateHooks.needsMarginSync(f0MarginEnd, 22, fMidMarginEnd, 22));
+
+        // Settled frame: attachLayout gone/alpha=0, attachButton remains VISIBLE at alpha=0, scale=0.1
+        int fEndAttachLayout = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 714, 824, 110, 110f, 1f, 1f, 55f, 0f);
+        int fEndAttachBtn = ComposeTranslateHooks.computeSiblingTrailingExtentPx(
+                parentW, false, 824, 934, 110, 0f, 0.1f, 0.1f, 55f, 0f);
+        int fEndMarginEnd = ComposeTranslateHooks.computeComposeButtonMarginEnd(
+                Math.max(fEndAttachLayout, fEndAttachBtn), idleGap);
+        int fEndPadEnd = ComposeTranslateHooks.computeEditTextPaddingEnd(0, etEdgeGap, fEndMarginEnd, btnW, textGap, true);
+        assertEquals(15, fEndMarginEnd);
+        assertEquals(132, fEndPadEnd);
+        assertTrue(ComposeTranslateHooks.needsMarginSync(fMidMarginEnd, 22, fEndMarginEnd, 22));
+        assertTrue(ComposeTranslateHooks.needsMarginSync(15, 20, fEndMarginEnd, 22));
+        assertFalse(ComposeTranslateHooks.needsMarginSync(fEndMarginEnd, 22, fEndMarginEnd, 22));
+    }
+
+    @Test
     public void entityCodecRecoversMangledFullWidthTagsAndStrippedVerbatimLinks() {
         String original = "Check https://example.com/a and @televipnext now";
         List<TranslationEntityCodec.EntitySpan> spans = Arrays.asList(
