@@ -25,6 +25,28 @@ public class ChatActivity {
         return new MessageObject(MappedReflect.getObject(chatActivity, "ChatActivity", "selectedObject"));
     }
 
+    public void closeMenu(boolean animated) {
+        if (chatActivity == null) return;
+        String mapped = Obfuscate.getMethodName("ChatActivity", "closeMenu");
+        for (String mName : new String[]{mapped, "closeMenu"}) {
+            if (mName == null || mName.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodInHierarchy(chatActivity.getClass(), mName, boolean.class);
+            if (m != null) {
+                try {
+                    m.setAccessible(true);
+                    m.invoke(chatActivity, animated);
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }
+        try {
+            String selField = Obfuscate.getFieldName("ChatActivity", "selectedObject");
+            if (selField != null && !selField.isEmpty()) {
+                ReflectHelper.setObjectField(chatActivity, selField, null);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public Object getActionBar() {
         return MappedReflect.getObject(chatActivity, "BaseFragment", "actionBar");
     }

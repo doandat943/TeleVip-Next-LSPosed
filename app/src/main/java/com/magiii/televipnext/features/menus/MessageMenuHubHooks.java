@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
+import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -41,16 +42,20 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -544,11 +549,224 @@ public final class MessageMenuHubHooks {
         return ACTIONS;
     }
 
+    private static final class PendingMessageMenu {
+        final WeakReference<Object> chatFragRef;
+        final WeakReference<Object> rawMsgObjRef;
+        final int account;
+        final long dialogId;
+        final ArrayList<CharSequence> items;
+        final ArrayList<Integer> options;
+        final ArrayList<Integer> icons;
+        final List<CapturedMessageNative> liveNativeOptions;
+        final List<String> liveNativeIds;
+        final Map<String, CapturedMessageNative> liveNativeById;
+        final List<Integer> emittedOptionsSnapshot;
+        final long createdUptimeMs;
+
+        PendingMessageMenu(
+                Object chatFrag,
+                Object rawMsgObj,
+                int account,
+                long dialogId,
+                ArrayList<CharSequence> items,
+                ArrayList<Integer> options,
+                ArrayList<Integer> icons,
+                List<CapturedMessageNative> liveNativeOptions,
+                List<String> liveNativeIds,
+                Map<String, CapturedMessageNative> liveNativeById,
+                List<Integer> emittedOptionsSnapshot,
+                long createdUptimeMs) {
+            this.chatFragRef = new WeakReference<>(chatFrag);
+            this.rawMsgObjRef = new WeakReference<>(rawMsgObj);
+            this.account = account;
+            this.dialogId = dialogId;
+            this.items = items;
+            this.options = options;
+            this.icons = icons;
+            this.liveNativeOptions = liveNativeOptions;
+            this.liveNativeIds = liveNativeIds;
+            this.liveNativeById = liveNativeById;
+            this.emittedOptionsSnapshot = emittedOptionsSnapshot;
+            this.createdUptimeMs = createdUptimeMs;
+        }
+    }
+
+    private static final ThreadLocal<PendingMessageMenu> PENDING_MENU = new ThreadLocal<>();
+    private static volatile boolean popupLayoutReconcileHooked = false;
+
+    public static List<Integer> extractPostFillNativeOptionIndices(
+            List<Integer> currentOptions, List<Integer> emittedSnapshot, Set<Integer> teleVipOptionIds) {
+        if (currentOptions == null || currentOptions.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<Integer> emitted = emittedSnapshot != null ? new HashSet<>(emittedSnapshot) : Collections.emptySet();
+        List<Integer> extraIndices = new ArrayList<>();
+        for (int i = 0, n = currentOptions.size(); i < n; i++) {
+            Integer optObj = currentOptions.get(i);
+            if (optObj == null) continue;
+            if (emitted.contains(optObj)) continue;
+            if (teleVipOptionIds != null && teleVipOptionIds.contains(optObj)) continue;
+            extraIndices.add(i);
+        }
+        return extraIndices;
+    }
+
+    private static void ensurePopupLayoutReconcileHook() {
+        if (popupLayoutReconcileHooked) return;
+        Class<?> popupLayoutCls = PopupMenuStyler.resolvePopupLayoutClass();
+        if (popupLayoutCls == null) return;
+        popupLayoutReconcileHooked = true;
+        try {
+            BaseMethodHook reconcileHook = new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    reconcilePendingMessageMenu();
+                }
+            };
+            for (Constructor<?> ctor : popupLayoutCls.getDeclaredConstructors()) {
+                HMethod.hookConstructor(ctor, reconcileHook);
+            }
+        } catch (Throwable t) {
+            popupLayoutReconcileHooked = false;
+            Logger.e(t);
+        }
+    }
+
+    private static void reconcilePendingMessageMenu() {
+        PendingMessageMenu pending = PENDING_MENU.get();
+        if (pending == null) return;
+        PENDING_MENU.remove();
+        try {
+            if (SystemClock.uptimeMillis() - pending.createdUptimeMs > 1500L) return;
+            Object chatFrag = pending.chatFragRef.get();
+            Object rawMsgObj = pending.rawMsgObjRef.get();
+            if (chatFrag == null || rawMsgObj == null) return;
+            if (pending.items.size() != pending.options.size()) return;
+
+            Set<Integer> teleVipIds = new HashSet<>(ACTION_BY_OPTION_ID.keySet());
+            teleVipIds.add(OPTION_MESSAGE_MENU_HUB);
+            List<Integer> extraIndices = extractPostFillNativeOptionIndices(
+                    pending.options, pending.emittedOptionsSnapshot, teleVipIds);
+            if (extraIndices.isEmpty()) return;
+
+            Activity appCtx = Utils.getCurrentActivity();
+            Map<String, MenuHubConfig.KnownNativeMeta> observed = new LinkedHashMap<>();
+            boolean addedAny = false;
+            for (int idx : extraIndices) {
+                if (idx < 0 || idx >= pending.items.size() || idx >= pending.options.size()) continue;
+                Integer optIdObj = pending.options.get(idx);
+                if (optIdObj == null) continue;
+                int optId = optIdObj;
+                String unifiedId = MenuHubConfig.nativeMsgId(optId);
+                if (pending.liveNativeById.containsKey(unifiedId)) continue;
+                CharSequence rawLabel = pending.items.get(idx);
+                String label = rawLabel != null ? String.valueOf(rawLabel).trim() : "";
+                int iconRes = (pending.icons != null && idx < pending.icons.size() && pending.icons.get(idx) != null)
+                        ? pending.icons.get(idx) : 0;
+                String iconName = PopupMenuStyler.resolveResourceEntryName(appCtx, iconRes);
+                CapturedMessageNative nat = new CapturedMessageNative(
+                        unifiedId, optId, rawLabel, label, iconRes, iconName);
+                pending.liveNativeOptions.add(nat);
+                pending.liveNativeIds.add(unifiedId);
+                pending.liveNativeById.put(unifiedId, nat);
+                observed.put(unifiedId, new MenuHubConfig.KnownNativeMeta(label, iconName));
+                addedAny = true;
+            }
+            if (!addedAny) return;
+
+            MenuHubConfig.State hubCfg = MenuHubConfig.load();
+            if (MenuHubConfig.recordKnownNative(hubCfg, MenuHubConfig.Scope.MESSAGE, observed)) {
+                MenuHubConfig.save(hubCfg);
+            }
+            lastNativeSnapshot = new CapturedNativeSnapshot(rawMsgObj, pending.liveNativeOptions);
+            MessageMenuContext ctx = buildContext(
+                    chatFrag, rawMsgObj, pending.account, pending.dialogId, pending.liveNativeOptions);
+            applyRoutingToMenuLists(
+                    hubCfg, ctx, pending.items, pending.options, pending.icons,
+                    pending.liveNativeIds, pending.liveNativeById);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void applyRoutingToMenuLists(
+            MenuHubConfig.State hubCfg,
+            MessageMenuContext ctx,
+            ArrayList<CharSequence> items,
+            ArrayList<Integer> options,
+            ArrayList<Integer> icons,
+            List<String> liveNativeIds,
+            Map<String, CapturedMessageNative> liveNativeById) {
+        List<String> liveIds = new ArrayList<>(liveNativeIds);
+        for (MessageMenuAction action : ACTIONS) {
+            try {
+                if (action.isAvailable.test(ctx)) {
+                    liveIds.add(action.id);
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        MenuHubConfig.RoutingResult routing = MenuHubConfig.resolveRouting(
+                hubCfg, MenuHubConfig.Scope.MESSAGE, liveIds, liveNativeIds);
+        boolean interleaved = MenuHubConfig.hasInterleavedDirectOrder(routing.directIds);
+
+        items.clear();
+        options.clear();
+        if (icons != null) {
+            icons.clear();
+        }
+
+        boolean dividerAttached = false;
+        for (String directId : routing.directIds) {
+            if (MenuHubConfig.isNativeId(directId)) {
+                CapturedMessageNative nat = liveNativeById.get(directId);
+                if (nat == null) continue;
+                items.add(nat.rawLabel);
+                options.add(nat.optionId);
+                if (icons != null) {
+                    icons.add(nat.iconRes);
+                }
+            } else {
+                MessageMenuAction action = ACTION_BY_ID.get(directId);
+                if (action == null) continue;
+                boolean attachDivider = !interleaved && !items.isEmpty() && !dividerAttached;
+                appendMenuOption(items, options, icons, action, ctx, attachDivider);
+                if (attachDivider) {
+                    dividerAttached = true;
+                }
+            }
+        }
+
+        if (!routing.isEmpty()) {
+            int subtextCount = MenuHubConfig.resolveHubSubtextCount(routing);
+            String subtext = PopupMenuOrdering.formatHubSubtext(
+                    Translator.get(Keys.MenuHubActionsCount), subtextCount, "items");
+            SpannableString hubLabel = new SpannableString(PopupMenuStyler.HUB_BRAND_TITLE);
+            hubLabel.setSpan(
+                    new PopupMenuStyler.HubItemMarker(subtext),
+                    0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (!items.isEmpty() && !dividerAttached) {
+                hubLabel.setSpan(
+                        new PopupMenuStyler.DividerBeforeMarker(),
+                        0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            items.add(hubLabel);
+            options.add(OPTION_MESSAGE_MENU_HUB);
+            if (icons != null && icons.size() == items.size() - 1) {
+                int hubIcon = TelegramDrawableResolver.resolveDrawableId(
+                        "msg_list", "msg_settings", "msg_info");
+                if (hubIcon == 0) hubIcon = fallbackIconFromList(icons);
+                icons.add(hubIcon);
+            }
+        }
+    }
+
     public static void init() {
         if (initialized) return;
         initialized = true;
         try {
             PopupMenuStyler.ensureMessagePopupLayoutHook();
+            ensurePopupLayoutReconcileHook();
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls == null) {
                 initialized = false;
@@ -561,6 +779,7 @@ public final class MessageMenuHubHooks {
                 @Override
                 @SuppressWarnings("unchecked")
                 protected void afterMethod(MethodHookParam param) {
+                    PENDING_MENU.remove();
                     try {
                         MenuHubConfig.State hubCfg = MenuHubConfig.load();
                         Object rawMsgObj = extractSelectedMessageObject(param);
@@ -667,68 +886,21 @@ public final class MessageMenuHubHooks {
                         MessageMenuContext ctx = buildContext(
                                 param.thisObject, rawMsgObj, account, dialogId, liveNativeOptions);
 
-                        List<String> liveIds = new ArrayList<>(liveNativeIds);
-                        for (MessageMenuAction action : ACTIONS) {
-                            try {
-                                if (action.isAvailable.test(ctx)) {
-                                    liveIds.add(action.id);
-                                }
-                            } catch (Throwable ignored) {}
-                        }
-
-                        MenuHubConfig.RoutingResult routing = MenuHubConfig.resolveRouting(
-                                hubCfg, MenuHubConfig.Scope.MESSAGE, liveIds, liveNativeIds);
-                        boolean interleaved = MenuHubConfig.hasInterleavedDirectOrder(routing.directIds);
-
-                        items.clear();
-                        options.clear();
-                        if (icons != null) {
-                            icons.clear();
-                        }
-
-                        boolean dividerAttached = false;
-                        for (String directId : routing.directIds) {
-                            if (MenuHubConfig.isNativeId(directId)) {
-                                CapturedMessageNative nat = liveNativeById.get(directId);
-                                if (nat == null) continue;
-                                items.add(nat.rawLabel);
-                                options.add(nat.optionId);
-                                if (icons != null) {
-                                    icons.add(nat.iconRes);
-                                }
-                            } else {
-                                MessageMenuAction action = ACTION_BY_ID.get(directId);
-                                if (action == null) continue;
-                                boolean attachDivider = !interleaved && !items.isEmpty() && !dividerAttached;
-                                appendMenuOption(items, options, icons, action, ctx, attachDivider);
-                                if (attachDivider) {
-                                    dividerAttached = true;
-                                }
-                            }
-                        }
-
-                        if (!routing.isEmpty()) {
-                            int subtextCount = MenuHubConfig.resolveHubSubtextCount(routing);
-                            String subtext = PopupMenuOrdering.formatHubSubtext(
-                                    Translator.get(Keys.MenuHubActionsCount), subtextCount, "items");
-                            SpannableString hubLabel = new SpannableString(PopupMenuStyler.HUB_BRAND_TITLE);
-                            hubLabel.setSpan(
-                                    new PopupMenuStyler.HubItemMarker(subtext),
-                                    0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                            if (!items.isEmpty() && !dividerAttached) {
-                                hubLabel.setSpan(
-                                        new PopupMenuStyler.DividerBeforeMarker(),
-                                        0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                            }
-                            items.add(hubLabel);
-                            options.add(OPTION_MESSAGE_MENU_HUB);
-                            if (icons != null && icons.size() == items.size() - 1) {
-                                int hubIcon = TelegramDrawableResolver.resolveDrawableId(
-                                        "msg_list", "msg_settings", "msg_info");
-                                if (hubIcon == 0) hubIcon = fallbackIconFromList(icons);
-                                icons.add(hubIcon);
-                            }
-                        }
+                        applyRoutingToMenuLists(
+                                hubCfg, ctx, items, options, icons, liveNativeIds, liveNativeById);
+                        PENDING_MENU.set(new PendingMessageMenu(
+                                param.thisObject,
+                                rawMsgObj,
+                                account,
+                                dialogId,
+                                items,
+                                options,
+                                icons,
+                                liveNativeOptions,
+                                liveNativeIds,
+                                liveNativeById,
+                                new ArrayList<>(options),
+                                SystemClock.uptimeMillis()));
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
@@ -778,6 +950,9 @@ public final class MessageMenuHubHooks {
                         // Capture frozen message context synchronously before Telegram clears selectedObject
                         final MessageMenuContext ctx = buildContext(
                                 chatFrag, rawMsgObj, account, dialogId, liveNativeOptions);
+                        try {
+                            chat.closeMenu(true);
+                        } catch (Throwable ignored) {}
                         if (opt == OPTION_MESSAGE_MENU_HUB) {
                             MainThread.post(() -> {
                                 Activity act = Utils.getCurrentActivity();
@@ -892,6 +1067,11 @@ public final class MessageMenuHubHooks {
     }
 
     private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
+        try {
+            ChatActivity chat = new ChatActivity(param.thisObject);
+            MessageObject sel = chat.getSelectedObject();
+            if (sel != null && sel.getMessageObject() != null) return sel.getMessageObject();
+        } catch (Throwable ignored) {}
         if (param.args != null && param.args.length > 0) {
             Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
             if (moCls != null) {
@@ -900,11 +1080,6 @@ public final class MessageMenuHubHooks {
                 }
             }
         }
-        try {
-            ChatActivity chat = new ChatActivity(param.thisObject);
-            MessageObject sel = chat.getSelectedObject();
-            if (sel != null && sel.getMessageObject() != null) return sel.getMessageObject();
-        } catch (Throwable ignored) {}
         return null;
     }
 

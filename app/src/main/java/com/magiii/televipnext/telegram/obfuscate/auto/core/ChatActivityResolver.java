@@ -133,6 +133,10 @@ public final class ChatActivityResolver {
         if (bestOpt != null && bestOpt.getInsnsSize() > 500) {
             ctx.addMethod("ChatActivity", "processSelectedOption", bestOpt.name);
         }
+        String closeMenuName = resolveCloseMenuMethod(scanner, chatActDesc, bestOpt);
+        if (closeMenuName != null) {
+            ctx.addMethod("ChatActivity", "closeMenu", closeMenuName);
+        }
 
         if (msgObjDesc != null) {
             String probeMethod = fillMenuName != null ? fillMenuName : (bestOpt != null ? bestOpt.name : null);
@@ -170,6 +174,42 @@ public final class ChatActivityResolver {
         UiChatResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
         UiChatResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         ChatCellResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+    }
+
+    private static String resolveCloseMenuMethod(
+            DexScanner scanner, String chatActDesc, DexScanner.MethodInfo processOptMethod) {
+        if (chatActDesc == null) return null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && "Z".equals(m.paramDescs[0]) && "closeMenu".equals(m.name)) {
+                return m.name;
+            }
+        }
+        if (processOptMethod == null || processOptMethod.codeOff == 0) return null;
+        String candidate = null;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                chatActDesc, processOptMethod.name, processOptMethod.paramDescs, chatActDesc)) {
+            if (!"V".equals(ref.returnDesc) || ref.paramDescs.length != 1 || !"Z".equals(ref.paramDescs[0])) {
+                continue;
+            }
+            if (methodCallsPopupDismiss(scanner, chatActDesc, ref.name)) {
+                candidate = ref.name;
+                break;
+            }
+        }
+        return candidate;
+    }
+
+    private static boolean methodCallsPopupDismiss(DexScanner scanner, String chatActDesc, String methodName) {
+        for (DexScanner.MethodRef sub : scanner.getCalledMethodsInMethod(
+                chatActDesc, methodName, new String[]{"Z"}, null)) {
+            if (!"dismiss".equals(sub.name) || sub.paramDescs.length != 0) continue;
+            if ("Landroid/widget/PopupWindow;".equals(sub.ownerDesc)
+                    || scanner.isSubclassOf(sub.ownerDesc, "Landroid/widget/PopupWindow;")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String resolveChatActivityDialogIdField(DexScanner scanner, String chatActDesc) {

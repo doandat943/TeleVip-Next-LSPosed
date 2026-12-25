@@ -42,4 +42,18 @@ public class MessageMenuHooksTest {
         assertEquals("abc", MessageMenuHooks.truncateCodePointSafe("abc", 3));
         assertEquals("\u2026", MessageMenuHooks.truncateCodePointSafe("\uD83D\uDE00", 1));
     }
+
+    @Test
+    public void extractPostFillNativeOptionIndicesDetectsForkInsertionsAndIgnoresTeleVipIds() {
+        java.util.List<Integer> emitted = java.util.Arrays.asList(1, 2, 8353916, 8353900);
+        java.util.Set<Integer> teleVipIds = new java.util.HashSet<>(java.util.Arrays.asList(8353916, 8353900));
+
+        assertTrue(com.magiii.televipnext.features.menus.MessageMenuHubHooks
+                .extractPostFillNativeOptionIndices(emitted, emitted, teleVipIds).isEmpty());
+
+        java.util.List<Integer> mutated = java.util.Arrays.asList(0x20aac, 1, 2, 8353916, 0x20aab, 8353900);
+        java.util.List<Integer> extra = com.magiii.televipnext.features.menus.MessageMenuHubHooks
+                .extractPostFillNativeOptionIndices(mutated, emitted, teleVipIds);
+        assertEquals(java.util.Arrays.asList(0, 4), extra);
+    }
 }

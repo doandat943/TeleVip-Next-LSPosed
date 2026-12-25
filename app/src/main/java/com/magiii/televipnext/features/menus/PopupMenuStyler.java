@@ -783,7 +783,7 @@ public final class PopupMenuStyler {
         return cls;
     }
 
-    private static Class<?> resolvePopupLayoutClass() {
+    static Class<?> resolvePopupLayoutClass() {
         if (cachedPopupLayoutClass != null) return cachedPopupLayoutClass;
         Class<?> cls = ClassLoad.getClass(ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT, Utils.classLoader, false);
         if (cls != null) {
