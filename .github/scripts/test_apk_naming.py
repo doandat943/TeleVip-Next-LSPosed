@@ -42,7 +42,7 @@ class ApkNamingTests(unittest.TestCase):
             apk_naming.resolve_module_version_token("1.5.2", is_exact_clean_tag=True),
         )
         self.assertEqual(
-            "v1.5.2-DEV-20261223-a1b2c3d",
+            "v1.5.2-dev-a1b2c3d",
             apk_naming.resolve_module_version_token(
                 "1.5.2",
                 ref_type="branch",
@@ -53,7 +53,7 @@ class ApkNamingTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            "v1.5.2-DEV-20261223",
+            "v1.5.2-dev-20261223",
             apk_naming.resolve_module_version_token(
                 "1.5.2",
                 ref_type="branch",
@@ -93,38 +93,36 @@ class ApkNamingTests(unittest.TestCase):
 
     def test_format_module_and_patched_apk_names(self) -> None:
         rel_ver = "v1.5.2"
-        dev_ver = "v1.5.2-DEV-20261223-a1b2c3d"
+        dev_ver = "v1.5.2-dev-a1b2c3d"
 
         self.assertEqual("TeleVip-Next-v1.5.2.apk", apk_naming.format_module_apk_name(rel_ver))
+        module_dev_name = apk_naming.format_module_apk_name(dev_ver)
+        self.assertEqual("TeleVip-Next-v1.5.2-dev-a1b2c3d.apk", module_dev_name)
+        self.assertLessEqual(len(module_dev_name), 60)
         self.assertEqual(
-            "TeleVip-Next-v1.5.2-DEV-20261223-a1b2c3d.apk",
-            apk_naming.format_module_apk_name(dev_ver),
-        )
-        self.assertEqual(
-            "TeleVip-Next-v1.5.2-DEV-20261223-a1b2c3d-debug.apk",
+            "TeleVip-Next-v1.5.2-dev-a1b2c3d-debug.apk",
             apk_naming.format_module_apk_name(dev_ver, is_debug_signed=True),
         )
 
         self.assertEqual(
-            "Telegram-v13.4.6+TeleVip-Next-v1.5.2-universal.apk",
+            "Telegram-v13.4.6+TeleVip-Next-v1.5.2.apk",
             apk_naming.format_patched_apk_name("Telegram", "v13.4.6", rel_ver, "universal"),
         )
-        self.assertEqual(
-            "Telegram-v13.4.6+TeleVip-Next-v1.5.2-DEV-20261223-a1b2c3d-universal.apk",
-            apk_naming.format_patched_apk_name("Telegram", "v13.4.6", dev_ver, "universal"),
-        )
+        patched_dev_name = apk_naming.format_patched_apk_name("Telegram", "v13.4.6", dev_ver, "universal")
+        self.assertEqual("Telegram-v13.4.6+TeleVip-Next-v1.5.2-dev-a1b2c3d.apk", patched_dev_name)
+        self.assertLessEqual(len(patched_dev_name), 60)
         self.assertEqual(
             "Cherrygram-v13.4.6+TeleVip-Next-v1.5.2-arm64-v8a.apk",
             apk_naming.format_patched_apk_name("Telegram", "v13.4.6", rel_ver, "arm64-v8a", client_override="Cherrygram"),
         )
         self.assertEqual(
-            "Cherrygram-v13.4.6+TeleVip-Next-v1.5.2-DEV-20261223-a1b2c3d-arm64-v8a-debug.apk",
+            "Cherrygram-v13.4.6+TeleVip-Next-v1.5.2-dev-a1b2c3d-arm64-v8a-debug.apk",
             apk_naming.format_patched_apk_name(
                 "Cherrygram", "13.4.6", dev_ver, "arm64-v8a", is_debug_signed=True
             ),
         )
         self.assertEqual(
-            "Telegram+TeleVip-Next-v1.5.2-universal.apk",
+            "Telegram+TeleVip-Next-v1.5.2.apk",
             apk_naming.format_patched_apk_name("Telegram", "", rel_ver, "universal"),
         )
 
@@ -142,7 +140,7 @@ class ApkNamingTests(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual("Telegram-v13.4.6+TeleVip-Next-v1.5.2-universal.apk", res_rel.stdout.strip())
+        self.assertEqual("Telegram-v13.4.6+TeleVip-Next-v1.5.2.apk", res_rel.stdout.strip())
 
         env_dev = os.environ.copy()
         env_dev["GITHUB_ACTIONS"] = "true"
@@ -158,7 +156,7 @@ class ApkNamingTests(unittest.TestCase):
         )
         self.assertRegex(
             res_dev.stdout.strip(),
-            r"^Telegram-v13\.4\.6\+TeleVip-Next-v\d+\.\d+\.\d+-DEV-\d{8}-a1b2c3d-universal\.apk$",
+            r"^Telegram-v13\.4\.6\+TeleVip-Next-v\d+\.\d+\.\d+-dev-a1b2c3d\.apk$",
         )
 
 

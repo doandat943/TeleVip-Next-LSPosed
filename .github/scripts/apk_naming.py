@@ -81,8 +81,8 @@ def resolve_module_version_token(
         date_tok = datetime.now(timezone.utc).strftime("%Y%m%d")
     sha7 = re.sub(r"[^A-Za-z0-9]", "", (commit_sha or "").strip())[:7].lower()
     if sha7:
-        return f"{base}-DEV-{date_tok}-{sha7}"
-    return f"{base}-DEV-{date_tok}"
+        return f"{base}-dev-{sha7}"
+    return f"{base}-dev-{date_tok}"
 
 
 def resolve_module_version_from_env(gradle_path: Path = DEFAULT_GRADLE_PATH) -> str:
@@ -217,9 +217,10 @@ def format_patched_apk_name(
     cver = normalize_v_tag(client_ver)
     left = f"{client}-{cver}" if cver else client
     tver = sanitize_token(module_ver) or "v0.0.0"
-    abi = sanitize_token(abi_tag) or "universal"
+    abi = sanitize_token(abi_tag)
+    abi_part = f"-{abi}" if (abi and abi.lower() != "universal") else ""
     suffix = "-debug" if is_debug_signed else ""
-    return f"{left}+TeleVip-Next-{tver}-{abi}{suffix}.apk"
+    return f"{left}+TeleVip-Next-{tver}{abi_part}{suffix}.apk"
 
 
 def main(argv: list[str] | None = None) -> int:
