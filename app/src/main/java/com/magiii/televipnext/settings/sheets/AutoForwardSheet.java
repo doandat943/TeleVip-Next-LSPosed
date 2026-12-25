@@ -14,6 +14,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.features.chats.ForumTopicsHelper;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -154,6 +155,9 @@ public final class AutoForwardSheet {
 
                     String src = !rule.sourceTitle.isEmpty() ? rule.sourceTitle : String.valueOf(rule.sourceDialogId);
                     String dst = !rule.targetTitle.isEmpty() ? rule.targetTitle : String.valueOf(rule.targetDialogId);
+                    if (rule.targetTopicId > 0L) {
+                        dst = ForumTopicsHelper.formatChatTopicLabel(dst, rule.targetTopicTitle, rule.targetTopicId);
+                    }
                     String ruleArrow = rtl ? "  \u2190  " : "  \u2192  ";
                     String rulePairLabel = src + ruleArrow + dst;
                     TextView title = new TextView(activity);
@@ -288,6 +292,20 @@ public final class AutoForwardSheet {
                 }));
         chatsCard.addView(srcBtn, UiSheetComponents.matchWrap());
 
+        final TextView topicBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, "", UiSheetComponents.BUTTON_SECONDARY);
+        final Runnable syncTopicBtn = () -> {
+            int acc = UserConfig.getSelectedAccount();
+            boolean show = draft.targetDialogId < 0L
+                    && (draft.targetTopicId > 0L || ForumTopicsHelper.isForumDialog(acc, draft.targetDialogId));
+            topicBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) return;
+            String value = draft.targetTopicId > 0L
+                    ? ForumTopicsHelper.formatChatTopicLabel("", draft.targetTopicTitle, draft.targetTopicId)
+                    : Translator.get(Keys.AutoForwardTopicDefault);
+            topicBtn.setText(Translator.get(Keys.AutoForwardTargetTopic) + ": " + value);
+        };
+
         TextView dstBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf,
                 draft.targetDialogId != 0L
@@ -296,11 +314,34 @@ public final class AutoForwardSheet {
                 UiSheetComponents.BUTTON_SECONDARY);
         dstBtn.setOnClickListener(v -> pickSingleChat(activity, parentSheet, p, mediumTf, rtl,
                 Translator.get(Keys.AutoForwardPickTarget), (did, title) -> {
+                    if (did != draft.targetDialogId) {
+                        draft.targetTopicId = 0L;
+                        draft.targetTopicTitle = "";
+                    }
                     draft.targetDialogId = did;
                     draft.targetTitle = title;
                     dstBtn.setText(Translator.get(Keys.AutoForwardTargetChat) + ": " + title);
+                    syncTopicBtn.run();
                 }));
         chatsCard.addView(dstBtn, UiSheetComponents.topMarginLp(activity, 8));
+
+        topicBtn.setOnClickListener(v -> ForumTopicPickerPage.openSingleSelect(
+                activity,
+                parentSheet,
+                p,
+                mediumTf,
+                rtl,
+                UserConfig.getSelectedAccount(),
+                draft.targetDialogId,
+                draft.targetTitle,
+                draft.targetTopicId,
+                (topicId, topicTitle) -> {
+                    draft.targetTopicId = Math.max(0L, topicId);
+                    draft.targetTopicTitle = topicTitle != null ? topicTitle : "";
+                    syncTopicBtn.run();
+                }));
+        chatsCard.addView(topicBtn, UiSheetComponents.topMarginLp(activity, 8));
+        syncTopicBtn.run();
 
         EditText kwEdit = UiSheetComponents.createInput(activity, p, rtl, Translator.get(Keys.AutoForwardKeywordHint));
         kwEdit.setInputType(InputType.TYPE_CLASS_TEXT);

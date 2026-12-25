@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
+import com.magiii.televipnext.features.chats.ForumTopicsHelper;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
@@ -99,7 +100,8 @@ public final class AutoForwardHooks {
                                             || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(rule.targetDialogId)) {
                                         continue;
                                     }
-                                    String dedupKey = account + ":" + sourceDid + ":" + msgId + "->" + rule.targetDialogId;
+                                    String dedupKey = account + ":" + sourceDid + ":" + msgId + "->" + rule.targetDialogId
+                                            + (rule.targetTopicId > 0L ? ("#" + rule.targetTopicId) : "");
                                     if (!markProcessedOnce(dedupKey)) continue;
                                     if (!RATE_LIMITER.tryAcquire(nowMs)) break;
 
@@ -111,12 +113,13 @@ public final class AutoForwardHooks {
                                     final Object fMsg = rawMsgObj;
                                     final int fAcc = account;
                                     final long fTarget = rule.targetDialogId;
+                                    final long fTargetTopicId = rule.targetTopicId;
                                     final boolean fHideSender = rule.hideSenderName;
                                     final boolean fHideCaption = rule.hideCaption;
                                     final String fCopyText = rule.hideCaption ? "" : text;
                                     final String fMediaFp = mediaFp;
                                     MainThread.postDelayed(() ->
-                                            dispatchForward(fAcc, fMsg, fTarget, fHideSender, fHideCaption, fCopyText, fMediaFp), 600L);
+                                            dispatchForward(fAcc, fMsg, fTarget, fTargetTopicId, fHideSender, fHideCaption, fCopyText, fMediaFp), 600L);
                                 }
                             }
                         } catch (Throwable t) {
@@ -222,15 +225,19 @@ public final class AutoForwardHooks {
             int account,
             Object rawMsgObj,
             long targetDialogId,
+            long targetTopicId,
             boolean hideSender,
             boolean hideCaption,
             String copyText,
             String mediaFp) {
         try {
             if (hideSender) {
-                ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
+                ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
                 return;
             }
+            Object replyToTopMsg = targetTopicId > 0L
+                    ? ForumTopicsHelper.buildSyntheticTopicReplyMessage(account, rawMsgObj, targetDialogId, targetTopicId)
+                    : null;
             // Match exact SendMessagesHelper forward overload returning int (never invoke arbitrary methods with nulls)
             Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhCls != null) {
@@ -238,11 +245,12 @@ public final class AutoForwardHooks {
                 Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
                 if (smh != null) {
                     Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-                    Method fwdMethod = findExactForwardMethod(smhCls, msgObjCls);
+                    Method fwdMethod = findExactForwardMethod(smhCls, msgObjCls, replyToTopMsg != null);
                     if (fwdMethod != null) {
                         ArrayList<Object> msgs = new ArrayList<>(1);
                         msgs.add(rawMsgObj);
-                        Object[] args = buildForwardArgs(fwdMethod.getParameterTypes(), msgs, targetDialogId, hideCaption);
+                        Object[] args = buildForwardArgs(
+                                fwdMethod.getParameterTypes(), msgs, targetDialogId, hideCaption, replyToTopMsg);
                         if (args != null) {
                             fwdMethod.setAccessible(true);
                             final Method targetMethod = fwdMethod;
@@ -266,13 +274,17 @@ public final class AutoForwardHooks {
             }
             // Safe fallback: record copy fingerprint before copyMessageToPeer since hideSender fell back to copy
             recordCopyFingerprint(account, targetDialogId, copyText, mediaFp, System.currentTimeMillis());
-            ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
+            ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
     static Method findExactForwardMethod(Class<?> smhCls, Class<?> msgObjCls) {
+        return findExactForwardMethod(smhCls, msgObjCls, false);
+    }
+
+    static Method findExactForwardMethod(Class<?> smhCls, Class<?> msgObjCls, boolean needTopic) {
         if (smhCls == null) return null;
         String mapped = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
         if (mapped != null && "sendMessageForward".equals(mapped)) {
@@ -281,6 +293,10 @@ public final class AutoForwardHooks {
         Method best7 = null;
         Method best6 = null;
         Method best9 = null;
+        Method best10 = null;
+        Method best11 = null;
+        Method best12 = null;
+        Method best15 = null;
         for (Method m : smhCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) continue;
             Class<?>[] pt = m.getParameterTypes();
@@ -294,28 +310,90 @@ public final class AutoForwardHooks {
                 if (best7 == null || nameMatch) best7 = m;
             } else if (pt.length == 6) {
                 if (best6 == null || nameMatch) best6 = m;
-            } else if (pt.length == 9 && msgObjCls != null && pt[6] == msgObjCls
+            } else if (msgObjCls != null && pt.length == 9 && pt[6] == msgObjCls
                     && pt[7] == int.class && pt[8] == long.class) {
                 if (best9 == null || nameMatch) best9 = m;
+            } else if (msgObjCls != null && pt.length == 10 && pt[6] == msgObjCls
+                    && pt[7] == int.class && pt[9] == boolean.class) {
+                if (best10 == null || nameMatch) best10 = m;
+            } else if (msgObjCls != null && pt.length == 11 && pt[6] == msgObjCls
+                    && pt[7] == int.class && pt[8] == long.class && pt[9] == long.class) {
+                if (best11 == null || nameMatch) best11 = m;
+            } else if (msgObjCls != null && pt.length == 12 && pt[6] == int.class && pt[7] == msgObjCls
+                    && pt[8] == int.class && pt[9] == long.class && pt[10] == long.class) {
+                if (best12 == null || nameMatch) best12 = m;
+            } else if (msgObjCls != null && pt.length == 15 && pt[6] == int.class && pt[7] == msgObjCls
+                    && pt[8] == int.class && pt[9] == long.class && pt[10] == long.class) {
+                if (best15 == null || nameMatch) best15 = m;
             }
+        }
+        if (needTopic) {
+            if (best12 != null) return best12;
+            if (best11 != null) return best11;
+            if (best9 != null) return best9;
+            if (best10 != null) return best10;
+            return best15;
         }
         if (best7 != null) return best7;
         if (best6 != null) return best6;
-        return best9;
+        if (best9 != null) return best9;
+        if (best11 != null) return best11;
+        if (best12 != null) return best12;
+        if (best10 != null) return best10;
+        return best15;
+    }
+
+    static int resolveTopicParamIndex(Class<?>[] pt) {
+        if (pt == null) return -1;
+        if ((pt.length == 12 || pt.length == 15) && pt[6] == int.class && !pt[7].isPrimitive()) {
+            return 7;
+        }
+        if ((pt.length == 9 || pt.length == 10 || pt.length == 11) && !pt[6].isPrimitive()) {
+            return 6;
+        }
+        return -1;
     }
 
     static Object[] buildForwardArgs(Class<?>[] pt, ArrayList<Object> msgs, long targetDialogId, boolean hideCaption) {
+        return buildForwardArgs(pt, msgs, targetDialogId, hideCaption, null);
+    }
+
+    static Object[] buildForwardArgs(
+            Class<?>[] pt,
+            ArrayList<Object> msgs,
+            long targetDialogId,
+            boolean hideCaption,
+            Object replyToTopMsg) {
         if (pt == null || pt.length < 6) return null;
-        if (pt.length == 7) {
-            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0, 0L};
+        if (pt.length != 6 && pt.length != 7 && pt.length != 9
+                && pt.length != 10 && pt.length != 11 && pt.length != 12 && pt.length != 15) {
+            return null;
         }
-        if (pt.length == 6) {
-            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0};
+        int topicIdx = resolveTopicParamIndex(pt);
+        if (replyToTopMsg != null && topicIdx < 0) {
+            return null;
         }
-        if (pt.length == 9) {
-            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0, null, 0, 0L};
+        Object[] args = new Object[pt.length];
+        args[0] = msgs;
+        args[1] = targetDialogId;
+        args[2] = Boolean.FALSE;
+        args[3] = hideCaption;
+        args[4] = Boolean.TRUE;
+        args[5] = 0;
+        for (int i = 6; i < pt.length; i++) {
+            if (i == topicIdx) {
+                args[i] = replyToTopMsg;
+            } else if (pt[i] == int.class) {
+                args[i] = 0;
+            } else if (pt[i] == long.class) {
+                args[i] = 0L;
+            } else if (pt[i] == boolean.class) {
+                args[i] = Boolean.FALSE;
+            } else {
+                args[i] = null;
+            }
         }
-        return null;
+        return args;
     }
 
     private static long extractForwardedFromDialogId(Object owner) {

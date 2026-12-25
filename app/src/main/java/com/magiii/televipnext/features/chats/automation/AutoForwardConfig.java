@@ -35,6 +35,8 @@ public final class AutoForwardConfig {
         public String sourceTitle = "";
         public long targetDialogId;
         public String targetTitle = "";
+        public long targetTopicId = 0L;
+        public String targetTopicTitle = "";
         public boolean mediaOnly = false;
         public String keywordFilter = "";
         public boolean hideSenderName = false;
@@ -97,6 +99,8 @@ public final class AutoForwardConfig {
             r.sourceTitle = this.sourceTitle != null ? this.sourceTitle : "";
             r.targetDialogId = this.targetDialogId;
             r.targetTitle = this.targetTitle != null ? this.targetTitle : "";
+            r.targetTopicId = Math.max(0L, this.targetTopicId);
+            r.targetTopicTitle = this.targetTopicTitle != null ? this.targetTopicTitle : "";
             r.mediaOnly = this.mediaOnly;
             r.keywordFilter = this.keywordFilter != null ? this.keywordFilter : "";
             r.hideSenderName = this.hideSenderName;
@@ -177,6 +181,8 @@ public final class AutoForwardConfig {
             o.addProperty("sourceTitle", r.sourceTitle != null ? r.sourceTitle : "");
             o.addProperty("targetDialogId", r.targetDialogId);
             o.addProperty("targetTitle", r.targetTitle != null ? r.targetTitle : "");
+            o.addProperty("targetTopicId", Math.max(0L, r.targetTopicId));
+            o.addProperty("targetTopicTitle", r.targetTopicTitle != null ? r.targetTopicTitle : "");
             o.addProperty("mediaOnly", r.mediaOnly);
             o.addProperty("keywordFilter", r.keywordFilter != null ? r.keywordFilter : "");
             o.addProperty("hideSenderName", r.hideSenderName);
@@ -203,6 +209,8 @@ public final class AutoForwardConfig {
                 r.sourceTitle = JsonConfigStore.optString(o, "sourceTitle", "");
                 r.targetDialogId = JsonConfigStore.optLong(o, "targetDialogId", 0L);
                 r.targetTitle = JsonConfigStore.optString(o, "targetTitle", "");
+                r.targetTopicId = Math.max(0L, JsonConfigStore.optLong(o, "targetTopicId", 0L));
+                r.targetTopicTitle = JsonConfigStore.optString(o, "targetTopicTitle", "");
                 r.mediaOnly = JsonConfigStore.optBool(o, "mediaOnly", false);
                 r.keywordFilter = JsonConfigStore.optString(o, "keywordFilter", "");
                 r.hideSenderName = JsonConfigStore.optBool(o, "hideSenderName", false);

@@ -139,4 +139,70 @@ public class AutoForwardTest {
         assertNotNull(mediaFp);
         assertTrue(mediaFp.endsWith(":photo:999"));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSendMessagesHelperModern12 {
+        public int p0(ArrayList<Object> msgs, long peer, boolean fromMyName, boolean noCaption,
+                      boolean notify, int scheduleDate, int scheduleRepeat, Object replyToTopMsg,
+                      int quickReply, long monoForumPeer, long paidStars, Object suggestion) {
+            return 1;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSendMessagesHelperNagram11 {
+        public int sendMessage(ArrayList<Object> msgs, long peer, boolean fromMyName, boolean noCaption,
+                               boolean notify, int scheduleDate, Object replyToTopMsg,
+                               int quickReply, long monoForumPeer, long paidStars, Object suggestion) {
+            return 1;
+        }
+    }
+
+    @Test
+    public void autoForwardTargetTopicSerializationAndModernOverloadsWork() {
+        AutoForwardConfig.State cfg = new AutoForwardConfig.State();
+        cfg.enabled = true;
+        AutoForwardConfig.Rule r = new AutoForwardConfig.Rule();
+        r.sourceDialogId = -100111L;
+        r.sourceTitle = "Source Channel";
+        r.targetDialogId = -100999L;
+        r.targetTitle = "My Forum";
+        r.targetTopicId = 42L;
+        r.targetTopicTitle = "Releases";
+        cfg.rules.add(r);
+
+        AutoForwardConfig.Rule copied = r.copy();
+        assertEquals(42L, copied.targetTopicId);
+        assertEquals("Releases", copied.targetTopicTitle);
+
+        AutoForwardConfig.State parsed = AutoForwardConfig.deserialize(AutoForwardConfig.serialize(cfg));
+        assertEquals(1, parsed.rules.size());
+        assertEquals(42L, parsed.rules.get(0).targetTopicId);
+        assertEquals("Releases", parsed.rules.get(0).targetTopicTitle);
+
+        // Legacy 7-arg client rejects needTopic=true so caller falls back safely to copy-with-topic
+        assertNull(AutoForwardHooks.findExactForwardMethod(FakeSendMessagesHelper.class, Object.class, true));
+
+        // Modern 12-arg client (TG 13.x / Nekogram / Plus / Cherrygram / Hihigram) places replyToTopMsg at index 7
+        Method m12 = AutoForwardHooks.findExactForwardMethod(FakeSendMessagesHelperModern12.class, Object.class, true);
+        assertNotNull(m12);
+        assertEquals(12, m12.getParameterCount());
+        Object topicSentinel = new Object();
+        ArrayList<Object> msgs = new ArrayList<>();
+        Object[] args12 = AutoForwardHooks.buildForwardArgs(m12.getParameterTypes(), msgs, -100999L, true, topicSentinel);
+        assertNotNull(args12);
+        assertEquals(12, args12.length);
+        assertEquals(Boolean.TRUE, args12[3]);
+        assertEquals(0, args12[6]);
+        assertEquals(topicSentinel, args12[7]);
+
+        // 11-arg client (Nagram) places replyToTopMsg at index 6
+        Method m11 = AutoForwardHooks.findExactForwardMethod(FakeSendMessagesHelperNagram11.class, Object.class, true);
+        assertNotNull(m11);
+        assertEquals(11, m11.getParameterCount());
+        Object[] args11 = AutoForwardHooks.buildForwardArgs(m11.getParameterTypes(), msgs, -100999L, false, topicSentinel);
+        assertNotNull(args11);
+        assertEquals(11, args11.length);
+        assertEquals(topicSentinel, args11[6]);
+    }
 }

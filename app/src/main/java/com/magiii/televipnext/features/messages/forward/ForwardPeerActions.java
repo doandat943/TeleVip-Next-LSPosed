@@ -5,6 +5,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.chats.ForumTopicsHelper;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 
@@ -34,22 +35,33 @@ public final class ForwardPeerActions {
 
     public static boolean copyMessageToPeer(
             int account, Object rawMsgObj, long targetPeer, boolean hideCaption) {
-        return copyMessageToPeer(account, rawMsgObj, targetPeer, true, hideCaption, false);
+        return copyMessageToPeer(account, rawMsgObj, targetPeer, 0L, hideCaption);
+    }
+
+    public static boolean copyMessageToPeer(
+            int account, Object rawMsgObj, long targetPeer, long targetTopicId, boolean hideCaption) {
+        return copyMessageOrAlbumToPeer(account, null, rawMsgObj, targetPeer, targetTopicId, true, hideCaption, false);
     }
 
     public static boolean copyMessageToPeer(
             int account, Object rawMsgObj, long targetPeer,
             boolean removeQuote, boolean hideCaption, boolean silent) {
-        return copyMessageOrAlbumToPeer(account, null, rawMsgObj, targetPeer, removeQuote, hideCaption, silent);
+        return copyMessageOrAlbumToPeer(account, null, rawMsgObj, targetPeer, 0L, removeQuote, hideCaption, silent);
     }
 
     public static boolean copyMessageOrAlbumToPeer(
             int account, Object chatFrag, Object rawMsgObj, long targetPeer, boolean hideCaption) {
-        return copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, targetPeer, true, hideCaption, false);
+        return copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, targetPeer, 0L, true, hideCaption, false);
     }
 
     public static boolean copyMessageOrAlbumToPeer(
             int account, Object chatFrag, Object rawMsgObj, long targetPeer,
+            boolean removeQuote, boolean hideCaption, boolean silent) {
+        return copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, targetPeer, 0L, removeQuote, hideCaption, silent);
+    }
+
+    public static boolean copyMessageOrAlbumToPeer(
+            int account, Object chatFrag, Object rawMsgObj, long targetPeer, long targetTopicId,
             boolean removeQuote, boolean hideCaption, boolean silent) {
         if (rawMsgObj == null || targetPeer == 0L) return false;
         try {
@@ -61,7 +73,10 @@ public final class ForwardPeerActions {
             if (items.isEmpty()) items = Collections.singletonList(rawMsgObj);
             boolean restricted = ForwardAsCopyHelper.isRestrictedBucket(items, account);
             boolean notify = !silent;
-            if (!removeQuote && !restricted
+            Object replyToTopMsg = targetTopicId > 0L
+                    ? ForumTopicsHelper.buildSyntheticTopicReplyMessage(account, rawMsgObj, targetPeer, targetTopicId)
+                    : null;
+            if (!removeQuote && !restricted && replyToTopMsg == null
                     && invokeNativeForwardList(smh, smhClass, items, targetPeer, hideCaption, notify)) {
                 return true;
             }
@@ -70,7 +85,7 @@ public final class ForwardPeerActions {
                     : ForwardAttributionConfig.load();
             ForwardOptions opts = new ForwardOptions(
                     smh, account, targetPeer, removeQuote, hideCaption, notify,
-                    0, 0, null, 0L, !restricted, false, attrCfg);
+                    0, 0, replyToTopMsg, 0L, !restricted, false, attrCfg);
             ForwardAsCopyHelper.sendCopies(items, opts);
             return true;
         } catch (Throwable t) {
