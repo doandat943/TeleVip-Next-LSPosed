@@ -26,6 +26,7 @@ import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.chats.ForumTopicsHelper;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.deleted.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
@@ -43,6 +44,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -523,8 +525,7 @@ public final class DeletedMessagesSheet {
 
             LinearLayout exTitles = new LinearLayout(activity);
             exTitles.setOrientation(LinearLayout.VERTICAL);
-            TextView exTitle = new TextView(activity);
-            exTitle.setText(Translator.get(Keys.DeletedExcludedChats));
+            final TextView exTitle = new TextView(activity);
             exTitle.setTextColor(p.textPrimary);
             exTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             exTitle.setTypeface(mediumTf);
@@ -532,59 +533,114 @@ public final class DeletedMessagesSheet {
             exTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             exTitles.addView(exTitle, UiSheetComponents.matchWrap());
 
-            TextView exDesc = new TextView(activity);
-            exDesc.setText(Translator.get(Keys.DeletedExcludedChatsDesc));
+            final TextView exDesc = new TextView(activity);
             exDesc.setTextColor(p.textSecondary);
             exDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             exDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             exDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            exTitles.addView(exDesc, UiSheetComponents.matchWrap());
+            exTitles.addView(exDesc, UiSheetComponents.topMarginLp(activity, 2));
             exHeader.addView(exTitles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            excludedCard.addView(exHeader, UiSheetComponents.matchWrap());
 
-            int accentPillFg = ContrastGuard.ensureContrast(
+            final int accentPillFg = ContrastGuard.ensureContrast(
                     p.tokens.accentText,
                     ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
                     ContrastGuard.MIN_TEXT_CONTRAST);
+
+            LinearLayout modeRow = new LinearLayout(activity);
+            modeRow.setOrientation(LinearLayout.HORIZONTAL);
+            modeRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            modeRow.setGravity(Gravity.CENTER_VERTICAL);
+            final TextView excludeModeBtn = createMiniActionPill(activity, p, mediumTf,
+                    Translator.get(Keys.DeletedFilterModeExclude), p.textSecondary, Color.TRANSPARENT);
+            final TextView allowlistModeBtn = createMiniActionPill(activity, p, mediumTf,
+                    Translator.get(Keys.DeletedFilterModeAllowlist), p.textSecondary, Color.TRANSPARENT);
+            LinearLayout.LayoutParams modeBtn1Lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            modeBtn1Lp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+            LinearLayout.LayoutParams modeBtn2Lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            modeRow.addView(excludeModeBtn, modeBtn1Lp);
+            modeRow.addView(allowlistModeBtn, modeBtn2Lp);
+            excludedCard.addView(modeRow, UiSheetComponents.topMarginLp(activity, 10));
+
+            LinearLayout filterActionsRow = new LinearLayout(activity);
+            filterActionsRow.setOrientation(LinearLayout.HORIZONTAL);
+            filterActionsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            filterActionsRow.setGravity(Gravity.CENTER_VERTICAL);
             TextView addExBtn = createMiniActionPill(activity, p, mediumTf,
                     Translator.get(Keys.DeletedAddExcludedChat), accentPillFg, p.accentSoft);
-            LinearLayout.LayoutParams addExLp = UiSheetComponents.wrapWrap();
-            addExLp.setMarginStart(UiSheetComponents.dp(activity, 8));
-            exHeader.addView(addExBtn, addExLp);
-            excludedCard.addView(exHeader, UiSheetComponents.matchWrap());
+            TextView addTopicBtn = createMiniActionPill(activity, p, mediumTf,
+                    Translator.get(Keys.DeletedAddTopic), accentPillFg, p.accentSoft);
+            LinearLayout.LayoutParams addChatLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            addChatLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+            LinearLayout.LayoutParams addTopicLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            filterActionsRow.addView(addExBtn, addChatLp);
+            filterActionsRow.addView(addTopicBtn, addTopicLp);
+            excludedCard.addView(filterActionsRow, UiSheetComponents.topMarginLp(activity, 8));
 
             final UiWrapFlowLayout excludedChips = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
             excludedCard.addView(excludedChips, UiSheetComponents.topMarginLp(activity, 10));
 
             final Runnable[] renderExcluded = new Runnable[1];
             renderExcluded[0] = () -> {
+                boolean allowMode = DeletedMessagesConfig.isAllowlistMode();
+                exTitle.setText(Translator.get(allowMode
+                        ? Keys.DeletedChatFilterTitle : Keys.DeletedExcludedChats));
+                exDesc.setText(Translator.get(allowMode
+                        ? Keys.DeletedAllowlistDesc : Keys.DeletedExcludedChatsDesc));
+                addExBtn.setText(Translator.get(allowMode
+                        ? Keys.DeletedAddAllowedChat : Keys.DeletedAddExcludedChat));
+                styleModePill(activity, p, excludeModeBtn, !allowMode, accentPillFg);
+                styleModePill(activity, p, allowlistModeBtn, allowMode, accentPillFg);
+
                 excludedChips.removeAllViews();
-                Map<Long, String> map = DeletedMessagesConfig.getExcludedDialogs();
+                Map<String, String> map = DeletedMessagesConfig.getActiveTargets();
                 Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
                 int visibleCount = 0;
-                for (Map.Entry<Long, String> e : map.entrySet()) {
-                    final long did = e.getKey();
-                    if (concealed.contains(did)) continue;
+                for (Map.Entry<String, String> e : map.entrySet()) {
+                    final String targetKey = e.getKey();
+                    final long did = DeletedMessagesConfig.parseTargetDialogId(targetKey);
+                    if (did == 0L || concealed.contains(did)) continue;
                     visibleCount++;
                     View chip = buildExcludedChatChip(activity, p, mediumTf, rtl, e.getValue(), () -> {
-                        DeletedMessagesConfig.removeExcludedDialog(did);
+                        DeletedMessagesConfig.removeActiveTarget(targetKey);
                         renderExcluded[0].run();
                     });
                     excludedChips.addView(chip, UiSheetComponents.wrapWrap());
                 }
                 if (visibleCount == 0) {
                     TextView none = new TextView(activity);
-                    none.setText(Translator.get(Keys.DeletedNoExcludedChats));
+                    none.setText(Translator.get(allowMode
+                            ? Keys.DeletedNoAllowedChats : Keys.DeletedNoExcludedChats));
                     none.setTextColor(p.textMuted);
                     none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                     excludedChips.addView(none, UiSheetComponents.wrapWrap());
-                    return;
                 }
                 UiSheetComponents.setGroupInteractive(excludedChips, ConfigManager.isShowDeletedAnyEnabled());
             };
             renderExcluded[0].run();
 
+            excludeModeBtn.setOnClickListener(v -> {
+                if (DeletedMessagesConfig.isAllowlistMode()) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    DeletedMessagesConfig.setFilterMode(DeletedMessagesConfig.FILTER_MODE_EXCLUDE);
+                    renderExcluded[0].run();
+                }
+            });
+            allowlistModeBtn.setOnClickListener(v -> {
+                if (!DeletedMessagesConfig.isAllowlistMode()) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    DeletedMessagesConfig.setFilterMode(DeletedMessagesConfig.FILTER_MODE_ALLOWLIST);
+                    renderExcluded[0].run();
+                }
+            });
             addExBtn.setOnClickListener(v -> openExcludeChatPicker(
                     activity, sheet, p, mediumTf, rtl, renderExcluded[0]));
+            addTopicBtn.setOnClickListener(v -> openTopicFilterFlow(
+                    activity, sheet, p, mediumTf, rtl, account, renderExcluded[0]));
             ui.bind(excludedCard, OPT_EXCLUDED_CHATS);
             content.addView(excludedCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -722,6 +778,25 @@ public final class DeletedMessagesSheet {
         return chip;
     }
 
+    private static void styleModePill(
+            Activity activity,
+            UiDesign.Palette p,
+            TextView pill,
+            boolean selected,
+            int accentFg) {
+        float radius = UiSheetComponents.dp(activity, 12);
+        if (selected) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(p.accentSoft);
+            bg.setCornerRadius(radius);
+            pill.setBackground(bg);
+            pill.setTextColor(accentFg);
+        } else {
+            pill.setBackground(UiDesign.createPillDrawable(p, radius));
+            pill.setTextColor(p.textSecondary);
+        }
+    }
+
     private static void openExcludeChatPicker(
             Activity activity,
             UiBottomSheet sheet,
@@ -729,34 +804,129 @@ public final class DeletedMessagesSheet {
             Typeface mediumTf,
             boolean rtl,
             Runnable onUpdated) {
+        String title = Translator.get(DeletedMessagesConfig.isAllowlistMode()
+                ? Keys.DeletedChatFilterTitle : Keys.DeletedExcludedChats);
         UiChatPickerPage.open(
                 activity,
                 sheet,
                 p,
                 mediumTf,
                 rtl,
-                Translator.get(Keys.DeletedExcludedChats),
+                title,
                 new UiChatPickerPage.SelectionAdapter() {
                     @Override
                     public Map<Long, String> getSelectedSnapshot() {
-                        return DeletedMessagesConfig.getExcludedDialogs();
+                        return DeletedMessagesConfig.getActiveWholeDialogs();
                     }
 
                     @Override
                     public boolean isSelected(long dialogId) {
-                        return DeletedMessagesConfig.isDialogExcluded(dialogId);
+                        return DeletedMessagesConfig.isWholeDialogInActiveList(dialogId);
                     }
 
                     @Override
-                    public void setSelected(long dialogId, String title, boolean selected) {
+                    public void setSelected(long dialogId, String chatTitle, boolean selected) {
                         if (selected) {
-                            DeletedMessagesConfig.addExcludedDialog(dialogId, title);
+                            DeletedMessagesConfig.addActiveTarget(dialogId, 0L, chatTitle);
                         } else {
-                            DeletedMessagesConfig.removeExcludedDialog(dialogId);
+                            DeletedMessagesConfig.removeActiveTarget(String.valueOf(dialogId));
                         }
                     }
                 },
                 onUpdated);
+    }
+
+    private static void openTopicFilterFlow(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            int account,
+            Runnable onUpdated) {
+        final Map<Long, String> chosen = new LinkedHashMap<>();
+        final long[] tappedId = {0L};
+        final String[] tappedTitle = {""};
+        final boolean[] handled = {false};
+        UiChatPickerPage.open(
+                activity,
+                sheet,
+                p,
+                mediumTf,
+                rtl,
+                Translator.get(Keys.DeletedPickForumGroup),
+                new UiChatPickerPage.SelectionAdapter() {
+                    @Override
+                    public Map<Long, String> getSelectedSnapshot() {
+                        return new LinkedHashMap<>(chosen);
+                    }
+
+                    @Override
+                    public boolean isSelected(long dialogId) {
+                        return chosen.containsKey(dialogId);
+                    }
+
+                    @Override
+                    public void setSelected(long dialogId, String chatTitle, boolean selected) {
+                        if (handled[0]) return;
+                        chosen.clear();
+                        if (selected && dialogId != 0L) {
+                            String clean = chatTitle != null && !chatTitle.trim().isEmpty()
+                                    ? chatTitle.trim() : UiChatPickerPage.resolveChatDisplayName(dialogId, null);
+                            chosen.put(dialogId, clean);
+                            tappedId[0] = dialogId;
+                            tappedTitle[0] = clean;
+                        }
+                    }
+                },
+                () -> {
+                    if (handled[0] || tappedId[0] == 0L) return;
+                    handled[0] = true;
+                    final long did = tappedId[0];
+                    final String chatTitle = tappedTitle[0];
+                    Runnable openTopics = () -> {
+                        if (did >= 0L) {
+                            sheet.showToast(Translator.get(Keys.DeletedPickForumGroup), true);
+                            return;
+                        }
+                        ForumTopicPickerPage.openMultiSelect(
+                                activity,
+                                sheet,
+                                p,
+                                mediumTf,
+                                rtl,
+                                account,
+                                did,
+                                chatTitle,
+                                new ForumTopicPickerPage.MultiSelectAdapter() {
+                                    @Override
+                                    public boolean isSelected(long topicId) {
+                                        return DeletedMessagesConfig.isTopicInActiveList(did, topicId);
+                                    }
+
+                                    @Override
+                                    public void setSelected(long topicId, String topicTitle, boolean selected) {
+                                        if (selected) {
+                                            DeletedMessagesConfig.addActiveTarget(
+                                                    did,
+                                                    topicId,
+                                                    ForumTopicsHelper.formatChatTopicLabel(chatTitle, topicTitle, topicId));
+                                        } else {
+                                            DeletedMessagesConfig.removeActiveTarget(
+                                                    DeletedMessagesConfig.targetKey(did, topicId));
+                                        }
+                                    }
+                                },
+                                onUpdated);
+                    };
+                    if (!sheet.popPageThen(openTopics)) {
+                        sheet.content.postDelayed(() -> {
+                            if (!activity.isFinishing() && sheet.dialog.isShowing()) {
+                                sheet.popPageThen(openTopics);
+                            }
+                        }, 280L);
+                    }
+                });
     }
 
     private static View createColorSwatch(

@@ -889,4 +889,70 @@ public class ShowDeletedMessagesTest {
         assertArrayEquals(new long[]{0L}, ShowDeletedMessages.resolveDeleteMessagesScopes(-777L, Boolean.FALSE));
         assertArrayEquals(new long[]{0L, 777L}, ShowDeletedMessages.resolveDeleteMessagesScopes(-777L, null));
     }
+
+    @Test
+    public void deletedMessagesAllowlistAndForumTopicFilteringWorkCleanly() {
+        assertEquals("-100555", DeletedMessagesConfig.targetKey(-100555L, 0L));
+        assertEquals("-100555#42", DeletedMessagesConfig.targetKey(-100555L, 42L));
+        assertEquals(-100555L, DeletedMessagesConfig.parseTargetDialogId("-100555#42"));
+        assertEquals(42L, DeletedMessagesConfig.parseTargetTopicId("-100555#42"));
+        assertEquals(0L, DeletedMessagesConfig.parseTargetTopicId("-100555"));
+        assertEquals(0L, DeletedMessagesConfig.parseTargetTopicId("-100555#bad"));
+
+        Map<String, String> excluded = new LinkedHashMap<>();
+        excluded.put("-100111", "Noisy Group");
+        excluded.put("-100222#15", "Dev Forum · #Spam");
+        String encoded = DeletedMessagesConfig.encodeTargetMap(excluded);
+        Map<String, String> decoded = DeletedMessagesConfig.parseTargetMap(encoded);
+        assertEquals(excluded, decoded);
+
+        // Exclude mode: whole-chat exclude blocks dialog completely; topic exclude blocks only that topic
+        DeletedMessagesConfig.Snapshot exclSnap = new DeletedMessagesConfig.Snapshot(
+                false, false, false, DeletedMessagesConfig.DEFAULT_BADGE_PARTS, 0, 0,
+                DeletedMessagesConfig.FILTER_MODE_EXCLUDE, excluded, null);
+        assertFalse(exclSnap.isAllowlistMode());
+        assertFalse(exclSnap.canDialogEverBeProtected(-100111L));
+        assertFalse(exclSnap.isTargetProtected(-100111L, 0L));
+        assertTrue(exclSnap.canDialogEverBeProtected(-100222L));
+        assertTrue(exclSnap.hasTopicRulesForDialog(-100222L));
+        assertFalse(exclSnap.isTargetProtected(-100222L, 15L));
+        assertTrue(exclSnap.isTargetProtected(-100222L, 1L));
+        assertTrue(exclSnap.isTargetProtected(999L, 0L));
+
+        // Allowlist mode: empty allowlist protects nothing; populated allowlist protects only selected chats/topics
+        DeletedMessagesConfig.Snapshot emptyAllow = new DeletedMessagesConfig.Snapshot(
+                false, false, false, DeletedMessagesConfig.DEFAULT_BADGE_PARTS, 0, 0,
+                DeletedMessagesConfig.FILTER_MODE_ALLOWLIST, excluded, Collections.emptyMap());
+        assertTrue(emptyAllow.isAllowlistMode());
+        assertFalse(emptyAllow.canDialogEverBeProtected(999L));
+        assertFalse(emptyAllow.isTargetProtected(999L, 0L));
+
+        Map<String, String> allowed = new LinkedHashMap<>();
+        allowed.put("555", "VIP Friend");
+        allowed.put("-100333#7", "Forum · #Announcements");
+        DeletedMessagesConfig.Snapshot allowSnap = new DeletedMessagesConfig.Snapshot(
+                false, false, false, DeletedMessagesConfig.DEFAULT_BADGE_PARTS, 0, 0,
+                DeletedMessagesConfig.FILTER_MODE_ALLOWLIST, excluded, allowed);
+        assertTrue(allowSnap.canDialogEverBeProtected(555L));
+        assertTrue(allowSnap.isTargetProtected(555L, 0L));
+        assertTrue(allowSnap.canDialogEverBeProtected(-100333L));
+        assertTrue(allowSnap.hasTopicRulesForDialog(-100333L));
+        assertTrue(allowSnap.isTargetProtected(-100333L, 7L));
+        assertFalse(allowSnap.isTargetProtected(-100333L, 1L));
+        assertFalse(allowSnap.canDialogEverBeProtected(-100444L));
+
+        // ForumTopicsHelper topic resolution and formatting
+        assertEquals(77L, com.magiii.televipnext.features.chats.ForumTopicsHelper.resolveMessageTopicId(
+                true, true, 99, 77, true));
+        assertEquals(99L, com.magiii.televipnext.features.chats.ForumTopicsHelper.resolveMessageTopicId(
+                true, true, 99, 0, true));
+        assertEquals(1L, com.magiii.televipnext.features.chats.ForumTopicsHelper.resolveMessageTopicId(
+                false, false, 0, 0, true));
+        assertEquals(0L, com.magiii.televipnext.features.chats.ForumTopicsHelper.resolveMessageTopicId(
+                false, false, 0, 0, false));
+        assertEquals("Dev · #News",
+                com.magiii.televipnext.features.chats.ForumTopicsHelper.formatChatTopicLabel("Dev", "News", 12L));
+        assertEquals("Dev · #General",
+                com.magiii.televipnext.features.chats.ForumTopicsHelper.formatChatTopicLabel("Dev", "", 1L));
+    }
 }

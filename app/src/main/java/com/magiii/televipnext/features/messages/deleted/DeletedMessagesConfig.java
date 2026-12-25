@@ -24,6 +24,9 @@ public final class DeletedMessagesConfig {
     public static final int COLOR_RED = 0;
     public static final int COLOR_BLUE = 3;
 
+    public static final int FILTER_MODE_EXCLUDE = 0;
+    public static final int FILTER_MODE_ALLOWLIST = 1;
+
     public static final int[] COLOR_PRESETS = {
             0xFFFF453A, // Classic Red
             0xFFFF9F0A, // Amber
@@ -41,6 +44,8 @@ public final class DeletedMessagesConfig {
     private static final String PREF_COLOR_PRESET = "showDeletedColorPresetInt";
     private static final String PREF_TTL_DAYS = "showDeletedTtlDaysInt";
     private static final String PREF_EXCLUDED_CHATS = "showDeletedExcludedChats";
+    private static final String PREF_FILTER_MODE = "showDeletedFilterModeInt";
+    private static final String PREF_ALLOWED_CHATS = "showDeletedAllowedChats";
 
     private static volatile Snapshot cached;
 
@@ -54,6 +59,9 @@ public final class DeletedMessagesConfig {
         public final int colorPreset;
         public final int ttlDays;
         public final Map<Long, String> excludedDialogs;
+        public final int filterMode;
+        public final Map<String, String> excludedTargets;
+        public final Map<String, String> allowedTargets;
 
         public Snapshot(
                 boolean ignoreBots,
@@ -63,19 +71,60 @@ public final class DeletedMessagesConfig {
                 int colorPreset,
                 int ttlDays,
                 Map<Long, String> excludedDialogs) {
+            this(ignoreBots, ignoreOwnMessages, highlightBubble, badgeParts, colorPreset, ttlDays,
+                    FILTER_MODE_EXCLUDE, toTargetMapFromDialogs(excludedDialogs), null);
+        }
+
+        public Snapshot(
+                boolean ignoreBots,
+                boolean ignoreOwnMessages,
+                boolean highlightBubble,
+                int badgeParts,
+                int colorPreset,
+                int ttlDays,
+                int filterMode,
+                Map<String, String> excludedTargets,
+                Map<String, String> allowedTargets) {
             this.ignoreBots = ignoreBots;
             this.ignoreOwnMessages = ignoreOwnMessages;
             this.highlightBubble = highlightBubble;
             this.badgeParts = normalizeBadgeParts(badgeParts);
             this.colorPreset = clampColorPreset(colorPreset);
             this.ttlDays = normalizeTtlDays(ttlDays);
-            this.excludedDialogs = excludedDialogs != null
-                    ? new LinkedHashMap<>(excludedDialogs)
+            this.filterMode = normalizeFilterMode(filterMode);
+            this.excludedTargets = excludedTargets != null
+                    ? new LinkedHashMap<>(excludedTargets)
                     : new LinkedHashMap<>();
+            this.allowedTargets = allowedTargets != null
+                    ? new LinkedHashMap<>(allowedTargets)
+                    : new LinkedHashMap<>();
+            this.excludedDialogs = extractWholeDialogs(this.excludedTargets);
+        }
+
+        public boolean isAllowlistMode() {
+            return filterMode == FILTER_MODE_ALLOWLIST;
+        }
+
+        public Map<String, String> getActiveTargets() {
+            return isAllowlistMode() ? allowedTargets : excludedTargets;
+        }
+
+        public boolean hasTopicRulesForDialog(long dialogId) {
+            return DeletedMessagesConfig.hasTopicRulesForDialog(getActiveTargets(), dialogId);
+        }
+
+        public boolean canDialogEverBeProtected(long dialogId) {
+            return DeletedMessagesConfig.canDialogEverBeProtected(
+                    filterMode, excludedTargets, allowedTargets, dialogId);
+        }
+
+        public boolean isTargetProtected(long dialogId, long topicId) {
+            return DeletedMessagesConfig.isTargetProtected(
+                    filterMode, excludedTargets, allowedTargets, dialogId, topicId);
         }
 
         public boolean isDialogExcluded(long dialogId) {
-            return DeletedMessagesConfig.isDialogExcluded(excludedDialogs, dialogId);
+            return !canDialogEverBeProtected(dialogId);
         }
     }
 
@@ -100,9 +149,12 @@ public final class DeletedMessagesConfig {
                 : DEFAULT_BADGE_PARTS;
         int color = ConfigPreferences.getInt(PREF_COLOR_PRESET);
         int ttl = ConfigPreferences.getInt(PREF_TTL_DAYS);
+        int filterMode = normalizeFilterMode(ConfigPreferences.getInt(PREF_FILTER_MODE));
         String rawExcluded = ConfigPreferences.getString(PREF_EXCLUDED_CHATS);
+        String rawAllowed = ConfigPreferences.getString(PREF_ALLOWED_CHATS);
         return new Snapshot(ignoreBots, ignoreOwn, highlightBubble,
-                badgeParts, color, ttl, parseExcludedDialogs(rawExcluded));
+                badgeParts, color, ttl, filterMode,
+                parseTargetMap(rawExcluded), parseTargetMap(rawAllowed));
     }
 
     public static boolean isIgnoreBots() {
@@ -178,6 +230,110 @@ public final class DeletedMessagesConfig {
         invalidateCache();
     }
 
+    public static int getFilterMode() {
+        return load().filterMode;
+    }
+
+    public static boolean isAllowlistMode() {
+        return load().isAllowlistMode();
+    }
+
+    public static void setFilterMode(int mode) {
+        ConfigPreferences.putInt(PREF_FILTER_MODE, normalizeFilterMode(mode));
+        invalidateCache();
+    }
+
+    public static int normalizeFilterMode(int mode) {
+        return mode == FILTER_MODE_ALLOWLIST ? FILTER_MODE_ALLOWLIST : FILTER_MODE_EXCLUDE;
+    }
+
+    public static String targetKey(long dialogId, long topicId) {
+        if (dialogId == 0L) return "";
+        return topicId > 0L ? (dialogId + "#" + topicId) : String.valueOf(dialogId);
+    }
+
+    public static long parseTargetDialogId(String key) {
+        if (key == null || key.isEmpty()) return 0L;
+        int hash = key.indexOf('#');
+        String part = hash >= 0 ? key.substring(0, hash) : key;
+        try {
+            return Long.parseLong(part.trim());
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    public static long parseTargetTopicId(String key) {
+        if (key == null || key.isEmpty()) return 0L;
+        int hash = key.indexOf('#');
+        if (hash < 0 || hash + 1 >= key.length()) return 0L;
+        try {
+            long tid = Long.parseLong(key.substring(hash + 1).trim());
+            return tid > 0L ? tid : 0L;
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    public static Map<String, String> getActiveTargets() {
+        return new LinkedHashMap<>(load().getActiveTargets());
+    }
+
+    public static Map<Long, String> getActiveWholeDialogs() {
+        return extractWholeDialogs(load().getActiveTargets());
+    }
+
+    public static boolean isWholeDialogInActiveList(long dialogId) {
+        if (dialogId == 0L) return false;
+        return load().getActiveTargets().containsKey(String.valueOf(dialogId));
+    }
+
+    public static boolean isTopicInActiveList(long dialogId, long topicId) {
+        if (dialogId == 0L || topicId <= 0L) return false;
+        return load().getActiveTargets().containsKey(targetKey(dialogId, topicId));
+    }
+
+    public static void addActiveTarget(long dialogId, long topicId, String label) {
+        if (dialogId == 0L) return;
+        String key = targetKey(dialogId, topicId);
+        if (key.isEmpty()) return;
+        String safeTitle = (label != null && !label.trim().isEmpty()) ? label.trim() : key;
+        if (isAllowlistMode()) {
+            Map<String, String> map = new LinkedHashMap<>(load().allowedTargets);
+            map.put(key, safeTitle);
+            saveAllowedTargets(map);
+        } else {
+            Map<String, String> map = new LinkedHashMap<>(load().excludedTargets);
+            map.put(key, safeTitle);
+            saveExcludedTargets(map);
+        }
+    }
+
+    public static void removeActiveTarget(String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return;
+        if (isAllowlistMode()) {
+            Map<String, String> map = new LinkedHashMap<>(load().allowedTargets);
+            if (map.remove(targetKey) != null) {
+                saveAllowedTargets(map);
+            }
+        } else {
+            Map<String, String> map = new LinkedHashMap<>(load().excludedTargets);
+            if (map.remove(targetKey) != null) {
+                saveExcludedTargets(map);
+            }
+        }
+    }
+
+    public static void saveExcludedTargets(Map<String, String> targets) {
+        ConfigPreferences.putString(PREF_EXCLUDED_CHATS, encodeTargetMap(targets));
+        invalidateCache();
+    }
+
+    public static void saveAllowedTargets(Map<String, String> targets) {
+        ConfigPreferences.putString(PREF_ALLOWED_CHATS, encodeTargetMap(targets));
+        invalidateCache();
+    }
+
     public static Map<Long, String> getExcludedDialogs() {
         return new LinkedHashMap<>(load().excludedDialogs);
     }
@@ -188,22 +344,34 @@ public final class DeletedMessagesConfig {
 
     public static void addExcludedDialog(long dialogId, String title) {
         if (dialogId == 0L) return;
-        Map<Long, String> map = getExcludedDialogs();
+        Map<String, String> map = new LinkedHashMap<>(load().excludedTargets);
         String safeTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : String.valueOf(dialogId);
-        map.put(dialogId, safeTitle);
-        saveExcludedDialogs(map);
+        map.put(String.valueOf(dialogId), safeTitle);
+        saveExcludedTargets(map);
     }
 
     public static void removeExcludedDialog(long dialogId) {
-        Map<Long, String> map = getExcludedDialogs();
-        if (map.remove(dialogId) != null) {
-            saveExcludedDialogs(map);
+        Map<String, String> map = new LinkedHashMap<>(load().excludedTargets);
+        if (map.remove(String.valueOf(dialogId)) != null) {
+            saveExcludedTargets(map);
         }
     }
 
     public static void saveExcludedDialogs(Map<Long, String> dialogs) {
-        ConfigPreferences.putString(PREF_EXCLUDED_CHATS, encodeExcludedDialogs(dialogs));
-        invalidateCache();
+        Map<String, String> merged = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : load().excludedTargets.entrySet()) {
+            if (parseTargetTopicId(e.getKey()) > 0L) {
+                merged.put(e.getKey(), e.getValue());
+            }
+        }
+        if (dialogs != null) {
+            for (Map.Entry<Long, String> e : dialogs.entrySet()) {
+                if (e.getKey() != null && e.getKey() != 0L) {
+                    merged.put(String.valueOf(e.getKey()), e.getValue());
+                }
+            }
+        }
+        saveExcludedTargets(merged);
     }
 
     public static int normalizeBadgeParts(int mask) {
@@ -242,6 +410,74 @@ public final class DeletedMessagesConfig {
     public static boolean isDialogExcluded(Map<Long, String> excluded, long dialogId) {
         if (excluded == null || excluded.isEmpty() || dialogId == 0L) return false;
         return excluded.containsKey(dialogId);
+    }
+
+    public static boolean hasTopicRulesForDialog(Map<String, String> targets, long dialogId) {
+        if (targets == null || targets.isEmpty() || dialogId == 0L) return false;
+        String prefix = dialogId + "#";
+        for (String key : targets.keySet()) {
+            if (key != null && key.startsWith(prefix) && parseTargetTopicId(key) > 0L) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean canDialogEverBeProtected(
+            int filterMode,
+            Map<String, String> excludedTargets,
+            Map<String, String> allowedTargets,
+            long dialogId) {
+        if (dialogId == 0L) return false;
+        String wholeKey = String.valueOf(dialogId);
+        if (normalizeFilterMode(filterMode) == FILTER_MODE_ALLOWLIST) {
+            if (allowedTargets == null || allowedTargets.isEmpty()) return false;
+            return allowedTargets.containsKey(wholeKey) || hasTopicRulesForDialog(allowedTargets, dialogId);
+        }
+        return excludedTargets == null || !excludedTargets.containsKey(wholeKey);
+    }
+
+    public static boolean isTargetProtected(
+            int filterMode,
+            Map<String, String> excludedTargets,
+            Map<String, String> allowedTargets,
+            long dialogId,
+            long topicId) {
+        if (dialogId == 0L) return false;
+        String wholeKey = String.valueOf(dialogId);
+        String topicKey = topicId > 0L ? targetKey(dialogId, topicId) : null;
+        if (normalizeFilterMode(filterMode) == FILTER_MODE_ALLOWLIST) {
+            if (allowedTargets == null || allowedTargets.isEmpty()) return false;
+            if (allowedTargets.containsKey(wholeKey)) return true;
+            return topicKey != null && allowedTargets.containsKey(topicKey);
+        }
+        if (excludedTargets == null || excludedTargets.isEmpty()) return true;
+        if (excludedTargets.containsKey(wholeKey)) return false;
+        return topicKey == null || !excludedTargets.containsKey(topicKey);
+    }
+
+    private static LinkedHashMap<String, String> toTargetMapFromDialogs(Map<Long, String> dialogs) {
+        LinkedHashMap<String, String> out = new LinkedHashMap<>();
+        if (dialogs == null) return out;
+        for (Map.Entry<Long, String> e : dialogs.entrySet()) {
+            if (e.getKey() != null && e.getKey() != 0L) {
+                out.put(String.valueOf(e.getKey()), e.getValue() != null ? e.getValue() : String.valueOf(e.getKey()));
+            }
+        }
+        return out;
+    }
+
+    private static LinkedHashMap<Long, String> extractWholeDialogs(Map<String, String> targets) {
+        LinkedHashMap<Long, String> out = new LinkedHashMap<>();
+        if (targets == null) return out;
+        for (Map.Entry<String, String> e : targets.entrySet()) {
+            if (parseTargetTopicId(e.getKey()) != 0L) continue;
+            long did = parseTargetDialogId(e.getKey());
+            if (did != 0L) {
+                out.put(did, e.getValue());
+            }
+        }
+        return out;
     }
 
     public static boolean includesIcon(int badgeParts) {
@@ -326,23 +562,27 @@ public final class DeletedMessagesConfig {
         return remHours > 0 ? (days + "d " + remHours + "h") : (days + "d");
     }
 
-    public static String encodeExcludedDialogs(Map<Long, String> dialogs) {
-        if (dialogs == null || dialogs.isEmpty()) return "";
+    public static String encodeTargetMap(Map<String, String> targets) {
+        if (targets == null || targets.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
         boolean first = true;
-        for (Map.Entry<Long, String> e : dialogs.entrySet()) {
-            if (e.getKey() == null || e.getKey() == 0L) continue;
+        for (Map.Entry<String, String> e : targets.entrySet()) {
+            String key = e.getKey();
+            long did = parseTargetDialogId(key);
+            if (did == 0L) continue;
+            long tid = parseTargetTopicId(key);
+            String canonical = targetKey(did, tid);
             if (!first) sb.append('\n');
             first = false;
             String title = e.getValue() != null ? e.getValue() : "";
             title = title.replace('\t', ' ').replace('\r', ' ').replace('\n', ' ').trim();
-            sb.append(e.getKey()).append('\t').append(title);
+            sb.append(canonical).append('\t').append(title);
         }
         return sb.toString();
     }
 
-    public static LinkedHashMap<Long, String> parseExcludedDialogs(String raw) {
-        LinkedHashMap<Long, String> out = new LinkedHashMap<>();
+    public static LinkedHashMap<String, String> parseTargetMap(String raw) {
+        LinkedHashMap<String, String> out = new LinkedHashMap<>();
         if (raw == null || raw.isEmpty()) return out;
         String[] lines = raw.split("\n");
         for (String line : lines) {
@@ -350,14 +590,20 @@ public final class DeletedMessagesConfig {
             int tab = line.indexOf('\t');
             String idPart = tab >= 0 ? line.substring(0, tab).trim() : line.trim();
             String titlePart = tab >= 0 ? line.substring(tab + 1).trim() : "";
-            try {
-                long id = Long.parseLong(idPart);
-                if (id != 0L) {
-                    out.put(id, titlePart.isEmpty() ? String.valueOf(id) : titlePart);
-                }
-            } catch (NumberFormatException ignored) {
-            }
+            long did = parseTargetDialogId(idPart);
+            if (did == 0L) continue;
+            long tid = parseTargetTopicId(idPart);
+            String canonical = targetKey(did, tid);
+            out.put(canonical, titlePart.isEmpty() ? canonical : titlePart);
         }
         return out;
+    }
+
+    public static String encodeExcludedDialogs(Map<Long, String> dialogs) {
+        return encodeTargetMap(toTargetMapFromDialogs(dialogs));
+    }
+
+    public static LinkedHashMap<Long, String> parseExcludedDialogs(String raw) {
+        return extractWholeDialogs(parseTargetMap(raw));
     }
 }

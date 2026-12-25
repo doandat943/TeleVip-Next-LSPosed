@@ -5,6 +5,7 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.features.chats.ForumTopicsHelper;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
@@ -243,7 +244,7 @@ public class DeletedMessageStorage {
                     final boolean isTopics = (i == 1);
                     String query;
                     if (isTopics) {
-                        query = "SELECT data,mid,uid FROM messages_topics WHERE "
+                        query = "SELECT data,mid,uid,topic_id FROM messages_topics WHERE "
                                 + (dialogId == 0 ? "uid > 0" : ("uid = " + dialogId))
                                 + " AND mid IN (" + joinedIds + ");";
                     } else {
@@ -266,12 +267,13 @@ public class DeletedMessageStorage {
                                 int mid = cursor.intValue(1);
                                 long lastDialogId = cursor.longValue(2);
                                 boolean isChannelRow = isTopics ? (lastDialogId < 0L) : (cursor.intValue(3) != 0);
+                                long rowTopicId = isTopics ? cursor.longValue(3) : 0L;
 
                                 boolean disallowed = false;
-                                if (splitNonChannelScope
-                                        && !ShowDeletedMessages.shouldKeepNonChannelUid(lastDialogId, allowPrivate, allowGroups)) {
+                                if (!cfg.canDialogEverBeProtected(lastDialogId)) {
                                     disallowed = true;
-                                } else if (cfg.isDialogExcluded(lastDialogId)) {
+                                } else if (!cfg.isAllowlistMode() && splitNonChannelScope
+                                        && !ShowDeletedMessages.shouldKeepNonChannelUid(lastDialogId, allowPrivate, allowGroups)) {
                                     disallowed = true;
                                 }
 
@@ -287,7 +289,15 @@ public class DeletedMessageStorage {
                                 Object rawTlMsg = null;
                                 if (!disallowed) {
                                     rawTlMsg = tryDeserializeMessage(data);
-                                    if (cfg.ignoreBots && isBotMessage(account, lastDialogId, flags, rawTlMsg)) {
+                                    if (cfg.hasTopicRulesForDialog(lastDialogId)) {
+                                        long effectiveTopicId = rowTopicId > 0L
+                                                ? rowTopicId
+                                                : ForumTopicsHelper.extractTopicIdFromMessage(rawTlMsg, true);
+                                        if (!cfg.isTargetProtected(lastDialogId, effectiveTopicId)) {
+                                            disallowed = true;
+                                        }
+                                    }
+                                    if (!disallowed && cfg.ignoreBots && isBotMessage(account, lastDialogId, flags, rawTlMsg)) {
                                         disallowed = true;
                                     }
                                 }
@@ -463,7 +473,7 @@ public class DeletedMessageStorage {
 
         final int account = messagesStorage.getCurrentAccount();
         final DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
-        if (cfg.isDialogExcluded(dialogId)) return;
+        if (!cfg.canDialogEverBeProtected(dialogId)) return;
         final long nowMs = System.currentTimeMillis();
 
         postToStorage(messagesStorage, () -> {
@@ -485,7 +495,7 @@ public class DeletedMessageStorage {
                     final String table = i == 0 ? "messages_v2" : "messages_topics";
                     final boolean isTopics = (i == 1);
                     String query = (isTopics
-                            ? "SELECT data,mid FROM messages_topics WHERE uid = "
+                            ? "SELECT data,mid,topic_id FROM messages_topics WHERE uid = "
                             : "SELECT data,mid,is_channel FROM messages_v2 WHERE uid = ")
                             + dialogId + " AND mid > 0" + maxClause
                             + " ORDER BY mid DESC LIMIT " + MAX_REMOTE_WIPE_MARK_LIMIT + ";";
@@ -503,6 +513,7 @@ public class DeletedMessageStorage {
                             try {
                                 int mid = cursor.intValue(1);
                                 boolean isChannelRow = isTopics ? (dialogId < 0L) : (cursor.intValue(2) != 0);
+                                long rowTopicId = isTopics ? cursor.longValue(2) : 0L;
                                 if (isChannelRow) sawChannelRow = true;
 
                                 data.position(4);
@@ -515,7 +526,15 @@ public class DeletedMessageStorage {
                                 Object rawTlMsg = null;
                                 if (!disallowed) {
                                     rawTlMsg = tryDeserializeMessage(data);
-                                    if (cfg.ignoreBots && isBotMessage(account, dialogId, flags, rawTlMsg)) {
+                                    if (cfg.hasTopicRulesForDialog(dialogId)) {
+                                        long effectiveTopicId = rowTopicId > 0L
+                                                ? rowTopicId
+                                                : ForumTopicsHelper.extractTopicIdFromMessage(rawTlMsg, true);
+                                        if (!cfg.isTargetProtected(dialogId, effectiveTopicId)) {
+                                            disallowed = true;
+                                        }
+                                    }
+                                    if (!disallowed && cfg.ignoreBots && isBotMessage(account, dialogId, flags, rawTlMsg)) {
                                         disallowed = true;
                                     }
                                 }

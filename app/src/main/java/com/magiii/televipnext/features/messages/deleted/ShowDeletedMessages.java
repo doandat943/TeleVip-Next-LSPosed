@@ -462,8 +462,12 @@ public class ShowDeletedMessages {
     }
 
     private static boolean shouldKeepDialogByScope(MessagesController mc, long dialogId) {
-        if (dialogId == 0L || DeletedMessagesConfig.isDialogExcluded(dialogId)) {
+        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
+        if (dialogId == 0L || !cfg.canDialogEverBeProtected(dialogId)) {
             return false;
+        }
+        if (cfg.isAllowlistMode()) {
+            return true;
         }
         if (dialogId > 0L) {
             return isPrivateScopeEnabled();
@@ -472,8 +476,12 @@ public class ShowDeletedMessages {
     }
 
     private static boolean shouldKeepChannelUpdate(MessagesController mc, long channelId) {
-        if (DeletedMessagesConfig.isDialogExcluded(-channelId)) {
+        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
+        if (!cfg.canDialogEverBeProtected(-channelId)) {
             return false;
+        }
+        if (cfg.isAllowlistMode()) {
+            return true;
         }
         boolean groupsOn = isGroupsScopeEnabled();
         boolean channelsOn = isChannelsScopeEnabled();
@@ -563,7 +571,8 @@ public class ShowDeletedMessages {
 
             MessagesStorage ms = messagesController.getMessagesStorage();
             account = ms != null ? ms.getCurrentAccount() : account;
-            if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
+            boolean hasTopicRules = cfg.hasTopicRulesForDialog(-channelId);
+            if (!cfg.ignoreBots && !cfg.ignoreOwnMessages && !hasTopicRules) {
                 long nowMs = System.currentTimeMillis();
                 if (ids != null) {
                     for (Integer id : ids) {
@@ -582,10 +591,11 @@ public class ShowDeletedMessages {
         }
 
         if (updateDeleteMessages) {
-            boolean privOn = isPrivateScopeEnabled();
-            boolean grpOn = isGroupsScopeEnabled();
+            boolean allowlist = cfg.isAllowlistMode();
+            boolean privOn = allowlist || isPrivateScopeEnabled();
+            boolean grpOn = allowlist || isGroupsScopeEnabled();
             ArrayList<Integer> messages = new TLRPC.TL_updateDeleteMessages(item).getMessages();
-            if (!privOn && !grpOn) {
+            if ((!privOn && !grpOn) || (allowlist && cfg.allowedTargets.isEmpty())) {
                 allowLocalDeleteIds(resolveControllerAccountFromObj(messagesController.getMessagesControllerObject()), 0L, messages, 3000L);
                 return false;
             }
@@ -599,7 +609,7 @@ public class ShowDeletedMessages {
             ArrayList<Integer> passIds = new ArrayList<>();
             ArrayList<Integer> immediateRefreshIds = new ArrayList<>();
             long nowMs = System.currentTimeMillis();
-            boolean optimisticAllowed = !cfg.ignoreBots && !cfg.ignoreOwnMessages;
+            boolean optimisticAllowed = !cfg.ignoreBots && !cfg.ignoreOwnMessages && !allowlist;
 
             for (int id : messages) {
                 if (areAllIdsAllowed(account, 0L, Collections.singletonList(id))) {
@@ -607,7 +617,7 @@ public class ShowDeletedMessages {
                     continue;
                 }
                 Boolean isPrivate = classifyNonChannelMessage(messagesController, id);
-                boolean keep = shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
+                boolean keep = allowlist || shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
                 Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
                 long inMemDialogId = 0L;
                 boolean verifiedInMem = false;
@@ -617,7 +627,7 @@ public class ShowDeletedMessages {
                         TLRPC.Message owner = mo.getMessageOwner();
                         if (owner != null && owner.get_Message() != null) {
                             inMemDialogId = resolveDialogId(mo, owner.get_Message());
-                            if (inMemDialogId != 0L && cfg.isDialogExcluded(inMemDialogId)) {
+                            if (inMemDialogId != 0L && !cfg.isTargetProtected(inMemDialogId, 0L)) {
                                 keep = false;
                             } else if (cfg.ignoreOwnMessages && isOutgoingFlags(owner.getFlags())) {
                                 keep = false;
