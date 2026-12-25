@@ -256,6 +256,13 @@ public final class MessageObjectResolver {
             }
         }
 
+        if (!ctx.methodMap.containsKey("MessageObject#getMaxMessageTextWidth")) {
+            String maxTextWidth = resolveMaxMessageTextWidthMethod(ctx, scanner, msgObjDesc);
+            if (maxTextWidth != null) {
+                ctx.addMethod("MessageObject", "getMaxMessageTextWidth", maxTextWidth);
+            }
+        }
+
         if (!ctx.methodMap.containsKey("MessageObject#isOutOwner")) {
             String isOutOwner = resolveIsOutOwnerMethod(ctx, scanner, msgObjDesc);
             if (isOutOwner != null) {
@@ -595,6 +602,44 @@ public final class MessageObjectResolver {
             }
         }
         return largest != null ? largest.name : null;
+    }
+
+    private static String resolveMaxMessageTextWidthMethod(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        if (msgObjDesc == null) return null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && "getMaxMessageTextWidth".equals(m.name)) {
+                return m.name;
+            }
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && m.codeOff != 0 && m.usesString("telegram_background")) {
+                return m.name;
+            }
+        }
+        String genLayout = ctx.methodMap.get("MessageObject#generateLayout");
+        String tlUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        if (genLayout != null && tlUserDesc != null) {
+            Set<String> cands = new LinkedHashSet<>();
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgObjDesc, genLayout, new String[]{tlUserDesc}, msgObjDesc)) {
+                if ("I".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                    for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                        if (!m.isStatic && ref.name.equals(m.name) && "I".equals(m.returnDesc)
+                                && m.paramDescs.length == 0 && m.getInsnsSize() >= 200) {
+                            cands.add(m.name);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (cands.size() == 1) {
+                return cands.iterator().next();
+            }
+        }
+        return null;
     }
 
     private static String resolveIsOutOwnerMethod(

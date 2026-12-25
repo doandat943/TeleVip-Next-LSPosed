@@ -49,12 +49,20 @@ public final class BubbleLangDetector {
     }
 
     /**
-     * Evaluates whether the quick {@code 文A} bubble button should be shown, hidden, or deferred
-     * pending on-device neural language detection ({@link OfferDecision#PENDING}).
-     *
-     * @param cachedDetectedLang {@code null} when on-device detection has not yet completed for
-     *                           this text, {@code "und"} / {@code ""} when detection completed with
-     *                           no confident result, or an ISO-639 code.
+     * Returns {@code true} when {@code rawText} is eligible for the quick {@code 文A} bubble
+     * translate button (skips blank text, numbers, emoji-only text, URLs, and technical identifiers).
+     */
+    public static boolean isBubbleTextEligible(String rawText) {
+        if (TranslatorEngine.shouldSkipTranslation(rawText)) {
+            return false;
+        }
+        String stripped = stripUrls(rawText);
+        return !isNonTranslatableIdentifierStripped(stripped);
+    }
+
+    /**
+     * Evaluates whether the quick {@code 文A} bubble button should be shown or hidden without
+     * running language detection. Retained parameters remain for call-site compatibility.
      */
     public static OfferDecision evaluateOffer(
             TranslatorConfig.State state,
@@ -65,56 +73,7 @@ public final class BubbleLangDetector {
         if (state == null || !state.bubbleTranslateEnabled) {
             return OfferDecision.HIDE;
         }
-        if (TranslatorEngine.shouldSkipTranslation(rawText)) {
-            return OfferDecision.HIDE;
-        }
-        String stripped = stripUrls(rawText);
-        if (isNonTranslatableIdentifierStripped(stripped)) {
-            return OfferDecision.HIDE;
-        }
-        if (state.alwaysShowTranslate) {
-            return OfferDecision.OFFER;
-        }
-
-        String target = (resolvedTargetLang != null && !resolvedTargetLang.trim().isEmpty())
-                ? resolvedTargetLang
-                : state.targetLangOverride;
-        if (target == null || target.trim().isEmpty()) {
-            target = Locale.getDefault().getLanguage();
-        }
-        String normTarget = TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_GOOGLE, target);
-        String targetBase = toBaseLangCode(normTarget);
-        if (targetBase.isEmpty() || "und".equals(targetBase)) {
-            return OfferDecision.OFFER;
-        }
-
-        // Multilingual posts (e.g. English + Chinese + Arabic) carry a single Telegram originalLanguage;
-        // if substantial text in a foreign Unicode script is present, always offer translation immediately.
-        if (containsSubstantialForeignScriptStripped(stripped, targetBase)) {
-            return OfferDecision.OFFER;
-        }
-
-        // 1. Trust Telegram's own MLKit-populated originalLanguage when present
-        String origBase = toBaseLangCode(telegramOrigLang);
-        if (!origBase.isEmpty() && !"und".equals(origBase)) {
-            return origBase.equals(targetBase) ? OfferDecision.HIDE : OfferDecision.OFFER;
-        }
-
-        // 2. Synchronous fast path for unambiguous single-language Unicode scripts (ja/ko/zh/th/he/el)
-        String scriptLang = detectUnambiguousScriptStripped(stripped);
-        if (!scriptLang.isEmpty()) {
-            return scriptLang.equals(targetBase) ? OfferDecision.HIDE : OfferDecision.OFFER;
-        }
-
-        // 3. Cached result from OnDeviceLangDetector (Telegram MLKit / Android TextClassifier)
-        if (cachedDetectedLang == null) {
-            return OfferDecision.PENDING;
-        }
-        String cachedBase = toBaseLangCode(cachedDetectedLang);
-        if (cachedBase.isEmpty() || "und".equals(cachedBase)) {
-            return OfferDecision.OFFER;
-        }
-        return cachedBase.equals(targetBase) ? OfferDecision.HIDE : OfferDecision.OFFER;
+        return isBubbleTextEligible(rawText) ? OfferDecision.OFFER : OfferDecision.HIDE;
     }
 
     /**

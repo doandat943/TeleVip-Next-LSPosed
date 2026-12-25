@@ -92,6 +92,8 @@ public final class TranslatorSheet {
             UiOptionSpec.of("AlwaysShow", Keys.TranslatorAlwaysShow, Keys.TranslatorAlwaysShowDesc);
     private static final UiOptionSpec OPT_COMPOSE_BUTTON =
             UiOptionSpec.of("ComposeButton", Keys.TranslatorComposeButton, Keys.TranslatorComposeBtnDesc);
+    private static final UiOptionSpec OPT_OUTGOING_LANG =
+            UiOptionSpec.of("OutgoingLang", Keys.TranslatorBeforeSendLang);
     private static final UiOptionSpec OPT_LIVE_TEST =
             UiOptionSpec.of("LiveTest", Keys.TranslatorSectionTest);
 
@@ -103,6 +105,7 @@ public final class TranslatorSheet {
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
                     OPT_COMPOSE_BUTTON,
+                    OPT_OUTGOING_LANG,
                     OPT_BUBBLE_TRANSLATE,
                     OPT_BUBBLE_TRANSLATE_OUTGOING,
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
@@ -349,6 +352,33 @@ public final class TranslatorSheet {
                         working.showComposeTranslateButton = next;
                     },
                     persistBubbleStateAsync,
+                    true);
+            final TextView[] outgoingLangValRef = new TextView[1];
+            outgoingLangValRef[0] = ui.value(
+                    composeCard, OPT_OUTGOING_LANG,
+                    TranslatorConfig.getTargetLangLabel(
+                            TranslatorConfig.resolveDefaultOutgoingLang(working), "English"),
+                    () -> {
+                        sheet.hideKeyboard();
+                        flushCredentialEdits.run();
+                        AiLanguagePickerPage.push(
+                                activity, sheet, p, mediumTf, rtl,
+                                Translator.get(Keys.TranslatorBeforeSendLang),
+                                TranslatorConfig.resolveDefaultOutgoingLang(working),
+                                null,
+                                picked -> {
+                                    if (picked == null || picked.trim().isEmpty()) return;
+                                    working.outgoingTargetLang = picked.trim();
+                                    working.recentTargetLangs = TargetLanguageCatalog.updateRecentList(
+                                            working.recentTargetLangs,
+                                            working.outgoingTargetLang,
+                                            TargetLanguageCatalog.MAX_RECENT_LANGS);
+                                    outgoingLangValRef[0].setText(
+                                            TranslatorConfig.getTargetLangLabel(
+                                                    TranslatorConfig.resolveDefaultOutgoingLang(working), "English"));
+                                    persistBubbleStateAsync.run();
+                                });
+                    },
                     true);
 
             // =================================================================

@@ -9,15 +9,20 @@ import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
-import java.lang.ref.WeakReference;
-import java.util.Objects;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 /**
@@ -31,8 +36,11 @@ import java.util.WeakHashMap;
 public final class BubbleQuickTranslate {
 
     public static final String ACTION_ID = "quick_translate";
+    static final float NATIVE_SIDE_BUTTON_RESERVE_DP = 14f;
+    static final float MIN_ADJUSTED_TEXT_WIDTH_DP = 120f;
 
     private static volatile boolean initialized = false;
+    private static volatile boolean maxWidthHooked = false;
     private static DrawResources drawResources;
     // UI-thread-only eligibility cache keyed by live ChatMessageCell so onDrawOverlays does 0 reflection/regex per frame.
     private static final WeakHashMap<View, EvalCache> EVAL_CACHE = new WeakHashMap<>();
@@ -41,17 +49,9 @@ public final class BubbleQuickTranslate {
         Object cellMsgObj;
         Object targetMsgObj;
         Object tlMsg;
-        int account;
-        long dialogId;
         int configStamp;
         String msgKey;
         boolean privacyAllowed;
-        String rawText;
-        String textKey;
-        String origLang;
-        String detectedLang;
-        String targetLang;
-        boolean pendingDetect;
         boolean textEligible;
         boolean voiceTranscriptionReady;
         int voiceTranscriptionHash;
@@ -63,6 +63,176 @@ public final class BubbleQuickTranslate {
         if (initialized) return;
         initialized = true;
         MessageBubblePipeline.registerSideButton(createAction());
+        installMaxWidthHook();
+    }
+
+    static int adjustMaxMessageTextWidth(int origWidthPx, int reservePx, int minWidthPx) {
+        if (origWidthPx <= 0 || reservePx <= 0) {
+            return origWidthPx;
+        }
+        int floor = Math.min(origWidthPx, Math.max(0, minWidthPx));
+        return Math.max(floor, origWidthPx - reservePx);
+    }
+
+    static int clampCellLayoutWidth(int origWidthPx, int maxTextWidthPx) {
+        if (origWidthPx <= 0 || maxTextWidthPx <= 0) {
+            return origWidthPx;
+        }
+        return Math.min(origWidthPx, maxTextWidthPx);
+    }
+
+    static boolean shouldReserveSideButtonWidth(
+            TranslatorConfig.State state,
+            boolean isOutgoing,
+            boolean nativeShareAlreadyReserved,
+            boolean privacyAllowed,
+            String rawText) {
+        if (state == null || !state.bubbleTranslateEnabled) {
+            return false;
+        }
+        if (isOutgoing && !state.bubbleTranslateOutgoing) {
+            return false;
+        }
+        if (nativeShareAlreadyReserved || !privacyAllowed) {
+            return false;
+        }
+        return BubbleLangDetector.isBubbleTextEligible(rawText);
+    }
+
+    private static boolean isEligibleForWidthReserve(
+            TranslatorConfig.State state,
+            Object msgObj,
+            Method needShareM,
+            boolean hasValidNeedShare) {
+        if (state == null || !state.bubbleTranslateEnabled || msgObj == null) return false;
+        Object tlMsg = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+        if (tlMsg == null) return false;
+        boolean isOutgoing = MessageBubblePipeline.isMessageOutgoing(msgObj);
+        if (isOutgoing && !state.bubbleTranslateOutgoing) return false;
+        boolean nativeReserved = false;
+        if (!isOutgoing && hasValidNeedShare) {
+            try {
+                nativeReserved = Boolean.TRUE.equals(needShareM.invoke(msgObj));
+            } catch (Throwable ignored) {}
+        }
+        if (nativeReserved) return false;
+        int account = TranslatorHooks.extractMessageAccount(msgObj);
+        long dialogId = MessageObject.resolveDialogId(msgObj, tlMsg);
+        boolean privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
+        if (!privacyAllowed) return false;
+        String rawText = MessageObject.extractText(msgObj);
+        return shouldReserveSideButtonWidth(state, isOutgoing, false, true, rawText);
+    }
+
+    private static int resolveClampedTextWidthPx(
+            TranslatorConfig.State state,
+            Object msgObj,
+            Method maxWidthM,
+            Method needShareM,
+            boolean hasValidNeedShare) {
+        if (!isEligibleForWidthReserve(state, msgObj, needShareM, hasValidNeedShare)) {
+            return 0;
+        }
+        try {
+            Object res = maxWidthM.invoke(msgObj);
+            if (res instanceof Integer) {
+                int w = (Integer) res;
+                return w > 0 ? w : 0;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    private static void installMaxWidthHook() {
+        if (maxWidthHooked) return;
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (msgObjCls == null) return;
+        final Method maxWidthM = MappedReflect.resolveMethodInHierarchy(
+                msgObjCls, "MessageObject", "getMaxMessageTextWidth");
+        if (maxWidthM == null || maxWidthM.getReturnType() != int.class) {
+            return;
+        }
+        final Method needShareM = MappedReflect.resolveMethodInHierarchy(
+                msgObjCls, "MessageObject", "needDrawShareButton");
+        final boolean hasValidNeedShare = needShareM != null && needShareM.getReturnType() == boolean.class;
+        maxWidthHooked = true;
+        HMethod.hookMethod(maxWidthM, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                TranslatorConfig.State state = TranslatorConfig.getState();
+                if (state == null || !state.bubbleTranslateEnabled) return;
+                Object res = param.getResult();
+                if (!(res instanceof Integer)) return;
+                int origWidth = (Integer) res;
+                if (origWidth <= 0) return;
+                if (!isEligibleForWidthReserve(state, param.thisObject, needShareM, hasValidNeedShare)) {
+                    return;
+                }
+                Context ctx = HostApplicationContext.getApplicationContext();
+                int reservePx = Math.round(MessageBubblePipeline.dpf(ctx, NATIVE_SIDE_BUTTON_RESERVE_DP));
+                int minWidthPx = Math.round(MessageBubblePipeline.dpf(ctx, MIN_ADJUSTED_TEXT_WIDTH_DP));
+                int adjusted = adjustMaxMessageTextWidth(origWidth, reservePx, minWidthPx);
+                if (adjusted != origWidth) {
+                    param.setResult(adjusted);
+                }
+            }
+        });
+
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+
+        Method maxNameM = MappedReflect.resolveMethodInHierarchy(
+                cellCls, "ChatMessageCell", "getMaxNameWidth");
+        if (maxNameM != null && maxNameM.getReturnType() == int.class) {
+            HMethod.hookMethod(maxNameM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    TranslatorConfig.State state = TranslatorConfig.getState();
+                    if (state == null || !state.bubbleTranslateEnabled) return;
+                    Object res = param.getResult();
+                    if (!(res instanceof Integer)) return;
+                    int origWidth = (Integer) res;
+                    Object cell = param.thisObject;
+                    if (origWidth <= 0 || cell == null) return;
+                    if (MappedReflect.getObject(cell, "ChatMessageCell", "currentMessagesGroup") != null) return;
+                    Object msgObj = MappedReflect.getObject(cell, "ChatMessageCell", "currentMessageObject");
+                    if (msgObj == null) return;
+                    if (MappedReflect.getObject(msgObj, "MessageObject", "caption") != null) return;
+                    int maxTextW = resolveClampedTextWidthPx(
+                            state, msgObj, maxWidthM, needShareM, hasValidNeedShare);
+                    int clamped = clampCellLayoutWidth(origWidth, maxTextW);
+                    if (clamped != origWidth) {
+                        param.setResult(clamped);
+                    }
+                }
+            });
+        }
+
+        Method calcBgM = MappedReflect.resolveMethodInHierarchy(
+                cellCls, "ChatMessageCell", "calcBackgroundWidth",
+                int.class, int.class, int.class);
+        if (calcBgM != null) {
+            HMethod.hookMethod(calcBgM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    TranslatorConfig.State state = TranslatorConfig.getState();
+                    if (state == null || !state.bubbleTranslateEnabled) return;
+                    if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
+                    int origMaxWidth = (Integer) param.args[0];
+                    Object cell = param.thisObject;
+                    if (origMaxWidth <= 0 || cell == null) return;
+                    if (MappedReflect.getObject(cell, "ChatMessageCell", "currentMessagesGroup") != null) return;
+                    Object msgObj = MappedReflect.getObject(cell, "ChatMessageCell", "currentMessageObject");
+                    if (msgObj == null) return;
+                    int maxTextW = resolveClampedTextWidthPx(
+                            state, msgObj, maxWidthM, needShareM, hasValidNeedShare);
+                    int clamped = clampCellLayoutWidth(origMaxWidth, maxTextW);
+                    if (clamped != origMaxWidth) {
+                        param.args[0] = clamped;
+                    }
+                }
+            });
+        }
     }
 
     static BubbleSideButton.Action createAction() {
@@ -107,23 +277,15 @@ public final class BubbleQuickTranslate {
                     boolean outgoingBlocked = MessageBubblePipeline.isMessageOutgoing(targetMsgObj)
                             && !state.bubbleTranslateOutgoing;
                     Object tlMsg = null;
-                    int account = 0;
-                    long dialogId = 0L;
                     String msgKey = null;
                     boolean privacyAllowed = false;
-                    String rawText = "";
-                    String textKey = "";
-                    String origLang = null;
-                    String detectedLang = null;
-                    String targetLang = null;
-                    boolean pendingDetect = false;
                     boolean textEligible = false;
                     boolean voiceReady = false;
                     int voiceHash = 0;
                     if (!outgoingBlocked) {
                         tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
-                        account = TranslatorHooks.extractMessageAccount(targetMsgObj);
-                        dialogId = MessageObject.resolveDialogId(targetMsgObj, tlMsg);
+                        int account = TranslatorHooks.extractMessageAccount(targetMsgObj);
+                        long dialogId = MessageObject.resolveDialogId(targetMsgObj, tlMsg);
                         int msgId = tlMsg != null ? MappedReflect.getInt(tlMsg, "TLRPC$Message", "id") : 0;
                         msgKey = (dialogId != 0L && msgId != 0)
                                 ? (account + ":" + dialogId + ":" + msgId) : null;
@@ -131,36 +293,17 @@ public final class BubbleQuickTranslate {
                         if (privacyAllowed) {
                             voiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
                             voiceHash = voiceReady ? MessageObject.extractVoiceTranscriptionText(tlMsg).hashCode() : 0;
-                            rawText = MessageObject.extractText(targetMsgObj);
-                            textKey = BubbleLangDetector.normalizeForDetectionKey(rawText);
-                            origLang = (!voiceReady && tlMsg != null)
-                                    ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
-                            detectedLang = textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(textKey);
-                            targetLang = TranslatorHooks.resolveBubbleTargetLangCached(account, dialogId, state, configStamp);
-                            BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
-                                    state, rawText, origLang, detectedLang, targetLang);
-                            textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
-                            pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
-                            if (pendingDetect && cell != null && !textKey.isEmpty()) {
-                                requestOnDeviceDetection(cell, textKey);
-                            }
+                            textEligible = BubbleLangDetector.isBubbleTextEligible(
+                                    MessageObject.extractText(targetMsgObj));
                         }
                     }
                     if (cache != null) {
                         cache.cellMsgObj = rawMsgObj;
                         cache.targetMsgObj = targetMsgObj;
                         cache.tlMsg = tlMsg;
-                        cache.account = account;
-                        cache.dialogId = dialogId;
                         cache.configStamp = configStamp;
                         cache.msgKey = msgKey;
                         cache.privacyAllowed = privacyAllowed;
-                        cache.rawText = rawText;
-                        cache.textKey = textKey;
-                        cache.origLang = origLang;
-                        cache.detectedLang = detectedLang;
-                        cache.targetLang = targetLang;
-                        cache.pendingDetect = pendingDetect;
                         cache.textEligible = textEligible;
                         cache.voiceTranscriptionReady = voiceReady;
                         cache.voiceTranscriptionHash = voiceHash;
@@ -179,43 +322,8 @@ public final class BubbleQuickTranslate {
                             || curVoiceHash != cache.voiceTranscriptionHash) {
                         cache.voiceTranscriptionReady = curVoiceReady;
                         cache.voiceTranscriptionHash = curVoiceHash;
-                        cache.rawText = MessageObject.extractText(targetMsgObj);
-                        cache.textKey = BubbleLangDetector.normalizeForDetectionKey(cache.rawText);
-                        cache.origLang = (!curVoiceReady && cache.tlMsg != null)
-                                ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage") : null;
-                        cache.detectedLang = cache.textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(cache.textKey);
-                        cache.targetLang = TranslatorHooks.resolveBubbleTargetLangCached(
-                                cache.account, cache.dialogId, state, configStamp);
-                        BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
-                                state, cache.rawText, cache.origLang, cache.detectedLang, cache.targetLang);
-                        cache.textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
-                        cache.pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
-                        if (cache.pendingDetect && !cache.textKey.isEmpty()) {
-                            requestOnDeviceDetection(cell, cache.textKey);
-                        }
-                    } else {
-                        String curOrigLang = (!cache.voiceTranscriptionReady && cache.origLang == null && cache.tlMsg != null)
-                                ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage")
-                                : (cache.voiceTranscriptionReady ? null : cache.origLang);
-                        String curTargetLang = TranslatorHooks.resolveBubbleTargetLangCached(
-                                cache.account, cache.dialogId, state, configStamp);
-                        String curDetectedLang = (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty())
-                                ? OnDeviceLangDetector.peekCached(cache.textKey)
-                                : cache.detectedLang;
-                        if (!Objects.equals(curOrigLang, cache.origLang)
-                                || !Objects.equals(curTargetLang, cache.targetLang)
-                                || !Objects.equals(curDetectedLang, cache.detectedLang)) {
-                            cache.origLang = curOrigLang;
-                            cache.targetLang = curTargetLang;
-                            cache.detectedLang = curDetectedLang;
-                            BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
-                                    state, cache.rawText, curOrigLang, curDetectedLang, curTargetLang);
-                            cache.textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
-                            cache.pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
-                            if (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty()) {
-                                requestOnDeviceDetection(cell, cache.textKey);
-                            }
-                        }
+                        cache.textEligible = BubbleLangDetector.isBubbleTextEligible(
+                                MessageObject.extractText(targetMsgObj));
                     }
                 }
 
@@ -258,17 +366,6 @@ public final class BubbleQuickTranslate {
                 TranslatorHooks.openDeepTranslateSheet(cell, targetMsgObj);
             }
         };
-    }
-
-    private static void requestOnDeviceDetection(View cell, String textKey) {
-        if (cell == null || textKey == null || textKey.isEmpty()) return;
-        final WeakReference<View> cellRef = new WeakReference<>(cell);
-        OnDeviceLangDetector.requestDetect(cell.getContext(), textKey, () -> {
-            View live = cellRef.get();
-            if (live != null && live.isAttachedToWindow()) {
-                MessageBubblePipeline.invalidateCellWithParent(live);
-            }
-        });
     }
 
     private static void drawTranslateIcon(

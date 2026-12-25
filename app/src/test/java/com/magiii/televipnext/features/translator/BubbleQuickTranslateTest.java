@@ -98,7 +98,7 @@ public class BubbleQuickTranslateTest {
     }
 
     @Test
-    public void evaluateOffer_handlesTelegramOrigLangUnambiguousScriptsAndPendingNeuralDetect() {
+    public void evaluateOffer_offersEligibleTextImmediatelyWithoutLanguageDetection() {
         State st = new State();
         st.bubbleTranslateEnabled = false;
         assertEquals(BubbleLangDetector.OfferDecision.HIDE,
@@ -125,51 +125,59 @@ public class BubbleQuickTranslateTest {
         assertEquals(BubbleLangDetector.OfferDecision.HIDE,
                 BubbleLangDetector.evaluateOffer(st, "/start", "", null, "vi"));
 
-        // Unambiguous scripts resolve immediately without waiting for neural detection
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
+        // Eligible text is offered immediately regardless of Telegram originalLanguage, script, or target language
+        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "你好世界", "", null, "zh-CN"));
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
-                BubbleLangDetector.evaluateOffer(st, "你好世界", "", null, "zh-TW"));
         assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "你好世界", "", null, "en"));
-
-        // Telegram originalLanguage resolves immediately
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
+        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "Some random text", "vi", null, "vi"));
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
+        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "The weather is nice today", "en", null, "en-US"));
         assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, "The weather is nice today", "fr", null, "en"));
-
-        // Same-script text without originalLanguage returns PENDING until OnDeviceLangDetector resolves
-        assertEquals(BubbleLangDetector.OfferDecision.PENDING,
                 BubbleLangDetector.evaluateOffer(st, "Ok send me", "", null, "en"));
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
+        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "Ok send me", "", "en", "en"));
         assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, "Ok send me", "", "en", "vi"));
-        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, "En iyisi kendi grubumda kalsın", "", "tr", "en"));
-        // Once neural detector completes with "und", offer button rather than suppressing forever
-        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "ok", "und", "und", "en"));
+        assertTrue(BubbleLangDetector.isBubbleTextEligible("Xin chào mọi người"));
+        assertFalse(BubbleLangDetector.isBubbleTextEligible("https://t.me/televipnext"));
+        assertFalse(BubbleLangDetector.isBubbleTextEligible("ChangeDPI_GZ.zip"));
+    }
 
-        // Multilingual posts containing foreign Unicode scripts stay OFFER immediately even if origLang == target
-        String multilingualPost = "Re: TeleVIP 2.2.0 — Faster Premium sign-in.\n"
-                + "中文: Re: TeleVIP 2.2.0 — 迄今最流畅的版本!\n"
-                + "العربية: أسرع إصدار حتى الآن\n"
-                + "Trusted seller in China: @FogSourcebot (https://t.me/FogSourcebot)";
-        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, multilingualPost, "en", null, "en"));
-        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, multilingualPost, "zh", null, "zh"));
+    @Test
+    public void maxMessageTextWidthReservation_guardsEligibilityAndNeverInflatesNarrowWidth() {
+        assertEquals(600, BubbleQuickTranslate.adjustMaxMessageTextWidth(600, 0, 360));
+        assertEquals(558, BubbleQuickTranslate.adjustMaxMessageTextWidth(600, 42, 360));
+        assertEquals(360, BubbleQuickTranslate.adjustMaxMessageTextWidth(380, 42, 360));
+        assertEquals(240, BubbleQuickTranslate.adjustMaxMessageTextWidth(240, 42, 360));
+        assertEquals(0, BubbleQuickTranslate.adjustMaxMessageTextWidth(0, 42, 360));
 
-        // Always Show Translate offers button even for same-language prose, still skips technical identifiers
-        st.alwaysShowTranslate = true;
-        assertEquals(BubbleLangDetector.OfferDecision.OFFER,
-                BubbleLangDetector.evaluateOffer(st, "The weather is nice today", "en", null, "en-US"));
-        assertEquals(BubbleLangDetector.OfferDecision.HIDE,
-                BubbleLangDetector.evaluateOffer(st, "ChangeDPI_GZ.zip", "", null, "en"));
+        State st = new State();
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, false, true, "Hello world"));
+
+        st.bubbleTranslateEnabled = true;
+        st.bubbleTranslateOutgoing = false;
+        assertTrue(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, false, true, "Hello world"));
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, true, false, true, "Hello world"));
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, true, true, "Hello world"));
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, false, false, "Hello world"));
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, false, true, "https://t.me/test"));
+        assertFalse(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, false, false, true, "   "));
+
+        st.bubbleTranslateOutgoing = true;
+        assertTrue(BubbleQuickTranslate.shouldReserveSideButtonWidth(st, true, false, true, "Hello world"));
+    }
+
+    @Test
+    public void clampCellLayoutWidth_clampsWiderWidthWithoutInflatingNarrowOrInvalidWidths() {
+        assertEquals(715, BubbleQuickTranslate.clampCellLayoutWidth(775, 715));
+        assertEquals(500, BubbleQuickTranslate.clampCellLayoutWidth(500, 715));
+        assertEquals(715, BubbleQuickTranslate.clampCellLayoutWidth(715, 715));
+        assertEquals(0, BubbleQuickTranslate.clampCellLayoutWidth(0, 715));
+        assertEquals(-10, BubbleQuickTranslate.clampCellLayoutWidth(-10, 715));
+        assertEquals(775, BubbleQuickTranslate.clampCellLayoutWidth(775, 0));
+        assertEquals(775, BubbleQuickTranslate.clampCellLayoutWidth(775, -1));
     }
 
     @Test

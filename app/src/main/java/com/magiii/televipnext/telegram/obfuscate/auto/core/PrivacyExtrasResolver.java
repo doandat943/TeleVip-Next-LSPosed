@@ -451,6 +451,99 @@ public final class PrivacyExtrasResolver {
                 ctx.addMethod("ChatMessageCell", "checkNeedDrawShareButton", shareM);
             }
 
+            if (msgObjDesc != null && !ctx.methodMap.containsKey("MessageObject#needDrawShareButton")) {
+                String needShareM = MappingContext.hasZeroArgMethodNamed(scanner, msgObjDesc, "needDrawShareButton")
+                        ? "needDrawShareButton" : null;
+                if (needShareM == null && shareM != null) {
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            chatCellDesc, shareM, new String[]{msgObjDesc}, msgObjDesc)) {
+                        if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 0) {
+                            needShareM = mr.name;
+                        }
+                    }
+                }
+                if (needShareM != null) {
+                    ctx.addMethod("MessageObject", "needDrawShareButton", needShareM);
+                }
+            }
+
+            if (!ctx.methodMap.containsKey("ChatMessageCell#getMaxNameWidth")) {
+                String maxNameM = MappingContext.hasZeroArgMethodNamed(scanner, chatCellDesc, "getMaxNameWidth")
+                        ? "getMaxNameWidth" : null;
+                if (maxNameM == null && shareM != null && msgObjDesc != null) {
+                    String groupF = ctx.fieldMap.get("ChatMessageCell#currentMessagesGroup");
+                    List<String> allCands = new ArrayList<>();
+                    List<String> groupCands = new ArrayList<>();
+                    for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                        if (m.isStatic || m.codeOff == 0 || !"I".equals(m.returnDesc)
+                                || m.paramDescs.length != 0 || m.getInsnsSize() < 250) {
+                            continue;
+                        }
+                        boolean callsShare = false;
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                chatCellDesc, m.name, m.paramDescs, chatCellDesc)) {
+                            if (shareM.equals(mr.name) && mr.paramDescs.length == 1
+                                    && msgObjDesc.equals(mr.paramDescs[0])) {
+                                callsShare = true;
+                                break;
+                            }
+                        }
+                        if (!callsShare) continue;
+                        allCands.add(m.name);
+                        if (groupF != null && m.readsFieldNamed(groupF)) {
+                            groupCands.add(m.name);
+                        }
+                    }
+                    if (groupCands.size() == 1) {
+                        maxNameM = groupCands.get(0);
+                    } else if (allCands.size() == 1) {
+                        maxNameM = allCands.get(0);
+                    }
+                }
+                if (maxNameM != null) {
+                    ctx.addMethod("ChatMessageCell", "getMaxNameWidth", maxNameM);
+                }
+            }
+
+            if (!ctx.methodMap.containsKey("ChatMessageCell#calcBackgroundWidth")) {
+                String calcBgM = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && "calcBackgroundWidth".equals(m.name)
+                            && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                            && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                            && "I".equals(m.paramDescs[2])) {
+                        calcBgM = m.name;
+                        break;
+                    }
+                }
+                if (calcBgM == null) {
+                    String timeWF = ctx.fieldMap.get("ChatMessageCell#timeWidth");
+                    List<String> allCands = new ArrayList<>();
+                    List<String> timeCands = new ArrayList<>();
+                    for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                        if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)
+                                || m.paramDescs.length != 3
+                                || !"I".equals(m.paramDescs[0]) || !"I".equals(m.paramDescs[1])
+                                || !"I".equals(m.paramDescs[2])
+                                || m.getInsnsSize() < 250) {
+                            continue;
+                        }
+                        allCands.add(m.name);
+                        if (timeWF != null && m.readsFieldNamed(timeWF)) {
+                            timeCands.add(m.name);
+                        }
+                    }
+                    if (timeCands.size() == 1) {
+                        calcBgM = timeCands.get(0);
+                    } else if (allCands.size() == 1) {
+                        calcBgM = allCands.get(0);
+                    }
+                }
+                if (calcBgM != null) {
+                    ctx.addMethod("ChatMessageCell", "calcBackgroundWidth", calcBgM);
+                }
+            }
+
             String drawReactM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawReactionsLayout")
                     ? "drawReactionsLayout" : null;
             if (drawReactM == null) {

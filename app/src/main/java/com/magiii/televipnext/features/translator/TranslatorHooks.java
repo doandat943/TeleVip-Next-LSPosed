@@ -389,6 +389,7 @@ public final class TranslatorHooks {
     private static void onConfigChanged() {
         TranslatorEngine.clearCache();
         syncActiveHooks();
+        MainThread.post(ComposeTranslateHooks::refreshAllComposerBadges);
     }
 
     private static void syncActiveHooks() {

@@ -133,12 +133,12 @@ public class Wave4RuntimePerfTest {
                 BubbleLangDetector.OfferDecision.HIDE,
                 BubbleLangDetector.evaluateOffer(state, "https://example.com/a/b", "", "", "en"));
 
-        // Plain English vs text containing English + URL
+        // Plain English vs text containing English + URL (both offered immediately without language gating)
         assertEquals(
                 BubbleLangDetector.evaluateOffer(state, "Hello world from Paris", "en", null, "en"),
                 BubbleLangDetector.evaluateOffer(state, "Hello https://example.com world from Paris", "en", null, "en"));
         assertEquals(
-                BubbleLangDetector.OfferDecision.HIDE,
+                BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(state, "Hello https://example.com world from Paris", "en", null, "en"));
 
         // Foreign Japanese script with URL should still offer immediately
@@ -146,9 +146,9 @@ public class Wave4RuntimePerfTest {
                 BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(state, "こんにちは https://example.com 世界", "", null, "en"));
 
-        // Ambiguous Latin without origLang/cachedLang returns PENDING even with URL
+        // Latin text without origLang/cachedLang offers immediately with URL (no PENDING)
         assertEquals(
-                BubbleLangDetector.OfferDecision.PENDING,
+                BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(state, "Bonjour tout le monde https://example.com", "", null, "en"));
     }
 

@@ -64,6 +64,7 @@ public final class TranslatorConfig {
         public String provider = PROVIDER_GOOGLE;
         public boolean autoFallback = true;
         public String targetLangOverride = "";
+        public String outgoingTargetLang = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
         public String aiPrompt = "";
@@ -104,6 +105,7 @@ public final class TranslatorConfig {
             s.provider = provider;
             s.autoFallback = autoFallback;
             s.targetLangOverride = targetLangOverride;
+            s.outgoingTargetLang = outgoingTargetLang;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;
             s.aiPrompt = aiPrompt;
@@ -124,6 +126,7 @@ public final class TranslatorConfig {
             schemaVersion = SCHEMA_VERSION;
             provider = normalizeProvider(provider);
             targetLangOverride = safeTrim(targetLangOverride);
+            outgoingTargetLang = safeTrim(outgoingTargetLang);
             deeplApiKey = safeTrim(deeplApiKey);
             deeplCustomUrl = safeTrim(deeplCustomUrl);
             aiPrompt = safeTrim(aiPrompt);
@@ -232,6 +235,13 @@ public final class TranslatorConfig {
             default:
                 return "Google";
         }
+    }
+
+    public static String resolveDefaultOutgoingLang(State state) {
+        if (state != null && state.outgoingTargetLang != null && !state.outgoingTargetLang.trim().isEmpty()) {
+            return state.outgoingTargetLang.trim();
+        }
+        return "en";
     }
 
     public static String getTargetLangLabel(String code, String autoLabel) {

@@ -355,6 +355,9 @@ public final class ComposeTranslateHooks {
                 if (!draft.inLang.isEmpty()) {
                     nextGlobal.targetLangOverride = draft.inLang;
                 }
+                if (!draft.lang.isEmpty()) {
+                    nextGlobal.outgoingTargetLang = draft.lang;
+                }
                 TranslatorConfig.saveState(nextGlobal);
                 AiModelRef ref = draft.getAiModelRef();
                 if (ref != null) {
@@ -362,6 +365,7 @@ public final class ComposeTranslateHooks {
                 }
                 draft.provider = "";
                 draft.inLang = "";
+                draft.lang = "";
                 draft.setAiModelRef(null);
                 persistDraft.run();
                 sheet.showToast(Translator.get(Keys.TranslatorChatSavedDefaultToast), false);
@@ -451,17 +455,28 @@ public final class ComposeTranslateHooks {
                         }));
                 inLangGroup.addView(inMoreChip);
 
+                String globalOutCode = TranslatorConfig.resolveDefaultOutgoingLang(globalSt);
+                String globalOutLbl = TranslatorConfig.getTargetLangLabel(globalOutCode, globalOutCode);
                 String effOut = ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, globalSt);
                 draftRow.setText(Translator.get(Keys.CommonLabelParen,
                         Translator.get(draftActionKey), effOut.toUpperCase(Locale.US)));
                 outLangGroup.removeAllViews();
+                TextView outDefaultChip = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf,
+                        Translator.get(Keys.AiInheritDefault) + " (" + globalOutLbl + ")",
+                        draft.lang.isEmpty());
+                outDefaultChip.setOnClickListener(v -> {
+                    draft.lang = "";
+                    persistDraft.run();
+                });
+                outLangGroup.addView(outDefaultChip);
                 List<String> outQuickCodes = TargetLanguageCatalog.resolveQuickLangCodes(
                         globalSt.recentTargetLangs, uiLangCode, deviceLangCode,
-                        globalSt.targetLangOverride, effOut,
+                        globalOutCode, effOut,
                         TargetLanguageCatalog.DEFAULT_MAX_QUICK_CHIPS);
-                String canonicalOut = TargetLanguageCatalog.canonicalizeCode(effOut);
+                String canonicalOut = TargetLanguageCatalog.canonicalizeCode(draft.lang);
                 for (String code : outQuickCodes) {
-                    boolean sel = !canonicalOut.isEmpty() && code.equalsIgnoreCase(canonicalOut);
+                    boolean sel = !draft.lang.isEmpty() && !canonicalOut.isEmpty() && code.equalsIgnoreCase(canonicalOut);
                     TextView ch = UiSheetComponents.createSelectChip(
                             activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), sel);
                     ch.setOnClickListener(v -> {
@@ -476,20 +491,18 @@ public final class ComposeTranslateHooks {
                 outMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
                         activity, sheet, p, mediumTf, rtl,
                         Translator.get(Keys.TranslatorBeforeSendLang),
-                        ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, TranslatorConfig.getState()),
-                        null,
+                        draft.lang,
+                        Translator.get(Keys.AiInheritDefault),
                         picked -> {
-                            if (picked != null && !picked.isEmpty()) {
-                                draft.lang = picked;
-                                persistDraft.run();
-                            }
+                            draft.lang = picked != null ? picked : "";
+                            persistDraft.run();
                         }));
                 outLangGroup.addView(outMoreChip);
 
                 boolean hasAnyOverride = !draft.isEmpty();
                 resetBtn.setEnabled(hasAnyOverride);
                 resetBtn.setAlpha(hasAnyOverride ? 1f : 0.45f);
-                boolean canPromote = draft.hasIncomingOrEngineOverride();
+                boolean canPromote = !draft.isEmpty();
                 saveGlobalBtn.setEnabled(canPromote);
                 saveGlobalBtn.setAlpha(canPromote ? 1f : 0.45f);
             };
@@ -1263,6 +1276,18 @@ public final class ComposeTranslateHooks {
                     }
                 }
             });
+        }
+    }
+
+    public static void refreshAllComposerBadges() {
+        java.util.List<ComposerBinding> all;
+        synchronized (COMPOSER_BINDINGS) {
+            all = new java.util.ArrayList<>(COMPOSER_BINDINGS.values());
+        }
+        for (ComposerBinding b : all) {
+            if (b != null) {
+                b.requestSync();
+            }
         }
     }
 

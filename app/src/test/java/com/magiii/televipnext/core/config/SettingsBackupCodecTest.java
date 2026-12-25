@@ -115,6 +115,7 @@ public class SettingsBackupCodecTest {
         tr.enabled = true;
         tr.provider = TranslatorConfig.PROVIDER_AI;
         tr.targetLangOverride = "vi";
+        tr.outgoingTargetLang = "ja";
         tr.deeplApiKey = "deepl-super-secret-key:fx";
         prefs.put(Keys.Translator, true);
         prefs.put(Keys.TranslatorData, GSON.toJson(tr));
@@ -189,6 +190,8 @@ public class SettingsBackupCodecTest {
         assertNotNull(parsed.translator);
         assertTrue(parsed.translator.enabled);
         assertEquals(TranslatorConfig.PROVIDER_AI, parsed.translator.provider);
+        assertEquals("vi", parsed.translator.targetLangOverride);
+        assertEquals("ja", parsed.translator.outgoingTargetLang);
         assertEquals("", parsed.translator.deeplApiKey);
 
         // Export with includeApiKeys = true preserves keys & marks hasApiKeys

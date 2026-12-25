@@ -83,4 +83,24 @@ public class ChatTranslatePrefsTest {
         assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, out.provider);
         assertEquals("vi", out.inLang);
     }
+
+    @Test
+    public void outgoingLangDefaultsIndependentlyFromIncomingTargetLangOverride() {
+        TranslatorConfig.State base = new TranslatorConfig.State();
+        base.targetLangOverride = "vi";
+        base.outgoingTargetLang = "";
+
+        assertEquals("en", TranslatorConfig.resolveDefaultOutgoingLang(base));
+        assertEquals("en", ChatTranslatePrefs.resolveOutgoingLang(0, 0L, base));
+        assertEquals("vi", ChatTranslatePrefs.resolveIncomingLang(0, 0L, base));
+
+        base.outgoingTargetLang = "ja";
+        assertEquals("ja", TranslatorConfig.resolveDefaultOutgoingLang(base));
+        assertEquals("ja", ChatTranslatePrefs.resolveOutgoingLang(0, 0L, base));
+        assertEquals("vi", ChatTranslatePrefs.resolveIncomingLang(0, 0L, base));
+
+        TranslatorConfig.State copied = base.copy();
+        assertEquals("ja", copied.outgoingTargetLang);
+        assertEquals("vi", copied.targetLangOverride);
+    }
 }

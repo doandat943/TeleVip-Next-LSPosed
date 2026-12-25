@@ -1168,6 +1168,7 @@ public final class SettingsBackupCodec {
         obj.addProperty("provider", state.provider);
         obj.addProperty("auto_fallback", state.autoFallback);
         obj.addProperty("target_lang_override", state.targetLangOverride);
+        obj.addProperty("outgoing_target_lang", state.outgoingTargetLang);
         obj.addProperty("deepl_custom_url", state.deeplCustomUrl);
         obj.addProperty("ai_prompt", state.aiPrompt);
         obj.addProperty("bilingual_mode", state.bilingualMode);
@@ -1192,6 +1193,7 @@ public final class SettingsBackupCodec {
         s.provider = getString(obj, "provider", TranslatorConfig.PROVIDER_GOOGLE);
         s.autoFallback = getBoolean(obj, "auto_fallback", true);
         s.targetLangOverride = getString(obj, "target_lang_override", "");
+        s.outgoingTargetLang = getString(obj, "outgoing_target_lang", "");
         s.deeplCustomUrl = getString(obj, "deepl_custom_url", "");
         s.aiPrompt = getString(obj, "ai_prompt", "");
         s.bilingualMode = getBoolean(obj, "bilingual_mode", false);

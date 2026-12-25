@@ -172,10 +172,7 @@ public final class ChatTranslatePrefs {
         if (!entry.lang.isEmpty()) {
             return entry.lang;
         }
-        if (base != null && base.targetLangOverride != null && !base.targetLangOverride.trim().isEmpty()) {
-            return base.targetLangOverride.trim();
-        }
-        return "en";
+        return TranslatorConfig.resolveDefaultOutgoingLang(base);
     }
 
     static LinkedHashMap<String, Entry> parseJson(String raw) {
