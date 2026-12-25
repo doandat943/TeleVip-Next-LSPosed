@@ -11,7 +11,10 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -22,29 +25,75 @@ public class HideProxySponsor {
     private static final Set<Object> INITIAL_CLEANED_CONTROLLERS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
+    static Method resolveCheckPromoHookMethod(Class<?> mcCls, String mappedName) {
+        if (mcCls == null) return null;
+        String[] primary = (mappedName != null && !mappedName.isEmpty()
+                && !"checkPromoInfoInternal".equals(mappedName))
+                ? new String[]{mappedName, "checkPromoInfoInternal"}
+                : new String[]{"checkPromoInfoInternal"};
+
+        for (String name : primary) {
+            Method m = ReflectHelper.findMethodExactIfExists(mcCls, name, boolean.class);
+            if (m != null && !Modifier.isStatic(m.getModifiers())) {
+                return m;
+            }
+        }
+        for (String name : primary) {
+            Method m = ReflectHelper.findMethodExactIfExists(mcCls, name, mcCls, boolean.class);
+            if (m != null && Modifier.isStatic(m.getModifiers())) {
+                return m;
+            }
+        }
+        String[] zeroArg = (mappedName != null && !mappedName.isEmpty()
+                && !"checkPromoInfoInternal".equals(mappedName)
+                && !"checkPromoInfo".equals(mappedName))
+                ? new String[]{mappedName, "checkPromoInfoInternal", "checkPromoInfo"}
+                : new String[]{"checkPromoInfoInternal", "checkPromoInfo"};
+        for (String name : zeroArg) {
+            Method m = ReflectHelper.findMethodExactIfExists(mcCls, name);
+            if (m != null && !Modifier.isStatic(m.getModifiers())) {
+                return m;
+            }
+        }
+        return null;
+    }
+
     public static void init() {
         try {
             if (!isEnable) {
                 isEnable = true;
                 Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
                 if (mcCls != null) {
-                    HMethod.hookMethod(mcCls,
-                            Obfuscate.getMethodName("MessagesController", "checkPromoInfoInternal"),
-                            boolean.class, new BaseMethodHook() {
-                                @Override
-                                protected void afterMethod(MethodHookParam param) {
-                                    if (!ConfigManager.hideProxySponsor.isEnable()) {
-                                        return;
-                                    }
-                                    boolean removedPrefs = clearProxyPromoPrefs(MessagesController.getGlobalMainSettings());
-                                    boolean firstForController = param.thisObject != null
-                                            && INITIAL_CLEANED_CONTROLLERS.add(param.thisObject);
-                                    if (removedPrefs || firstForController) {
-                                        MessagesController messagesController = new MessagesController(param.thisObject);
-                                        MainThread.post(messagesController::removePromoDialog);
-                                    }
-                                }
-                            });
+                    String mapped = Obfuscate.getMethodName("MessagesController", "checkPromoInfoInternal");
+                    Method hookTarget = resolveCheckPromoHookMethod(mcCls, mapped);
+                    if (hookTarget == null) {
+                        Logger.w("HideProxySponsor: checkPromoInfoInternal not found on " + mcCls.getName());
+                        if (ConfigManager.hideProxySponsor != null && ConfigManager.hideProxySponsor.isEnable()) {
+                            clearProxyPromoPrefs(MessagesController.getGlobalMainSettings());
+                        }
+                        return;
+                    }
+                    HMethod.hookMethod(hookTarget, new BaseMethodHook() {
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            if (!ConfigManager.hideProxySponsor.isEnable()) {
+                                return;
+                            }
+                            boolean removedPrefs = clearProxyPromoPrefs(MessagesController.getGlobalMainSettings());
+                            Object ctrl = param.thisObject != null
+                                    ? param.thisObject
+                                    : (param.args != null && param.args.length > 0 && mcCls.isInstance(param.args[0])
+                                            ? param.args[0] : null);
+                            if (ctrl == null) {
+                                return;
+                            }
+                            boolean firstForController = INITIAL_CLEANED_CONTROLLERS.add(ctrl);
+                            if (removedPrefs || firstForController) {
+                                MessagesController messagesController = new MessagesController(ctrl);
+                                MainThread.post(messagesController::removePromoDialog);
+                            }
+                        }
+                    });
                 }
             }
         } catch (Throwable e) {

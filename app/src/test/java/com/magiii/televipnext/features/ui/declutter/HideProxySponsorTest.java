@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
@@ -71,5 +72,48 @@ public class HideProxySponsorTest {
         assertFalse(HideProxySponsor.clearProxyPromoPrefs(prefs));
         assertEquals(1, edits.get());
         assertFalse(HideProxySponsor.clearProxyPromoPrefs(null));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeInstancePromo {
+        void x(boolean force) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeStaticPromo {
+        static void x(FakeStaticPromo self, boolean force) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeZeroArgPromo {
+        void checkPromoInfo() {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeRawFallbackPromo {
+        void checkPromoInfoInternal(boolean force) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMissingPromo {
+        void unrelated(boolean force) {}
+    }
+
+    @Test
+    public void resolveCheckPromoHookMethodHandlesObfuscatedStaticZeroArgFallbackAndMissing() {
+        Method inst = HideProxySponsor.resolveCheckPromoHookMethod(FakeInstancePromo.class, "x");
+        assertTrue(inst != null && "x".equals(inst.getName()) && inst.getParameterCount() == 1);
+
+        Method stat = HideProxySponsor.resolveCheckPromoHookMethod(FakeStaticPromo.class, "x");
+        assertTrue(stat != null && "x".equals(stat.getName()) && stat.getParameterCount() == 2);
+
+        Method zero = HideProxySponsor.resolveCheckPromoHookMethod(FakeZeroArgPromo.class, "missing");
+        assertTrue(zero != null && "checkPromoInfo".equals(zero.getName()) && zero.getParameterCount() == 0);
+
+        Method raw = HideProxySponsor.resolveCheckPromoHookMethod(FakeRawFallbackPromo.class, "missing");
+        assertTrue(raw != null && "checkPromoInfoInternal".equals(raw.getName()) && raw.getParameterCount() == 1);
+
+        assertTrue(HideProxySponsor.resolveCheckPromoHookMethod(FakeMissingPromo.class, "missing") == null);
+        assertTrue(HideProxySponsor.resolveCheckPromoHookMethod(null, "x") == null);
     }
 }

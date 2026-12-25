@@ -366,10 +366,38 @@ public final class TgnetStorageResolver {
     }
 
     public static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
-        String checkPromo = scanner.findMethodByString(msgCtrlDesc, "proxyDialogAddress", false, "V", "Z");
+        String checkPromo = null;
+        String[] checkPromoParams = null;
+        String[] promoNeedles = {"proxyDialogAddress", "proxy_dialog", "nextPromoInfoCheckTime"};
+        for (String needle : promoNeedles) {
+            checkPromo = scanner.findMethodByString(msgCtrlDesc, needle, false, "V", "Z");
+            if (checkPromo != null) {
+                checkPromoParams = new String[]{"Z"};
+                break;
+            }
+        }
+        if (checkPromo == null) {
+            for (String needle : promoNeedles) {
+                checkPromo = scanner.findMethodByString(msgCtrlDesc, needle, true, "V", msgCtrlDesc, "Z");
+                if (checkPromo != null) {
+                    checkPromoParams = new String[]{msgCtrlDesc, "Z"};
+                    break;
+                }
+            }
+        }
+        if (checkPromo == null) {
+            for (String needle : new String[]{"proxyDialogAddress", "proxy_dialog"}) {
+                checkPromo = scanner.findMethodByString(msgCtrlDesc, needle, false, "V");
+                if (checkPromo != null) {
+                    checkPromoParams = new String[0];
+                    break;
+                }
+            }
+        }
         if (checkPromo != null) {
             ctx.addMethod("MessagesController", "checkPromoInfoInternal", checkPromo);
-            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(msgCtrlDesc, checkPromo, new String[]{"Z"}, msgCtrlDesc)) {
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, checkPromo, checkPromoParams, msgCtrlDesc)) {
                 if (mr.paramDescs.length == 0 && "Landroid/content/SharedPreferences;".equals(mr.returnDesc)) {
                     ctx.addMethod("MessagesController", "getGlobalMainSettings", mr.name);
                     break;
