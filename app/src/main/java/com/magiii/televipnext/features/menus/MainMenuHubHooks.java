@@ -44,6 +44,7 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolv
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -265,8 +266,13 @@ public final class MainMenuHubHooks {
                 ctx -> {
                     Activity act = Utils.getCurrentActivity();
                     if (act == null || act.isFinishing()) return;
-                    MessageBookmarksSheet.show(act, ctx.account, 0L, 0L, entry ->
-                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId), null);
+                    MessageBookmarksSheet.show(act, ctx.account, 0L, 0L, (entry, checkpoint) -> {
+                        if (checkpoint && ClientManager.is(ClientManager.Client.Nekogram)) {
+                            MessageMenuHooks.jumpToReadingCheckpoint(null, entry);
+                        } else {
+                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId);
+                        }
+                    }, null);
                 }));
 
         list.add(new MainMenuAction(

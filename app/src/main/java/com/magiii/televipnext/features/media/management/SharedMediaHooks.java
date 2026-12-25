@@ -12,6 +12,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -274,6 +275,7 @@ final class SharedMediaHooks {
                         // Drawing must never crash the host screen.
                     }
                     s.overlay.sync(layout, binding, s);
+                    if (s.enhancedBookmarks) s.updateBookmarkMarker(layout);
                     s.scheduleNormalJump(layout);
                     s.advancePendingMediaJump(layout);
                 }
@@ -712,6 +714,10 @@ final class SharedMediaHooks {
                 return;
             }
             notice(layout.getContext(), text(wasSaved ? Keys.MediaUiBookmarkRemoved : Keys.MediaUiBookmarkAdded));
+            if (s.enhancedBookmarks) {
+                s.visibleMarker = null;
+                s.lastMarkerCheckAt = 0;
+            }
             s.overlay.refreshBookmarks(layout, binding, s);
             refresh(layout, s, binding.selected(layout).size());
         } catch (Throwable t) {
@@ -736,21 +742,27 @@ final class SharedMediaHooks {
             notice(layout.getContext(), text(Keys.MediaBookmarkPhotoOnly));
             return;
         }
-        s.pendingJump = new PendingMediaJump(saved, SystemClock.uptimeMillis());
+        s.pendingJump = new PendingMediaJump(saved, SystemClock.uptimeMillis(), s.enhancedBookmarks);
         s.advancePendingMediaJump(layout);
     }
 
     private static final class PendingMediaJump {
         final MediaBookmarkStore.Saved target;
         final long startedAt;
+        final MediaBookmarkPageProgress pageProgress;
         int lastLoaded = -1;
+        int unavailablePageChecks;
+        boolean newerDirection;
+        boolean retryQueued;
+        long nextPagingCheckAt;
         int pagedCount;
         int headerAlignAttempts;
         boolean headerScrollRequested;
         long lastProgressAt;
         boolean switchingTab;
 
-        PendingMediaJump(MediaBookmarkStore.Saved target, long startedAt) {
+        PendingMediaJump(MediaBookmarkStore.Saved target, long startedAt, boolean enhancedBookmarks) {
+            this.pageProgress = enhancedBookmarks ? new MediaBookmarkPageProgress() : null;
             this.target = target;
             this.startedAt = startedAt;
             this.lastProgressAt = startedAt;
@@ -776,8 +788,11 @@ final class SharedMediaHooks {
         List<int[]> hydratedDelegateSlots;
         final MediaBookmarkStore bookmarks;
         final MediaBookmarkStore.Scope scope;
+        final boolean enhancedBookmarks = ClientManager.is(ClientManager.Client.Nekogram);
         PendingMediaJump pendingJump;
         boolean jumpQueued;
+        MediaBookmarkPosition.Marker visibleMarker;
+        long lastMarkerCheckAt;
         final SharedMediaOverlay overlay = new SharedMediaOverlay();
         final SharedMediaToolbar toolbar;
         final SharedMediaToolbar.BookmarkJumpButton normalJump;
@@ -815,6 +830,51 @@ final class SharedMediaHooks {
                 FrameLayout v = layout.get();
                 if (v != null) jumpToBookmark(v, Session.this);
             });
+        }
+
+        private void displayBookmarkMarker(FrameLayout candidate,
+                                           MediaBookmarkPosition.Marker marker) {
+            MediaBookmarkPosition.Marker previous = visibleMarker;
+            visibleMarker = marker;
+            if (marker == null && previous == null) return;
+            if (marker != null && previous != null && marker.kind == previous.kind
+                    && marker.key.equals(previous.key)) return;
+            overlay.refreshBookmarks(candidate, binding, this);
+        }
+
+        /** Update the inferred reading boundary as the loaded media window changes. */
+        void updateBookmarkMarker(FrameLayout candidate) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastMarkerCheckAt < 650L) return;
+            lastMarkerCheckAt = now;
+            if (!enhancedBookmarks || scope == null || !scope.equals(binding.bookmarkScope(candidate))
+                    || binding.selectionMode(candidate)) return;
+            try {
+                if (binding.tab(candidate) != 0) return;
+                MediaBookmarkStore.Saved saved = bookmarks.get(scope);
+                if (saved == null || saved.mediaTab != 0) {
+                    displayBookmarkMarker(candidate, null);
+                    return;
+                }
+                List<MediaEntry> loaded = binding.loaded(candidate, 0);
+                MediaForwardRegistry.BoundaryEvidence edges =
+                        binding.forwardBoundaryEvidence(candidate, 0, loaded);
+                displayBookmarkMarker(candidate, MediaBookmarkPosition.locate(
+                        loaded, saved.key, edges.newestComplete, edges.oldestComplete));
+            } catch (Throwable ignored) {
+                // Recycled media data can be empty while switching tabs.
+            }
+        }
+
+        private void retryPendingMediaJump(FrameLayout candidate, PendingMediaJump pending) {
+            if (pending.retryQueued) return;
+            pending.retryQueued = true;
+            candidate.postDelayed(() -> {
+                pending.retryQueued = false;
+                if (pendingJump == pending && layout.get() == candidate) {
+                    advancePendingMediaJump(candidate);
+                }
+            }, 400L);
         }
 
         void advancePendingMediaJump(FrameLayout candidate) {
@@ -867,30 +927,111 @@ final class SharedMediaHooks {
                         live.postDelayed(() -> advancePendingMediaJump(live), 100L);
                         return;
                     }
-                    List<MediaEntry> loaded = binding.loaded(live, pending.target.mediaTab);
-                    for (int i = 0; i < loaded.size(); i++) {
-                        if (!pending.target.key.equals(loaded.get(i).key)) continue;
+                    List<MediaEntry> loaded = binding.loaded(
+                            live, pending.target.mediaTab);
+                    if (!enhancedBookmarks) {
+                        for (int i = 0; i < loaded.size(); i++) {
+                            if (!pending.target.key.equals(loaded.get(i).key)) continue;
+                            pendingJump = null;
+                            if (!binding.scrollMediaThumbnail(live, pending.target.mediaTab, i)) {
+                                notice(live.getContext(), text(Keys.MediaOperationFailed));
+                            } else {
+                                resumePaginationAfterBookmarkJump(live, pending.target);
+                            }
+                            return;
+                        }
+                        if (loaded.size() > 0 && loaded.size() != pending.lastLoaded) {
+                            pending.lastLoaded = loaded.size();
+                            pending.lastProgressAt = now;
+                            if (!binding.requestOlderMedia(live, pending.target.mediaTab, loaded.size())) {
+                                pendingJump = null;
+                                notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
+                            } else {
+                                pending.pagedCount++;
+                            }
+                        } else if (now - pending.lastProgressAt > 12000L) {
+                            pendingJump = null;
+                            notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
+                        }
+                        return;
+                    }
+                    MediaForwardRegistry.BoundaryEvidence edges =
+                            binding.forwardBoundaryEvidence(live,
+                                    pending.target.mediaTab, loaded);
+                    MediaBookmarkPosition.Marker marker = MediaBookmarkPosition.locate(
+                            loaded, pending.target.key,
+                            edges.newestComplete, edges.oldestComplete);
+                    if (marker != null) {
                         pendingJump = null;
-                        if (!binding.scrollMediaThumbnail(live, pending.target.mediaTab, i)) {
+                        lastMarkerCheckAt = now;
+                        displayBookmarkMarker(live, marker);
+                        Logger.l("MediaManagement: bookmark reading position "
+                                + (marker.kind == MediaBookmarkPosition.EXACT
+                                        ? "exact" : "boundary")
+                                + " (pages=" + pending.pagedCount
+                                + ", loaded=" + loaded.size() + ")");
+                        if (!binding.scrollMediaThumbnail(live, pending.target.mediaTab,
+                                marker.index)) {
                             notice(live.getContext(), text(Keys.MediaOperationFailed));
                         } else {
                             resumePaginationAfterBookmarkJump(live, pending.target);
                         }
                         return;
                     }
-                    if (loaded.size() > 0 && loaded.size() != pending.lastLoaded) {
-                        pending.lastLoaded = loaded.size();
+                    // A page may replace the loaded window without changing its size.
+                    boolean progressed = pending.pageProgress.update(loaded);
+                    if (progressed) {
                         pending.lastProgressAt = now;
-                        if (!binding.requestOlderMedia(live, pending.target.mediaTab, loaded.size())) {
+                        pending.unavailablePageChecks = 0;
+                        pending.newerDirection = MediaBookmarkPosition.newerThanLoaded(
+                                loaded, pending.target.key);
+                        if ((pending.newerDirection && edges.newestComplete)
+                                || (!pending.newerDirection && edges.oldestComplete)) {
                             pendingJump = null;
+                            Logger.w("MediaManagement: reading position cannot be placed"
+                                    + " in host timeline");
                             notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
-                        } else {
-                            pending.pagedCount++;
+                            return;
                         }
-                    } else if (now - pending.lastProgressAt > 12000L) {
+                        boolean requested = pending.newerDirection
+                                ? binding.requestNewerMedia(live, pending.target.mediaTab)
+                                : binding.requestOlderMedia(live, pending.target.mediaTab,
+                                        loaded.size());
+                        if (!requested) {
+                            pendingJump = null;
+                            Logger.w("MediaManagement: bookmark page scroll unavailable");
+                            notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
+                            return;
+                        }
+                        pending.pagedCount++;
+                        pending.nextPagingCheckAt = now + 300L;
+                        if (pending.pagedCount == 1 || pending.pagedCount % 10 == 0) {
+                            Logger.l("MediaManagement: bookmark paging pages="
+                                    + pending.pagedCount + " loaded=" + loaded.size());
+                        }
+                    } else if (now - pending.lastProgressAt > 12000) {
                         pendingJump = null;
+                        Logger.w("MediaManagement: bookmark page stalled"
+                                + " (pages=" + pending.pagedCount
+                                + ", loaded=" + loaded.size() + ")");
                         notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
+                        return;
                     }
+                    // Programmatic jumps may not trigger the native paging listener.
+                    if (now >= pending.nextPagingCheckAt) {
+                        boolean checked = binding.resumeNativePagingAfterBookmarkJump(
+                                live, pending.target.mediaTab);
+                        pending.nextPagingCheckAt = now + 1200L;
+                        if (!checked && ++pending.unavailablePageChecks >= 3) {
+                            pendingJump = null;
+                            Logger.w("MediaManagement: native bookmark pagination"
+                                    + " unavailable after retries");
+                            notice(live.getContext(), text(Keys.MediaBookmarkNotLoaded));
+                            return;
+                        }
+                        if (checked) pending.unavailablePageChecks = 0;
+                    }
+                    retryPendingMediaJump(live, pending);
                 } catch (Throwable error) {
                     pendingJump = null;
                     Logger.e(error);
@@ -961,8 +1102,12 @@ final class SharedMediaHooks {
         }
 
         @Override
-        public boolean isBookmarked(MediaKey key) {
-            return scope != null && bookmarks.contains(scope, key);
+        public int bookmarkKind(MediaKey key) {
+            if (scope == null || key == null) return MediaBookmarkPosition.NONE;
+            if (bookmarks.contains(scope, key)) return MediaBookmarkPosition.EXACT;
+            if (!enhancedBookmarks) return MediaBookmarkPosition.NONE;
+            MediaBookmarkPosition.Marker marker = visibleMarker;
+            return marker != null && marker.key.equals(key) ? marker.kind : MediaBookmarkPosition.NONE;
         }
     }
 }

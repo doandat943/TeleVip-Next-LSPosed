@@ -595,6 +595,17 @@ final class SharedMediaBinding {
         }
     }
 
+    boolean requestNewerMedia(Object layout, int tab) {
+        if (tab != 0) return false;
+        try {
+            int leading = nativeLoadedOffset(layout, tab);
+            return leading > 0 && scrollNativeGrid(layout, tab, leading);
+        } catch (Throwable error) {
+            Logger.e(error);
+            return false;
+        }
+    }
+
     boolean requestOlderMedia(Object layout, int tab, int loadedCount) {
         if (tab != 0 || loadedCount <= 0) return false;
         try {

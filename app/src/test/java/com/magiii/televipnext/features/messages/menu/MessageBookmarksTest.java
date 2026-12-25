@@ -10,6 +10,23 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class MessageBookmarksTest {
+    @Test
+    public void labelInitializationFixIsNekogramOnly() {
+        String[] values = {null, "en", "ko"};
+        for (String label : values) {
+            for (String language : values) {
+                for (String cachedLanguage : values) {
+                    boolean legacy = (label == null || language == null)
+                            ? cachedLanguage != null : !language.equals(cachedLanguage);
+                    assertEquals(legacy, ReadingCheckpointRenderer.shouldRefreshLabel(
+                            false, label, language, cachedLanguage));
+                    assertEquals(label == null || !java.util.Objects.equals(language, cachedLanguage),
+                            ReadingCheckpointRenderer.shouldRefreshLabel(true, label, language, cachedLanguage));
+                }
+            }
+        }
+    }
+
 
     @Test
     public void bookmarksStore_serializationRoundTrip() {
