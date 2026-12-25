@@ -781,11 +781,7 @@ public final class ChatMenuHubHooks {
                 PopupMenuStyler.reorderLinearLayoutChildren(container, plan.orderedIndices);
             }
             if (hubView != null && !routing.isEmpty()) {
-                String subtext = PopupMenuOrdering.formatHubSubtext(
-                        Translator.get(Keys.MenuHubToolsCount),
-                        MenuHubConfig.resolveHubSubtextCount(routing),
-                        "items");
-                PopupMenuStyler.decorateHubSubItem(hubView, PopupMenuStyler.HUB_BRAND_TITLE, subtext);
+                PopupMenuStyler.decorateHubSubItem(hubView, PopupMenuStyler.HUB_BRAND_TITLE, null);
             }
         } catch (Throwable t) {
             Logger.e(t);

@@ -738,12 +738,9 @@ public final class MessageMenuHubHooks {
         }
 
         if (!routing.isEmpty()) {
-            int subtextCount = MenuHubConfig.resolveHubSubtextCount(routing);
-            String subtext = PopupMenuOrdering.formatHubSubtext(
-                    Translator.get(Keys.MenuHubActionsCount), subtextCount, "items");
             SpannableString hubLabel = new SpannableString(PopupMenuStyler.HUB_BRAND_TITLE);
             hubLabel.setSpan(
-                    new PopupMenuStyler.HubItemMarker(subtext),
+                    new PopupMenuStyler.HubItemMarker(null),
                     0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (!items.isEmpty() && !dividerAttached) {
                 hubLabel.setSpan(

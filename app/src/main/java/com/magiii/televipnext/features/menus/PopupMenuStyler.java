@@ -573,8 +573,16 @@ public final class PopupMenuStyler {
                     subItem.setLayoutParams(itemLp);
                 }
                 subItem.setContentDescription(title != null ? (title + ", " + subtext) : subtext);
-            } else if (title != null) {
-                subItem.setContentDescription(title);
+            } else {
+                if (m.getSubtextView != null) {
+                    Object subObj = m.getSubtextView.invoke(subItem);
+                    if (subObj instanceof TextView) {
+                        ((TextView) subObj).setVisibility(View.GONE);
+                    }
+                }
+                if (title != null) {
+                    subItem.setContentDescription(title);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);

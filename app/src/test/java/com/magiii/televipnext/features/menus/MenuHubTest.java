@@ -514,4 +514,12 @@ public class MenuHubTest {
         }
         assertEquals(expectedMessage, actualMessage);
     }
+
+    @Test
+    public void hubItemMarkerAllowsNullSubtextWithoutCountNoise() {
+        PopupMenuStyler.HubItemMarker clean = new PopupMenuStyler.HubItemMarker(null);
+        assertNull(clean.subtext);
+        PopupMenuStyler.HubItemMarker explicit = new PopupMenuStyler.HubItemMarker("custom");
+        assertEquals("custom", explicit.subtext);
+    }
 }

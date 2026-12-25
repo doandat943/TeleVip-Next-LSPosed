@@ -510,9 +510,6 @@ public final class MainMenuHubHooks {
                 }
 
                 if (!routing.isEmpty()) {
-                    int subtextCount = MenuHubConfig.resolveHubSubtextCount(routing);
-                    String subtext = PopupMenuOrdering.formatHubSubtext(
-                            Translator.get(Keys.MenuHubToolsCount), subtextCount, "items");
                     int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
                     int beforeHub = container != null ? container.getChildCount() : -1;
                     invokeAddIconItem(itemOptions, addIconItemMethod, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE,
@@ -520,7 +517,7 @@ public final class MainMenuHubHooks {
                     if (container != null && container.getChildCount() > beforeHub) {
                         hubView = container.getChildAt(container.getChildCount() - 1);
                         PopupMenuStyler.decorateHubSubItem(
-                                hubView, PopupMenuStyler.HUB_BRAND_TITLE, subtext);
+                                hubView, PopupMenuStyler.HUB_BRAND_TITLE, null);
                     }
                 }
             } finally {
