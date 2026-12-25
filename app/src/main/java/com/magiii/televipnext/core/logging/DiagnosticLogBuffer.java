@@ -15,9 +15,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.magiii.televipnext.core.utils.MainThread;
@@ -105,8 +105,60 @@ public final class DiagnosticLogBuffer {
             ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US));
     private static final ThreadLocal<SimpleDateFormat> TIME_ONLY_FMT =
             ThreadLocal.withInitial(() -> new SimpleDateFormat("HH:mm:ss", Locale.US));
-    private static final AtomicReference<Thread.UncaughtExceptionHandler> PREV_CRASH_HANDLER = new AtomicReference<>();
-    private static volatile Thread.UncaughtExceptionHandler installedCrashWrapper;
+    private static final class CrashDispatchState {
+        boolean recorded = false;
+        final IdentityHashMap<Thread.UncaughtExceptionHandler, Boolean> visited = new IdentityHashMap<>(4);
+    }
+
+    private static final class CrashHandlerWrapper implements Thread.UncaughtExceptionHandler {
+        final Thread.UncaughtExceptionHandler delegate;
+
+        CrashHandlerWrapper(Thread.UncaughtExceptionHandler delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void uncaughtException(Thread thread, Throwable throwable) {
+            CrashDispatchState state = CRASH_DISPATCH.get();
+            boolean rootEntry = (state == null);
+            if (rootEntry) {
+                state = new CrashDispatchState();
+                CRASH_DISPATCH.set(state);
+            }
+            try {
+                if (!state.recorded) {
+                    state.recorded = true;
+                    try {
+                        String threadName = thread != null ? thread.getName() : "unknown";
+                        DEFAULT.record("E", "[CRASH] Uncaught exception on thread " + threadName, throwable);
+                        DEFAULT.flushNow();
+                    } catch (Throwable ignored) {}
+                }
+                if (state.visited.put(this, Boolean.TRUE) != null) {
+                    Thread.UncaughtExceptionHandler fallback = rootCrashDelegate;
+                    if (fallback != null && !(fallback instanceof CrashHandlerWrapper)
+                            && state.visited.put(fallback, Boolean.TRUE) == null) {
+                        fallback.uncaughtException(thread, throwable);
+                    }
+                    return;
+                }
+                if (delegate != null && state.visited.get(delegate) == null) {
+                    if (!(delegate instanceof CrashHandlerWrapper)) {
+                        state.visited.put(delegate, Boolean.TRUE);
+                    }
+                    delegate.uncaughtException(thread, throwable);
+                }
+            } finally {
+                if (rootEntry) {
+                    CRASH_DISPATCH.remove();
+                }
+            }
+        }
+    }
+
+    private static final ThreadLocal<CrashDispatchState> CRASH_DISPATCH = new ThreadLocal<>();
+    private static volatile CrashHandlerWrapper installedCrashWrapper;
+    private static volatile Thread.UncaughtExceptionHandler rootCrashDelegate;
     private static volatile boolean crashHandlerRechained = false;
     private static volatile String crashHandlerOverwrittenBy = "";
     private static final long SESSION_START_MS = System.currentTimeMillis();
@@ -147,36 +199,35 @@ public final class DiagnosticLogBuffer {
      */
     public static synchronized void installCrashHandler() {
         try {
+            Thread.UncaughtExceptionHandler current = Thread.getDefaultUncaughtExceptionHandler();
             if (installedCrashWrapper == null) {
-                final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
-                PREV_CRASH_HANDLER.set(previous);
-                Thread.UncaughtExceptionHandler wrapper = (thread, throwable) -> {
-                    try {
-                        String threadName = thread != null ? thread.getName() : "unknown";
-                        DEFAULT.record("E", "[CRASH] Uncaught exception on thread " + threadName, throwable);
-                        DEFAULT.flushNow();
-                    } catch (Throwable ignored) {}
-                    Thread.UncaughtExceptionHandler delegate = PREV_CRASH_HANDLER.get();
-                    if (delegate != null && delegate != installedCrashWrapper) {
-                        delegate.uncaughtException(thread, throwable);
-                    }
-                };
+                rootCrashDelegate = (current instanceof CrashHandlerWrapper) ? null : current;
+                CrashHandlerWrapper wrapper = new CrashHandlerWrapper(current);
                 installedCrashWrapper = wrapper;
                 Thread.setDefaultUncaughtExceptionHandler(wrapper);
                 DEFAULT.preloadAsync();
                 return;
             }
 
-            Thread.UncaughtExceptionHandler current = Thread.getDefaultUncaughtExceptionHandler();
             if (current != installedCrashWrapper) {
                 String cls = current != null ? current.getClass().getSimpleName() : "null";
                 crashHandlerOverwrittenBy = cls;
                 crashHandlerRechained = true;
-                PREV_CRASH_HANDLER.set(current);
-                Thread.setDefaultUncaughtExceptionHandler(installedCrashWrapper);
+                CrashHandlerWrapper rechained = new CrashHandlerWrapper(current);
+                installedCrashWrapper = rechained;
+                Thread.setDefaultUncaughtExceptionHandler(rechained);
                 recordBreadcrumbDefault("CrashHandler", "Re-chained after override (" + cls + ")");
             }
         } catch (Throwable ignored) {}
+    }
+
+    static synchronized void resetCrashHandlerForTests(Thread.UncaughtExceptionHandler restore) {
+        installedCrashWrapper = null;
+        rootCrashDelegate = null;
+        crashHandlerRechained = false;
+        crashHandlerOverwrittenBy = "";
+        CRASH_DISPATCH.remove();
+        Thread.setDefaultUncaughtExceptionHandler(restore);
     }
 
     public static String getCrashHandlerStatus() {

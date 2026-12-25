@@ -414,4 +414,107 @@ public class BugReportDiagnosticsTest {
             CleanLinksConfig.resetForTests();
         }
     }
+
+    private static final class FakeSentryHandler implements Thread.UncaughtExceptionHandler {
+        private final Thread.UncaughtExceptionHandler wrapped;
+        int calls = 0;
+
+        FakeSentryHandler(Thread.UncaughtExceptionHandler wrapped) {
+            this.wrapped = wrapped;
+        }
+
+        @Override
+        public void uncaughtException(Thread t, Throwable e) {
+            calls++;
+            if (wrapped != null) {
+                wrapped.uncaughtException(t, e);
+            }
+        }
+    }
+
+    @Test(timeout = 3000L)
+    public void crashHandlerRechainOverWrappingHostDoesNotRecurseAndRecordsOnce() {
+        Thread.UncaughtExceptionHandler orig = Thread.getDefaultUncaughtExceptionHandler();
+        int[] killCalls = {0};
+        Thread.UncaughtExceptionHandler killApp = (t, e) -> killCalls[0]++;
+        try {
+            DiagnosticLogBuffer.getDefault().clear();
+            DiagnosticLogBuffer.resetCrashHandlerForTests(killApp);
+
+            DiagnosticLogBuffer.installCrashHandler();
+            FakeSentryHandler sentry = new FakeSentryHandler(Thread.getDefaultUncaughtExceptionHandler());
+            Thread.setDefaultUncaughtExceptionHandler(sentry);
+            DiagnosticLogBuffer.installCrashHandler();
+
+            assertTrue(DiagnosticLogBuffer.getCrashHandlerStatus().startsWith("Re-chained ("));
+            Thread.getDefaultUncaughtExceptionHandler()
+                    .uncaughtException(Thread.currentThread(), new RuntimeException("nekogram-boom"));
+
+            assertEquals(1, sentry.calls);
+            assertEquals(1, killCalls[0]);
+            assertEquals(1, DiagnosticLogBuffer.getDefault().getEntryCount());
+            String entry = DiagnosticLogBuffer.getDefault().getEntries().get(0);
+            assertTrue(entry.contains("[CRASH]"));
+            assertTrue(entry.contains("nekogram-boom"));
+        } finally {
+            DiagnosticLogBuffer.resetCrashHandlerForTests(orig);
+            DiagnosticLogBuffer.getDefault().clear();
+        }
+    }
+
+    @Test(timeout = 3000L)
+    public void crashHandlerBreaksCycleWhenHostReentersDefaultHandler() {
+        Thread.UncaughtExceptionHandler orig = Thread.getDefaultUncaughtExceptionHandler();
+        int[] killCalls = {0};
+        Thread.UncaughtExceptionHandler killApp = (t, e) -> killCalls[0]++;
+        try {
+            DiagnosticLogBuffer.getDefault().clear();
+            DiagnosticLogBuffer.resetCrashHandlerForTests(killApp);
+
+            DiagnosticLogBuffer.installCrashHandler();
+            Thread.setDefaultUncaughtExceptionHandler((t, e) ->
+                    Thread.getDefaultUncaughtExceptionHandler().uncaughtException(t, e));
+            DiagnosticLogBuffer.installCrashHandler();
+
+            Thread.getDefaultUncaughtExceptionHandler()
+                    .uncaughtException(Thread.currentThread(), new RuntimeException("cycle-boom"));
+
+            assertEquals(1, killCalls[0]);
+            assertEquals(1, DiagnosticLogBuffer.getDefault().getEntryCount());
+            assertTrue(DiagnosticLogBuffer.getDefault().getEntries().get(0).contains("[CRASH]"));
+        } finally {
+            DiagnosticLogBuffer.resetCrashHandlerForTests(orig);
+            DiagnosticLogBuffer.getDefault().clear();
+        }
+    }
+
+    @Test(timeout = 3000L)
+    public void crashHandlerRechainOverReplacingHostDelegatesCleanly() {
+        Thread.UncaughtExceptionHandler orig = Thread.getDefaultUncaughtExceptionHandler();
+        int[] killCalls = {0};
+        int[] hostCalls = {0};
+        Thread.UncaughtExceptionHandler killApp = (t, e) -> killCalls[0]++;
+        try {
+            DiagnosticLogBuffer.getDefault().clear();
+            DiagnosticLogBuffer.resetCrashHandlerForTests(killApp);
+
+            DiagnosticLogBuffer.installCrashHandler();
+            Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+                hostCalls[0]++;
+                killApp.uncaughtException(t, e);
+            });
+            DiagnosticLogBuffer.installCrashHandler();
+
+            Thread.getDefaultUncaughtExceptionHandler()
+                    .uncaughtException(Thread.currentThread(), new RuntimeException("replace-boom"));
+
+            assertEquals(1, hostCalls[0]);
+            assertEquals(1, killCalls[0]);
+            assertEquals(1, DiagnosticLogBuffer.getDefault().getEntryCount());
+            assertTrue(DiagnosticLogBuffer.getDefault().getEntries().get(0).contains("[CRASH]"));
+        } finally {
+            DiagnosticLogBuffer.resetCrashHandlerForTests(orig);
+            DiagnosticLogBuffer.getDefault().clear();
+        }
+    }
 }
