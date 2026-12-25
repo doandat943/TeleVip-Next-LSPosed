@@ -106,6 +106,8 @@ public class WelcomeGateTest {
 
         assertTrue(model.toggleMaster(false));
         assertEquals(1, model.activeCount());
+        assertFalse(model.hasPendingJoins());
+        assertFalse(model.isMasterChecked());
         assertTrue(model.get(0).alreadyMember);
         assertEquals("", model.pendingHandlesSummary());
 
@@ -113,7 +115,48 @@ public class WelcomeGateTest {
         assertFalse(model.isAllAlreadyJoined());
         assertTrue(model.markPeerInfo("televipnext_assets", joinedAssets));
         assertTrue(model.isAllAlreadyJoined());
+        assertTrue(model.isMasterChecked());
         assertFalse(model.toggleMaster(false));
+        assertTrue(model.pendingJoinTargets().isEmpty());
+    }
+
+    @Test
+    public void communitySelectionModel_masterUnchecksWhenAlreadyMemberAndUnjoinedDeselected() {
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
+        model.markPeerInfo("televipnext", new TelegramChannelClient.ChannelInfo(10L, 100L, true, "televipnext"));
+
+        assertTrue(model.isMasterChecked());
+        assertTrue(model.hasPendingJoins());
+
+        assertTrue(model.toggleMaster(false));
+        assertFalse(model.hasPendingJoins());
+        assertFalse(model.isMasterChecked());
+        assertTrue(model.pendingJoinTargets().isEmpty());
+    }
+
+    @Test
+    public void communitySelectionModel_uncheckingRemainingChildrenUnchecksMaster() {
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
+        model.markPeerInfo("televipnext", new TelegramChannelClient.ChannelInfo(10L, 100L, true, "televipnext"));
+
+        assertTrue(model.toggleEntry(1, false));
+        assertTrue(model.isMasterChecked());
+        assertTrue(model.toggleEntry(2, false));
+        assertFalse(model.isMasterChecked());
+        assertTrue(model.pendingJoinTargets().isEmpty());
+    }
+
+    @Test
+    public void communitySelectionModel_asyncMembershipArrivalDoesNotRecheckDeselectedMaster() {
+        WelcomeGate.CommunitySelectionModel model = WelcomeGate.CommunitySelectionModel.createDefault();
+        assertTrue(model.toggleMaster(false));
+        assertFalse(model.isMasterChecked());
+        assertTrue(model.pendingJoinTargets().isEmpty());
+
+        assertTrue(model.markPeerInfo(
+                "televipnext", new TelegramChannelClient.ChannelInfo(10L, 100L, true, "televipnext")));
+        assertEquals(1, model.activeCount());
+        assertFalse(model.isMasterChecked());
         assertTrue(model.pendingJoinTargets().isEmpty());
     }
 }

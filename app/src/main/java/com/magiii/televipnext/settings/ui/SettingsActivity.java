@@ -639,7 +639,11 @@ public class SettingsActivity {
                                     showFloatingToast(Translator.get(Keys.JoinedTeleVip), 2200L);
                                 }
                                 if (onWelcomeUnlocked != null) {
-                                    onWelcomeUnlocked.run();
+                                    com.magiii.televipnext.core.utils.MainThread.post(() -> {
+                                        if (!destroyed && onWelcomeUnlocked != null) {
+                                            onWelcomeUnlocked.run();
+                                        }
+                                    });
                                 }
                             }
 

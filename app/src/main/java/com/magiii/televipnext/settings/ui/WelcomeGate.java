@@ -155,8 +155,17 @@ public final class WelcomeGate {
             return !targets.isEmpty();
         }
 
+        boolean hasPendingJoins() {
+            for (CommunityTarget target : targets) {
+                if (!target.alreadyMember && target.selected) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         boolean isMasterChecked() {
-            return activeCount() > 0;
+            return isAllAlreadyJoined() || hasPendingJoins();
         }
 
         List<CommunityTarget> pendingJoinTargets() {
@@ -196,14 +205,7 @@ public final class WelcomeGate {
             if (locked || isAllAlreadyJoined()) {
                 return false;
             }
-            boolean anyUnjoinedSelected = false;
-            for (CommunityTarget target : targets) {
-                if (!target.alreadyMember && target.selected) {
-                    anyUnjoinedSelected = true;
-                    break;
-                }
-            }
-            boolean nextState = !anyUnjoinedSelected;
+            boolean nextState = !hasPendingJoins();
             for (CommunityTarget target : targets) {
                 if (!target.alreadyMember) {
                     target.selected = nextState;
@@ -1763,13 +1765,13 @@ public final class WelcomeGate {
         WelcomeSetupPreset.ApplyResult setupResult = WelcomeSetupPreset.apply(context, setupModel);
         List<CommunityTarget> pending = selectionModel.pendingJoinTargets();
         cancelActiveHandles();
-        if (!pending.isEmpty()) {
-            joinPendingSequentially(pending, 0, false);
-        }
+        unlock(false, true);
         if (setupResult.changedCount > 0 && callbacks != null) {
             callbacks.onSetupApplied(setupResult);
         }
-        unlock(false, true);
+        if (!pending.isEmpty()) {
+            joinPendingSequentially(pending, 0, false);
+        }
     }
 
     private void joinPendingSequentially(List<CommunityTarget> pending, int index, boolean anyJoined) {
