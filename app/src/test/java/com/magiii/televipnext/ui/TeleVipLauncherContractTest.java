@@ -37,6 +37,13 @@ public class TeleVipLauncherContractTest {
     }
 
     @Test
+    public void isLauncherAliasEnabledRequiresExplicitEnabledState() {
+        assertFalse(TeleVipLauncherContract.isLauncherAliasEnabled(0));
+        assertFalse(TeleVipLauncherContract.isLauncherAliasEnabled(2));
+        assertTrue(TeleVipLauncherContract.isLauncherAliasEnabled(TeleVipLauncherContract.COMPONENT_STATE_ENABLED));
+    }
+
+    @Test
     public void formatClientDisplayTitleIncludesVariantOnlyWhenPresent() {
         assertEquals("Telegram", TeleVipLauncherContract.formatClientDisplayTitle("Telegram", ""));
         assertEquals("Telegram", TeleVipLauncherContract.formatClientDisplayTitle("Telegram", null));

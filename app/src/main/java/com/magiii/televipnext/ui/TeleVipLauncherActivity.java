@@ -508,7 +508,7 @@ public class TeleVipLauncherActivity extends Activity {
     private boolean isLauncherIconEnabled() {
         ComponentName alias = new ComponentName(this, TeleVipLauncherContract.LAUNCHER_ALIAS_CLASS);
         int state = getPackageManager().getComponentEnabledSetting(alias);
-        return state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        return TeleVipLauncherContract.isLauncherAliasEnabled(state);
     }
 
     private void setLauncherIconEnabled(boolean enabled) {

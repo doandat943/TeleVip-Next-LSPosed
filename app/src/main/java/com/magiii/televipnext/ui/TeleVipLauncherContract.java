@@ -18,6 +18,7 @@ public final class TeleVipLauncherContract {
     public static final String ACTION_DISABLE_SAFE_MODE = "disable_safe_mode";
     public static final String ACTION_OPEN_BUG_REPORT = "open_bug_report";
     public static final String LAUNCHER_ALIAS_CLASS = "com.magiii.televipnext.ui.TeleVipLauncherAlias";
+    public static final int COMPONENT_STATE_ENABLED = 1;
 
     public enum Action {
         NONE,
@@ -68,6 +69,10 @@ public final class TeleVipLauncherContract {
 
     public static boolean requiresColdRestartForSafeModeChange(boolean processStartedPaused, boolean targetPaused) {
         return processStartedPaused != targetPaused;
+    }
+
+    public static boolean isLauncherAliasEnabled(int componentEnabledSetting) {
+        return componentEnabledSetting == COMPONENT_STATE_ENABLED;
     }
 
     public static String formatClientDisplayTitle(String displayName, String variantTag) {
