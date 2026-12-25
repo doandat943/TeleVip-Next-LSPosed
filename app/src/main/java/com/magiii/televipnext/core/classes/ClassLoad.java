@@ -203,12 +203,12 @@ public class ClassLoad {
         if (obj == null) return false;
         Class<?> cls = obj.getClass();
         Class<?> mapped = getClass(className, Utils.classLoader, false);
-        if (mapped != null && cls.equals(mapped)) {
+        if (mapped != null) {
             String disc = Obfuscate.getTlDiscriminator(className);
-            if (disc == null) {
-                return true;
+            if (disc != null) {
+                return cls.equals(mapped) && matchesTlDiscriminator(obj, cls, disc);
             }
-            return matchesTlDiscriminator(obj, cls, disc);
+            return mapped.isInstance(obj);
         }
         return !ClientManager.isTgnetObfuscated() && rawSubstring != null && cls.getName().contains(rawSubstring);
     }

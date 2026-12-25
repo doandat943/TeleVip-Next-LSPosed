@@ -412,6 +412,13 @@ public class DeletedMessageStorage {
                     commitTableWritesInTransaction(db, "messages_v2", null, filterRowsByKeys(deferredDisallowedV2, failedKeys), true);
                     commitTableWritesInTransaction(db, "messages_topics", null, filterRowsByKeys(deferredDisallowedTopics, failedKeys), false);
                     repairDialogsLastMidAfterDelete(db, account, failedByDialog);
+                    for (Map.Entry<Long, ArrayList<Integer>> fe : failedByDialog.entrySet()) {
+                        long fUid = fe.getKey();
+                        long fChId = (dialogId < 0L || (finalChans != null && finalChans.contains(fUid)))
+                                ? Math.abs(fUid) : 0L;
+                        ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                messagesStorage, fUid, fChId, fe.getValue(), null);
+                    }
                 }
                 final Map<Long, ArrayList<Integer>> finalDisallowedByDialog = disallowedByDialog;
                 // MessagesStorage#markMessagesAsDeleted updates SQLite only; always prune RAM and notify UI.
@@ -592,6 +599,8 @@ public class DeletedMessageStorage {
                         commitTableWritesInTransaction(db, "messages_v2", null, deferredDisallowedV2, true);
                         commitTableWritesInTransaction(db, "messages_topics", null, deferredDisallowedTopics, false);
                         repairDialogsLastMidAfterDelete(db, account, failedByDialog);
+                        ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                messagesStorage, dialogId, resolvedChannelId, finalDisallowed, null);
                     }
                 }
                 MainThread.post(() -> {
@@ -657,6 +666,8 @@ public class DeletedMessageStorage {
                         Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
                         delMap.put(dialogId, singleIds);
                         repairDialogsLastMidAfterDelete(db, account, delMap);
+                        ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                messagesStorage, dialogId, channelId, singleIds, null);
                     }
                 }
             } catch (Throwable e) {
@@ -729,9 +740,12 @@ public class DeletedMessageStorage {
                         commitTableWritesInTransaction(db, table, null, rowsToDelete, true);
                     }
                     if (!clearedMids.isEmpty()) {
+                        ArrayList<Integer> clearedList = new ArrayList<>(clearedMids);
                         Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
-                        delMap.put(dialogId, new ArrayList<>(clearedMids));
+                        delMap.put(dialogId, clearedList);
                         repairDialogsLastMidAfterDelete(db, account, delMap);
+                        ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                messagesStorage, dialogId, resolvedChannelId, clearedList, null);
                     }
                 }
             } catch (Throwable e) {
@@ -837,6 +851,12 @@ public class DeletedMessageStorage {
                     }
                     if (!pruneByDialog.isEmpty()) {
                         repairDialogsLastMidAfterDelete(db, account, pruneByDialog);
+                        for (Map.Entry<Long, ArrayList<Integer>> pe : pruneByDialog.entrySet()) {
+                            long uid = pe.getKey();
+                            long chId = dialogToChannel.getOrDefault(uid, 0L);
+                            ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                    messagesStorage, uid, chId, pe.getValue(), null);
+                        }
                     }
                 }
             } catch (Throwable e) {
@@ -995,6 +1015,12 @@ public class DeletedMessageStorage {
                     }
                     if (!deletedByDialog.isEmpty()) {
                         repairDialogsLastMidAfterDelete(db, account, deletedByDialog);
+                        for (Map.Entry<Long, ArrayList<Integer>> de : deletedByDialog.entrySet()) {
+                            long uid = de.getKey();
+                            long chId = dialogToChannel.getOrDefault(uid, 0L);
+                            ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                                    ms, uid, chId, de.getValue(), null);
+                        }
                     }
                 } catch (Throwable e) {
                     Logger.e(e);

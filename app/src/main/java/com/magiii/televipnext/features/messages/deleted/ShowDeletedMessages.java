@@ -243,6 +243,10 @@ public class ShowDeletedMessages {
         return ConfigManager.isShowDeletedAnyEnabled();
     }
 
+    static long toStorageDeleteDialogId(long channelId) {
+        return channelId > 0L ? -channelId : channelId;
+    }
+
     static Object[] buildNativeReplayArgs(Class<?>[] paramTypes, long channelId, ArrayList<Integer> ids) {
         if (paramTypes == null || paramTypes.length < 6 || ids == null || ids.isEmpty()) {
             return null;
@@ -255,15 +259,75 @@ public class ShowDeletedMessages {
                 || paramTypes[5] != int.class) {
             return null;
         }
+        long signedDialogId = toStorageDeleteDialogId(channelId);
         if (paramTypes.length == 6) {
-            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0};
+            return new Object[]{signedDialogId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0};
         }
         if (paramTypes.length == 7 && ArrayList.class.isAssignableFrom(paramTypes[6])) {
-            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null};
+            return new Object[]{signedDialogId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null};
         }
         return null;
     }
 
+    @SuppressWarnings("unchecked")
+    public static boolean replayNativeUpdateDialogsWithDeletedMessages(
+            MessagesStorage ms,
+            long dialogId,
+            long channelId,
+            ArrayList<Integer> ids,
+            ArrayList<Long> affectedDialogs) {
+        if (ms == null || ids == null || ids.isEmpty()) return false;
+        Object msObj = ms.getMessagesStorageObject();
+        if (msObj == null) return false;
+
+        Method target = null;
+        String mappedName = Obfuscate.getMethodName("MessagesStorage", "updateDialogsWithDeletedMessages");
+        for (Method m : msObj.getClass().getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers())) continue;
+            String name = m.getName();
+            if (!"updateDialogsWithDeletedMessages".equals(name)
+                    && (mappedName == null || !mappedName.equals(name))) {
+                continue;
+            }
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 4
+                    && pt[0] == long.class
+                    && pt[1] == long.class
+                    && ArrayList.class.isAssignableFrom(pt[2])
+                    && ArrayList.class.isAssignableFrom(pt[3])) {
+                target = m;
+                if (mappedName != null && mappedName.equals(name)) break;
+            }
+        }
+        if (target == null) return false;
+
+        long posChannelId = channelId < 0L ? -channelId : channelId;
+        long signedDialogId = (dialogId > 0L && posChannelId > 0L) ? -posChannelId : dialogId;
+        ArrayList<Long> effAffected = affectedDialogs;
+        if (effAffected == null && signedDialogId != 0L) {
+            effAffected = new ArrayList<>(1);
+            effAffected.add(signedDialogId);
+        }
+
+        Boolean prev = IN_NATIVE_REPLAY.get();
+        IN_NATIVE_REPLAY.set(Boolean.TRUE);
+        try {
+            target.setAccessible(true);
+            target.invoke(msObj, signedDialogId, posChannelId, ids, effAffected);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        } finally {
+            if (Boolean.TRUE.equals(prev)) {
+                IN_NATIVE_REPLAY.set(Boolean.TRUE);
+            } else {
+                IN_NATIVE_REPLAY.remove();
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     public static boolean replayNativeMarkMessagesAsDeleted(MessagesStorage ms, long channelId, ArrayList<Integer> ids) {
         if (ms == null || ids == null || ids.isEmpty()) return false;
         Object msObj = ms.getMessagesStorageObject();
@@ -290,18 +354,28 @@ public class ShowDeletedMessages {
         }
         if (target == null || args == null) return false;
 
-        allowLocalDeleteIds(ms.getCurrentAccount(), channelId, ids, 5000L);
+        long posChannelId = channelId < 0L ? -channelId : channelId;
+        long signedDialogId = toStorageDeleteDialogId(channelId);
+        allowLocalDeleteIds(ms.getCurrentAccount(), posChannelId, ids, 5000L);
+        Boolean prev = IN_NATIVE_REPLAY.get();
         IN_NATIVE_REPLAY.set(Boolean.TRUE);
+        Object ret;
         try {
             target.setAccessible(true);
-            target.invoke(msObj, args);
-            return true;
+            ret = target.invoke(msObj, args);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         } finally {
-            IN_NATIVE_REPLAY.remove();
+            if (Boolean.TRUE.equals(prev)) {
+                IN_NATIVE_REPLAY.set(Boolean.TRUE);
+            } else {
+                IN_NATIVE_REPLAY.remove();
+            }
         }
+        ArrayList<Long> affected = (ret instanceof ArrayList) ? (ArrayList<Long>) ret : null;
+        replayNativeUpdateDialogsWithDeletedMessages(ms, signedDialogId, posChannelId, ids, affected);
+        return true;
     }
 
     static boolean shouldSkipStorageDeleteMode(int mode) {

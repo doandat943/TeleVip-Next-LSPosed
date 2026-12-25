@@ -280,6 +280,10 @@ public final class ControllersResolver {
                     "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I", "Ljava/util/ArrayList;");
         }
         ctx.addMethod("MessagesStorage", "markMessagesAsDeleted", markDel);
+        String updDialogs = resolveUpdateDialogsWithDeletedMessages(scanner, msgStorageDesc);
+        if (updDialogs != null) {
+            ctx.addMethod("MessagesStorage", "updateDialogsWithDeletedMessages", updDialogs);
+        }
         String markMaxId = resolveMarkMessagesAsDeletedMaxId(scanner, msgStorageDesc);
         if (markMaxId != null) {
             ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
@@ -352,6 +356,31 @@ public final class ControllersResolver {
         }
         MessagesStorageResolver.resolveDispatchQueueAndStorageQueue(ctx, scanner, msgStorageDesc);
         return msgStorageDesc;
+    }
+
+    private static String resolveUpdateDialogsWithDeletedMessages(DexScanner scanner, String msgStorageDesc) {
+        if (msgStorageDesc == null) return null;
+        String internalName = null;
+        String smallWrapper = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 4) continue;
+            if (!"J".equals(m.paramDescs[0]) || !"J".equals(m.paramDescs[1])
+                    || !"Ljava/util/ArrayList;".equals(m.paramDescs[2])
+                    || !"Ljava/util/ArrayList;".equals(m.paramDescs[3])) {
+                continue;
+            }
+            if ("updateDialogsWithDeletedMessages".equals(m.name)) {
+                return m.name;
+            }
+            if (m.codeOff == 0 || m.name.startsWith("lambda$")) continue;
+            if (m.usesStringContaining("UPDATE dialogs SET (last_mid, last_mid_group)")) {
+                internalName = m.name;
+            } else if (m.getInsnsSize() <= 40 && smallWrapper == null) {
+                smallWrapper = m.name;
+            }
+        }
+        if (smallWrapper != null) return smallWrapper;
+        return internalName;
     }
 
     private static String resolveMessagesController(

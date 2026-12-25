@@ -725,7 +725,10 @@ public class ShowDeletedMessagesTest {
                 new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class, int.class, ArrayList.class},
                 99L, ids);
         assertNotNull(args7);
-        assertArrayEquals(new Object[]{99L, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null}, args7);
+        assertArrayEquals(new Object[]{-99L, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null}, args7);
+        assertEquals(-99L, ShowDeletedMessages.toStorageDeleteDialogId(99L));
+        assertEquals(-99L, ShowDeletedMessages.toStorageDeleteDialogId(-99L));
+        assertEquals(0L, ShowDeletedMessages.toStorageDeleteDialogId(0L));
 
         // Legacy 5-arg / invalid signatures / empty inputs return null
         assertNull(ShowDeletedMessages.buildNativeReplayArgs(
@@ -750,16 +753,33 @@ public class ShowDeletedMessagesTest {
         long lastChannelId;
         ArrayList<Integer> lastIds;
         int callCount;
+        long lastUpdDialogId;
+        long lastUpdChannelId;
+        ArrayList<Integer> lastUpdIds;
+        ArrayList<Long> lastUpdAffected;
+        int updCallCount;
 
         FakeHostMessagesStorage(int acc) {
             super(acc);
         }
 
-        public void markMessagesAsDeleted(
+        public ArrayList<Long> markMessagesAsDeleted(
                 long channelId, ArrayList<Integer> messages, boolean load, boolean notify, int mode, int isScheduled) {
             this.lastChannelId = channelId;
             this.lastIds = new ArrayList<>(messages);
             this.callCount++;
+            ArrayList<Long> affected = new ArrayList<>();
+            affected.add(channelId);
+            return affected;
+        }
+
+        public void updateDialogsWithDeletedMessages(
+                long dialogId, long channelId, ArrayList<Integer> messages, ArrayList<Long> affectedDialogs) {
+            this.lastUpdDialogId = dialogId;
+            this.lastUpdChannelId = channelId;
+            this.lastUpdIds = new ArrayList<>(messages);
+            this.lastUpdAffected = affectedDialogs != null ? new ArrayList<>(affectedDialogs) : null;
+            this.updCallCount++;
         }
     }
 
@@ -772,10 +792,52 @@ public class ShowDeletedMessagesTest {
         try {
             assertTrue(ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(wrapper, 100999L, ids));
             assertEquals(1, host.callCount);
-            assertEquals(100999L, host.lastChannelId);
+            assertEquals(-100999L, host.lastChannelId);
             assertEquals(ids, host.lastIds);
+            assertEquals(1, host.updCallCount);
+            assertEquals(-100999L, host.lastUpdDialogId);
+            assertEquals(100999L, host.lastUpdChannelId);
+            assertEquals(ids, host.lastUpdIds);
+            assertEquals(Collections.singletonList(-100999L), host.lastUpdAffected);
         } finally {
             ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        }
+    }
+
+    private static class TL_messages_savedDialogs {}
+    private static final class TL_messages_savedDialogsSlice extends TL_messages_savedDialogs {}
+    private static final class TL_messages_savedDialogsNotModified {}
+
+    @Test
+    public void isTlInstanceRejectsSiblingSubstringMatchesWhenMapped() {
+        ClassLoader prevLoader = com.magiii.televipnext.core.utils.Utils.classLoader;
+        com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData prevData =
+                com.magiii.televipnext.telegram.obfuscate.ObfuscationManager.peekCurrent();
+        com.magiii.televipnext.telegram.obfuscate.ObfuscationManager.setCurrentForTest(
+                com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData.fromMaps(
+                        Collections.singletonMap(
+                                com.magiii.televipnext.core.classes.ClassNames.TL_MESSAGES_SAVED_DIALOGS,
+                                TL_messages_savedDialogs.class.getName()),
+                        Collections.emptyMap(),
+                        Collections.emptyMap(),
+                        Collections.emptyMap()));
+        try {
+            com.magiii.televipnext.core.utils.Utils.classLoader = ShowDeletedMessagesTest.class.getClassLoader();
+            assertTrue(com.magiii.televipnext.core.classes.ClassLoad.isTlInstance(
+                    new TL_messages_savedDialogs(),
+                    com.magiii.televipnext.core.classes.ClassNames.TL_MESSAGES_SAVED_DIALOGS,
+                    "TL_messages_savedDialogs"));
+            assertTrue(com.magiii.televipnext.core.classes.ClassLoad.isTlInstance(
+                    new TL_messages_savedDialogsSlice(),
+                    com.magiii.televipnext.core.classes.ClassNames.TL_MESSAGES_SAVED_DIALOGS,
+                    "TL_messages_savedDialogs"));
+            assertFalse(com.magiii.televipnext.core.classes.ClassLoad.isTlInstance(
+                    new TL_messages_savedDialogsNotModified(),
+                    com.magiii.televipnext.core.classes.ClassNames.TL_MESSAGES_SAVED_DIALOGS,
+                    "TL_messages_savedDialogs"));
+        } finally {
+            com.magiii.televipnext.core.utils.Utils.classLoader = prevLoader;
+            com.magiii.televipnext.telegram.obfuscate.ObfuscationManager.setCurrentForTest(prevData);
         }
     }
 
