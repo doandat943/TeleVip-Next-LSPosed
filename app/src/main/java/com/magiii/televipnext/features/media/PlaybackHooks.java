@@ -171,11 +171,48 @@ public final class PlaybackHooks {
         return ConfigManager.sequentialDownloads != null && ConfigManager.sequentialDownloads.isEnable();
     }
 
+    static boolean shouldSuppressVoiceAutoAdvanceCleanup(
+            PlaybackConfig.State cfg, boolean byVoiceEnd, boolean playingVoiceOrRound) {
+        return cfg != null && cfg.enabled && cfg.voicePlayOneAtATime && byVoiceEnd && playingVoiceOrRound;
+    }
+
     private static void hookMediaController() {
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MEDIA_CONTROLLER, Utils.classLoader, false);
         if (mcCls == null) return;
 
         // 1. Play voice messages one at a time (stop auto-advancing)
+        String cleanupName = Obfuscate.getMethodName("MediaController", "cleanupPlayer");
+        Method cleanupM = ReflectHelper.findMethodExactIfExists(
+                mcCls, cleanupName, boolean.class, boolean.class, boolean.class, boolean.class);
+        if (cleanupM == null && !"cleanupPlayer".equals(cleanupName)) {
+            cleanupM = ReflectHelper.findMethodExactIfExists(
+                    mcCls, "cleanupPlayer", boolean.class, boolean.class, boolean.class, boolean.class);
+        }
+        if (cleanupM != null && !Modifier.isStatic(cleanupM.getModifiers())
+                && cleanupM.getReturnType() == void.class) {
+            cleanupM.setAccessible(true);
+        } else {
+            cleanupM = null;
+        }
+        final Method cleanupMethod = cleanupM;
+
+        if (cleanupMethod != null) {
+            HMethod.hookMethod(cleanupMethod, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length < 4 || !Boolean.TRUE.equals(param.args[2])) {
+                        return;
+                    }
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (shouldSuppressVoiceAutoAdvanceCleanup(
+                            cfg, true, isCurrentPlayingVoiceOrRoundVideo(param.thisObject))) {
+                        param.args[2] = Boolean.FALSE;
+                        param.args[1] = Boolean.TRUE;
+                    }
+                }
+            });
+        }
+
         for (String key : new String[]{"playNextMessage", "playNextMessageWithoutOrder"}) {
             String mName = Obfuscate.getMethodName("MediaController", key);
             if (mName == null || mName.isEmpty()) continue;
@@ -185,6 +222,14 @@ public final class PlaybackHooks {
                     PlaybackConfig.State cfg = PlaybackConfig.load();
                     if (!cfg.enabled || !cfg.voicePlayOneAtATime) return;
                     if (isCurrentPlayingVoiceOrRoundVideo(param.thisObject)) {
+                        if (param.args != null && param.args.length >= 1
+                                && Boolean.TRUE.equals(param.args[0])
+                                && cleanupMethod != null && param.thisObject != null) {
+                            try {
+                                cleanupMethod.invoke(param.thisObject,
+                                        Boolean.TRUE, Boolean.TRUE, Boolean.FALSE, Boolean.FALSE);
+                            } catch (Throwable ignored) {}
+                        }
                         param.setResult(null);
                     }
                 }

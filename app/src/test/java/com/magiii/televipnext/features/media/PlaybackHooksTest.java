@@ -292,4 +292,22 @@ public class PlaybackHooksTest {
         assertEquals(20_000L, PlaybackHooks.adjustForwardDrawableTimeMs(20_000L, 15));
         assertEquals(5_000L, PlaybackHooks.adjustForwardDrawableTimeMs(5_000L, 15));
     }
+
+    @Test
+    public void suppressVoiceAutoAdvanceCleanupMatchesOnlyVoiceEndWhenEnabled() {
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(null, true, true));
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, true));
+
+        cfg.enabled = true;
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, true));
+
+        cfg.voicePlayOneAtATime = true;
+        assertTrue(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, true));
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, false, true));
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, false));
+
+        cfg.enabled = false;
+        assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, true));
+    }
 }

@@ -398,6 +398,27 @@ public final class PrivacyExtrasResolver {
             if (MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessage")) {
                 ctx.addMethod("MediaController", "playNextMessage", "playNextMessage");
             }
+            String cleanupPlayerM = null;
+            int cleanupPlayerInsns = -1;
+            for (DexScanner.MethodInfo m : scanner.getMethods(mediaCtrlDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 4) continue;
+                if (!"Z".equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])
+                        || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])) {
+                    continue;
+                }
+                if ("cleanupPlayer".equals(m.name)) {
+                    cleanupPlayerM = m.name;
+                    break;
+                }
+                int insns = m.getInsnsSize();
+                if (insns >= 200 && insns > cleanupPlayerInsns) {
+                    cleanupPlayerInsns = insns;
+                    cleanupPlayerM = m.name;
+                }
+            }
+            if (cleanupPlayerM != null) {
+                ctx.addMethod("MediaController", "cleanupPlayer", cleanupPlayerM);
+            }
             String playingField = MappingContext.hasFieldNamed(scanner, mediaCtrlDesc, "playingMessageObject")
                     ? "playingMessageObject" : null;
             if (playingField == null && playNextWO != null) {
