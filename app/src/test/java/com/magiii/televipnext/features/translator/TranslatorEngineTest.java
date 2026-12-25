@@ -911,4 +911,69 @@ public class TranslatorEngineTest {
             assertEquals("simulated upstream failure", expected.getMessage());
         }
     }
+
+    @Test
+    public void bilingualStyleNormalizesAndBuildsNativeStyleEntities() {
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_PLAIN, TranslatorConfig.normalizeBilingualStyle(null));
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_PLAIN, TranslatorConfig.normalizeBilingualStyle("invalid"));
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_QUOTE, TranslatorConfig.normalizeBilingualStyle("QUOTE"));
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_ITALIC, TranslatorConfig.normalizeBilingualStyle("italic"));
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC, TranslatorConfig.normalizeBilingualStyle("quote_italic"));
+        assertEquals(0, TranslatorConfig.bilingualStyleIndex("plain"));
+        assertEquals(1, TranslatorConfig.bilingualStyleIndex("quote"));
+        assertEquals(2, TranslatorConfig.bilingualStyleIndex("italic"));
+        assertEquals(3, TranslatorConfig.bilingualStyleIndex("quote_italic"));
+
+        State st = new State();
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_PLAIN, st.bilingualStyle);
+        st.bilingualMode = true;
+        st.bilingualStyle = TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC;
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC, st.copy().bilingualStyle);
+
+        String orig = "Hello world";
+        String trans = "Xin chào";
+        int plainShift = orig.length() + TranslationEntityCodec.BILINGUAL_SEPARATOR.length();
+        int quoteShift = orig.length() + 1; // "\n"
+
+        TranslationEntityCodec.DecodedText plain = TranslationEntityCodec.buildBilingual(
+                orig, Collections.emptyList(), trans, Collections.emptyList(), TranslatorConfig.BILINGUAL_STYLE_PLAIN);
+        assertEquals(orig + TranslationEntityCodec.BILINGUAL_SEPARATOR + trans, plain.plainText);
+        assertTrue(plain.spans.isEmpty());
+
+        TranslationEntityCodec.DecodedText quote = TranslationEntityCodec.buildBilingual(
+                orig, Collections.emptyList(), trans, Collections.emptyList(), TranslatorConfig.BILINGUAL_STYLE_QUOTE);
+        assertEquals(orig + "\n" + trans, quote.plainText);
+        assertEquals(1, quote.spans.size());
+        assertEquals("blockquote", quote.spans.get(0).kind);
+        assertNull(quote.spans.get(0).templateEntity);
+        assertEquals(quoteShift, quote.spans.get(0).offset);
+        assertEquals(trans.length(), quote.spans.get(0).length);
+
+        TranslationEntityCodec.DecodedText italic = TranslationEntityCodec.buildBilingual(
+                orig, Collections.emptyList(), trans, Collections.emptyList(), TranslatorConfig.BILINGUAL_STYLE_ITALIC);
+        assertEquals(orig + TranslationEntityCodec.BILINGUAL_SEPARATOR + trans, italic.plainText);
+        assertEquals(1, italic.spans.size());
+        assertEquals("italic", italic.spans.get(0).kind);
+        assertNull(italic.spans.get(0).templateEntity);
+        assertEquals(plainShift, italic.spans.get(0).offset);
+        assertEquals(trans.length(), italic.spans.get(0).length);
+
+        TranslationEntityCodec.DecodedText both = TranslationEntityCodec.buildBilingual(
+                orig, Collections.emptyList(), trans, Collections.emptyList(), TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC);
+        assertEquals(orig + "\n" + trans, both.plainText);
+        assertEquals(2, both.spans.size());
+        assertEquals("blockquote", both.spans.get(0).kind);
+        assertEquals("italic", both.spans.get(1).kind);
+
+        // Existing blockquote in translated segment must not be wrapped by a duplicate synthetic blockquote
+        Object existingTemplate = new Object();
+        TranslationEntityCodec.EntitySpan existingQuote =
+                new TranslationEntityCodec.EntitySpan(0, trans.length(), existingTemplate, "blockquote");
+        TranslationEntityCodec.DecodedText noNestedQuote = TranslationEntityCodec.buildBilingual(
+                orig, Collections.emptyList(), trans, Collections.singletonList(existingQuote),
+                TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC);
+        assertEquals(2, noNestedQuote.spans.size());
+        assertEquals(existingTemplate, noNestedQuote.spans.get(0).templateEntity);
+        assertEquals("italic", noNestedQuote.spans.get(1).kind);
+    }
 }

@@ -709,4 +709,22 @@ public class SettingsBackupCodecTest {
             assertFalse(legacyPlan.keysToRemove.contains(childKey));
         }
     }
+
+    @Test
+    public void translatorBilingualStyleRoundTripsInBackup() {
+        TranslatorConfig.State tr = new TranslatorConfig.State();
+        tr.enabled = true;
+        tr.bilingualMode = true;
+        tr.bilingualStyle = TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC;
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put(Keys.Translator, true);
+        src.put(Keys.TranslatorData, GSON.toJson(tr));
+
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
+        assertTrue(out.json.contains("\"bilingual_style\""));
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertNotNull(parsed.translator);
+        assertEquals(TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC, parsed.translator.bilingualStyle);
+    }
 }

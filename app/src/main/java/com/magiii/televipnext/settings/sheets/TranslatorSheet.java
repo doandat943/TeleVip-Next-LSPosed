@@ -82,6 +82,8 @@ public final class TranslatorSheet {
             UiOptionSpec.of("TargetLang", Keys.TranslatorTargetLang);
     private static final UiOptionSpec OPT_BILINGUAL_MODE =
             UiOptionSpec.of("BilingualMode", Keys.TranslatorBilingualMode, Keys.TranslatorBilingualModeDesc);
+    private static final UiOptionSpec OPT_BILINGUAL_STYLE =
+            UiOptionSpec.of("BilingualStyle", Keys.TranslatorBilingualStyle, Keys.TranslatorBilingualStyleDesc);
     private static final UiOptionSpec OPT_AUTO_FALLBACK =
             UiOptionSpec.of("AutoFallback", Keys.TranslatorAutoFallback, Keys.TranslatorAutoFallbackDesc);
     private static final UiOptionSpec OPT_CONTEXT_WINDOW =
@@ -102,6 +104,7 @@ public final class TranslatorSheet {
             .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual")
             .options(
                     OPT_BILINGUAL_MODE,
+                    OPT_BILINGUAL_STYLE,
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
                     OPT_COMPOSE_BUTTON,
@@ -263,15 +266,46 @@ public final class TranslatorSheet {
             // =================================================================
             ui.sectionHeader(chatCard, Keys.TranslatorChatSheetTitle,
                     Color.rgb(59, 130, 246), UiVectorIcons.ICON_LANGUAGE);
+            final GatedCardLayout bilingualStyleWrap = new GatedCardLayout(activity);
+            bilingualStyleWrap.setOrientation(LinearLayout.VERTICAL);
+            final Runnable syncBilingualStyleState = () ->
+                    bilingualStyleWrap.setInteractionEnabled(working.bilingualMode);
+
             ui.toggle(
                     chatCard, OPT_BILINGUAL_MODE,
                     () -> working.bilingualMode,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.bilingualMode = next;
+                        syncBilingualStyleState.run();
                     },
                     persistBubbleStateAsync,
                     true);
+            String[] bilingualStyleLabels = new String[]{
+                    Translator.get(Keys.TranslatorBilingualStylePlain),
+                    Translator.get(Keys.TranslatorBilingualStyleQuote),
+                    Translator.get(Keys.TranslatorBilingualStyleItalic),
+                    Translator.get(Keys.TranslatorBilingualStyleQuoteItalic)
+            };
+            ui.chips(
+                    bilingualStyleWrap,
+                    OPT_BILINGUAL_STYLE,
+                    Translator.get(Keys.TranslatorBilingualStyleDesc),
+                    bilingualStyleLabels,
+                    () -> TranslatorConfig.bilingualStyleIndex(working.bilingualStyle),
+                    idx -> {
+                        captureCredentialEdits.getAsBoolean();
+                        if (idx >= 0 && idx < TranslatorConfig.ALL_BILINGUAL_STYLES.length) {
+                            working.bilingualStyle = TranslatorConfig.ALL_BILINGUAL_STYLES[idx];
+                        } else {
+                            working.bilingualStyle = TranslatorConfig.BILINGUAL_STYLE_PLAIN;
+                        }
+                        persistBubbleStateAsync.run();
+                    },
+                    null,
+                    true);
+            syncBilingualStyleState.run();
+            chatCard.addView(bilingualStyleWrap, UiSheetComponents.matchWrap());
             ui.toggle(
                     chatCard, OPT_FORCE_GLOBAL,
                     () -> working.forceGlobalTranslate,

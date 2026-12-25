@@ -1172,6 +1172,7 @@ public final class SettingsBackupCodec {
         obj.addProperty("deepl_custom_url", state.deeplCustomUrl);
         obj.addProperty("ai_prompt", state.aiPrompt);
         obj.addProperty("bilingual_mode", state.bilingualMode);
+        obj.addProperty("bilingual_style", state.bilingualStyle);
         obj.addProperty("always_show_translate", state.alwaysShowTranslate);
         obj.addProperty("context_window", state.contextWindow);
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
@@ -1197,6 +1198,7 @@ public final class SettingsBackupCodec {
         s.deeplCustomUrl = getString(obj, "deepl_custom_url", "");
         s.aiPrompt = getString(obj, "ai_prompt", "");
         s.bilingualMode = getBoolean(obj, "bilingual_mode", false);
+        s.bilingualStyle = getString(obj, "bilingual_style", TranslatorConfig.BILINGUAL_STYLE_PLAIN);
         s.alwaysShowTranslate = getBoolean(obj, "always_show_translate", false);
         s.contextWindow = getInt(obj, "context_window", 5);
         s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", false);

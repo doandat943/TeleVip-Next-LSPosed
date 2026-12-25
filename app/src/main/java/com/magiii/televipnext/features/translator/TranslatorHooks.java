@@ -775,6 +775,7 @@ public final class TranslatorHooks {
     }
 
     private static Object buildBilingualNativeResponse(List<?> translatedList, List<CachedMessage> originals) {
+        String bilingualStyle = TranslatorConfig.getState().bilingualStyle;
         List<DecodedText> payloads = new ArrayList<>(translatedList.size());
         for (int i = 0; i < translatedList.size(); i++) {
             Object item = translatedList.get(i);
@@ -785,7 +786,8 @@ public final class TranslatorHooks {
             String safeTr = trText != null ? trText : "";
             CachedMessage orig = i < originals.size() ? originals.get(i) : null;
             if (orig != null && !orig.text.isEmpty()) {
-                payloads.add(TranslationEntityCodec.buildBilingual(orig.text, orig.entities, safeTr, trSpans));
+                payloads.add(TranslationEntityCodec.buildBilingual(
+                        orig.text, orig.entities, safeTr, trSpans, bilingualStyle));
             } else {
                 payloads.add(new DecodedText(safeTr, trSpans));
             }
@@ -1026,7 +1028,8 @@ public final class TranslatorHooks {
                         translatedRaw, enc.indexedSpans, orig.text);
                 if (isChatBatch && effectiveState.bilingualMode) {
                     finalPayloads.add(TranslationEntityCodec.buildBilingual(
-                            orig.text, orig.entities, decoded.plainText, decoded.spans));
+                            orig.text, orig.entities, decoded.plainText, decoded.spans,
+                            effectiveState.bilingualStyle));
                 } else {
                     finalPayloads.add(decoded);
                 }
@@ -1793,7 +1796,10 @@ public final class TranslatorHooks {
     }
 
     static Object cloneEntityWithRange(EntitySpan span) {
-        if (span == null || span.templateEntity == null) return null;
+        if (span == null || span.length <= 0) return null;
+        if (span.templateEntity == null) {
+            return createSyntheticEntity(span);
+        }
         try {
             Object template = span.templateEntity;
             Object copy = ReflectHelper.allocateInstance(template.getClass());
@@ -1808,6 +1814,27 @@ public final class TranslatorHooks {
             MappedReflect.setInt(copy, "TLRPC$MessageEntity", "offset", span.offset);
             MappedReflect.setInt(copy, "TLRPC$MessageEntity", "length", span.length);
             return copy;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Object createSyntheticEntity(EntitySpan span) {
+        if (span == null || span.kind == null) return null;
+        String className;
+        if ("blockquote".equals(span.kind)) {
+            className = ClassNames.TLRPC_TL_MESSAGE_ENTITY_BLOCKQUOTE;
+        } else if ("italic".equals(span.kind)) {
+            className = ClassNames.TLRPC_TL_MESSAGE_ENTITY_ITALIC;
+        } else {
+            return null;
+        }
+        try {
+            Object entity = ClassLoad.newTlInstance(className);
+            if (entity == null) return null;
+            MappedReflect.setInt(entity, "TLRPC$MessageEntity", "offset", span.offset);
+            MappedReflect.setInt(entity, "TLRPC$MessageEntity", "length", span.length);
+            return entity;
         } catch (Throwable ignored) {
             return null;
         }
@@ -2419,7 +2446,8 @@ public final class TranslatorHooks {
                 }
                 DecodedText finalPayload = effectiveState.bilingualMode
                         ? TranslationEntityCodec.buildBilingual(
-                                finalSrcText, finalSrcSpans, decoded.plainText, decoded.spans)
+                                finalSrcText, finalSrcSpans, decoded.plainText, decoded.spans,
+                                effectiveState.bilingualStyle)
                         : decoded;
                 Object twe = buildTlTextWithEntities(finalPayload);
 

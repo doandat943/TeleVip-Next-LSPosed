@@ -36,6 +36,18 @@ public final class TranslatorConfig {
             PROVIDER_AI
     };
 
+    public static final String BILINGUAL_STYLE_PLAIN = "plain";
+    public static final String BILINGUAL_STYLE_QUOTE = "quote";
+    public static final String BILINGUAL_STYLE_ITALIC = "italic";
+    public static final String BILINGUAL_STYLE_QUOTE_ITALIC = "quote_italic";
+
+    public static final String[] ALL_BILINGUAL_STYLES = new String[]{
+            BILINGUAL_STYLE_PLAIN,
+            BILINGUAL_STYLE_QUOTE,
+            BILINGUAL_STYLE_ITALIC,
+            BILINGUAL_STYLE_QUOTE_ITALIC
+    };
+
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
@@ -69,6 +81,7 @@ public final class TranslatorConfig {
         public String deeplCustomUrl = "";
         public String aiPrompt = "";
         public boolean bilingualMode = false;
+        public String bilingualStyle = BILINGUAL_STYLE_PLAIN;
         public boolean alwaysShowTranslate = false;
         public int contextWindow = 5;
         public boolean forceGlobalTranslate = false;
@@ -110,6 +123,7 @@ public final class TranslatorConfig {
             s.deeplCustomUrl = deeplCustomUrl;
             s.aiPrompt = aiPrompt;
             s.bilingualMode = bilingualMode;
+            s.bilingualStyle = bilingualStyle;
             s.alwaysShowTranslate = alwaysShowTranslate;
             s.contextWindow = contextWindow;
             s.forceGlobalTranslate = forceGlobalTranslate;
@@ -125,6 +139,7 @@ public final class TranslatorConfig {
         public void normalize() {
             schemaVersion = SCHEMA_VERSION;
             provider = normalizeProvider(provider);
+            bilingualStyle = normalizeBilingualStyle(bilingualStyle);
             targetLangOverride = safeTrim(targetLangOverride);
             outgoingTargetLang = safeTrim(outgoingTargetLang);
             deeplApiKey = safeTrim(deeplApiKey);
@@ -199,6 +214,23 @@ public final class TranslatorConfig {
             if (p.equals(clean)) return p;
         }
         return PROVIDER_GOOGLE;
+    }
+
+    public static String normalizeBilingualStyle(String raw) {
+        if (raw == null) return BILINGUAL_STYLE_PLAIN;
+        String clean = raw.trim().toLowerCase(Locale.US);
+        for (String style : ALL_BILINGUAL_STYLES) {
+            if (style.equals(clean)) return style;
+        }
+        return BILINGUAL_STYLE_PLAIN;
+    }
+
+    public static int bilingualStyleIndex(String style) {
+        String norm = normalizeBilingualStyle(style);
+        for (int i = 0; i < ALL_BILINGUAL_STYLES.length; i++) {
+            if (ALL_BILINGUAL_STYLES[i].equals(norm)) return i;
+        }
+        return 0;
     }
 
     public static String getProviderDisplayName(String provider) {

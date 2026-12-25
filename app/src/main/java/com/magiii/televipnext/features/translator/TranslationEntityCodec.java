@@ -446,6 +446,21 @@ public final class TranslationEntityCodec {
             List<EntitySpan> origSpans,
             String transText,
             List<EntitySpan> transSpans) {
+        return buildBilingual(origText, origSpans, transText, transSpans,
+                TranslatorConfig.BILINGUAL_STYLE_PLAIN);
+    }
+
+    /**
+     * Builds a bilingual bubble payload ({@code original + separator + translation}) while preserving
+     * and merging entities from BOTH halves with exact offset shifting, and optionally styling the
+     * translated section with a native blockquote and/or italic entity.
+     */
+    public static DecodedText buildBilingual(
+            String origText,
+            List<EntitySpan> origSpans,
+            String transText,
+            List<EntitySpan> transSpans,
+            String bilingualStyle) {
         String orig = origText != null ? origText : "";
         String trans = transText != null ? transText : "";
         if (orig.isEmpty() || trans.isEmpty() || orig.trim().equals(trans.trim())) {
@@ -453,8 +468,16 @@ public final class TranslationEntityCodec {
                     transSpans != null ? new ArrayList<>(transSpans) : Collections.emptyList());
         }
 
-        String combined = orig + BILINGUAL_SEPARATOR + trans;
-        int shift = orig.length() + BILINGUAL_SEPARATOR.length();
+        String style = TranslatorConfig.normalizeBilingualStyle(bilingualStyle);
+        boolean wantQuote = TranslatorConfig.BILINGUAL_STYLE_QUOTE.equals(style)
+                || TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC.equals(style);
+        boolean wantItalic = TranslatorConfig.BILINGUAL_STYLE_ITALIC.equals(style)
+                || TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC.equals(style);
+        boolean applyQuote = wantQuote && !hasBlockquoteSpan(transSpans);
+
+        String separator = applyQuote ? "\n" : BILINGUAL_SEPARATOR;
+        String combined = orig + separator + trans;
+        int shift = orig.length() + separator.length();
         List<EntitySpan> merged = new ArrayList<>();
         if (origSpans != null) {
             for (EntitySpan s : origSpans) {
@@ -463,6 +486,9 @@ public final class TranslationEntityCodec {
                 }
             }
         }
+        if (applyQuote) {
+            merged.add(new EntitySpan(shift, trans.length(), null, "blockquote"));
+        }
         if (transSpans != null) {
             for (EntitySpan s : transSpans) {
                 if (s != null && s.length > 0 && s.offset >= 0 && s.offset + s.length <= trans.length()) {
@@ -470,7 +496,21 @@ public final class TranslationEntityCodec {
                 }
             }
         }
+        if (wantItalic) {
+            merged.add(new EntitySpan(shift, trans.length(), null, "italic"));
+        }
         return new DecodedText(combined, merged);
+    }
+
+    private static boolean hasBlockquoteSpan(List<EntitySpan> spans) {
+        if (spans == null || spans.isEmpty()) return false;
+        for (EntitySpan s : spans) {
+            if (s == null || s.kind == null) continue;
+            if (s.kind.toLowerCase(java.util.Locale.ROOT).contains("blockquote")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String stripLeftoverTags(String text) {
