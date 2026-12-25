@@ -14,6 +14,8 @@ public class BubbleQuickTranslateTest {
 
     static final class StubTlMessage {
         public String message;
+        public Object translatedText;
+        public String translatedToLanguage;
     }
 
     static final class StubMessageObject {
@@ -227,6 +229,76 @@ public class BubbleQuickTranslateTest {
             // After reverting, stop forcing so MessageObject#updateTranslation restores original text
             TranslatorHooks.setInlineStateForTests(outgoingKey, null, false, true);
             assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(outgoingKey));
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
+        }
+    }
+
+    @Test
+    public void inlineTranslationRehydration_restoresCachedPayloadOnReplacedMessage() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            String key = "0:-1001:42";
+            Object twe = new Object();
+            TranslatorHooks.putInlineCacheForTests(key, "vi", twe, "Hello world", 1);
+            TranslatorHooks.setInlineStateForTests(key, "vi", false, false);
+
+            StubTlMessage freshTlMsg = new StubTlMessage();
+            freshTlMsg.message = "Hello world";
+            freshTlMsg.translatedText = null;
+            freshTlMsg.translatedToLanguage = null;
+
+            assertTrue(TranslatorHooks.rehydrateInlineTranslationForKey(key, freshTlMsg, null));
+            assertEquals(twe, freshTlMsg.translatedText);
+            assertEquals("vi", freshTlMsg.translatedToLanguage);
+
+            // Second call on already-hydrated message is an idempotent no-op
+            assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, freshTlMsg, null));
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
+        }
+    }
+
+    @Test
+    public void inlineTranslationRehydration_evictsStaleTranslationWhenMessageWasEdited() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            String key = "0:-1001:43";
+            Object twe = new Object();
+            TranslatorHooks.putInlineCacheForTests(key, "vi", twe, "Original text", 1);
+            TranslatorHooks.setInlineStateForTests(key, "vi", false, false);
+
+            StubTlMessage editedTlMsg = new StubTlMessage();
+            editedTlMsg.message = "Edited text completely different";
+            editedTlMsg.translatedText = null;
+            editedTlMsg.translatedToLanguage = null;
+
+            assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, editedTlMsg, null));
+            assertNull(editedTlMsg.translatedText);
+            assertNull(editedTlMsg.translatedToLanguage);
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(key));
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
+        }
+    }
+
+    @Test
+    public void inlineTranslationRehydration_skipsRevertedMessage() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            String key = "0:-1001:44";
+            Object twe = new Object();
+            TranslatorHooks.putInlineCacheForTests(key, "vi", twe, "Hello world", 1);
+            TranslatorHooks.setInlineStateForTests(key, null, false, true);
+
+            StubTlMessage freshTlMsg = new StubTlMessage();
+            freshTlMsg.message = "Hello world";
+            freshTlMsg.translatedText = null;
+            freshTlMsg.translatedToLanguage = null;
+
+            assertFalse(TranslatorHooks.rehydrateInlineTranslationForKey(key, freshTlMsg, null));
+            assertNull(freshTlMsg.translatedText);
+            assertNull(freshTlMsg.translatedToLanguage);
         } finally {
             TranslatorHooks.clearInlineStateForTests();
         }
