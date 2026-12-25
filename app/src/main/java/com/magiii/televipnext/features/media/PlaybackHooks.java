@@ -64,6 +64,7 @@ public final class PlaybackHooks {
 
     private static volatile boolean initialized = false;
     private static volatile boolean downloadControlsInitialized = false;
+    private static volatile boolean nativeDoubleTapDurationHooked = false;
     private static final ThreadLocal<Set<Object>> ACTIVE_SEQUENTIAL_QUEUES =
             ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
@@ -253,6 +254,8 @@ public final class PlaybackHooks {
         }
 
         // 2. Custom Video Double-Tap Skip Duration
+        hookNativeDoubleTapSeekDuration(pvCls);
+
         String seekName = Obfuscate.getMethodName("PhotoViewer", "seekVideoOrWebTo");
         Method seekM = ReflectHelper.findMethodExactIfExists(pvCls, seekName, long.class);
         if (seekM == null && !"seekVideoOrWebTo".equals(seekName)) {
@@ -262,6 +265,7 @@ public final class PlaybackHooks {
             HMethod.hookMethod(seekM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (nativeDoubleTapDurationHooked) return;
                     PlaybackConfig.State cfg = PlaybackConfig.load();
                     if (!cfg.enabled || cfg.doubleTapSkipSeconds == PlaybackConfig.DEFAULT_SKIP_SECONDS) return;
                     if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Long)) return;
@@ -274,6 +278,96 @@ public final class PlaybackHooks {
                     }
                 }
             });
+        }
+
+        if (!nativeDoubleTapDurationHooked) {
+            Class<?> vfdCls = ClassLoad.getClass(
+                    "org.telegram.ui.Components.VideoForwardDrawable", Utils.classLoader, false);
+            Method addTimeM = vfdCls != null
+                    ? ReflectHelper.findMethodExactIfExists(vfdCls, "addTime", long.class)
+                    : null;
+            if (addTimeM != null) {
+                HMethod.hookMethod(addTimeM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Long)) {
+                            return;
+                        }
+                        PlaybackConfig.State cfg = PlaybackConfig.load();
+                        if (!shouldOverrideNativeDoubleTapDuration(cfg)) return;
+                        long orig = (Long) param.args[0];
+                        long adjusted = adjustForwardDrawableTimeMs(orig, cfg.doubleTapSkipSeconds);
+                        if (adjusted != orig) {
+                            param.args[0] = adjusted;
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    static boolean shouldOverrideNativeDoubleTapDuration(PlaybackConfig.State cfg) {
+        return cfg != null && cfg.enabled && cfg.doubleTapSkipSeconds != PlaybackConfig.DEFAULT_SKIP_SECONDS;
+    }
+
+    static int resolveNativeDoubleTapDurationMs(PlaybackConfig.State cfg) {
+        return PlaybackConfig.sanitizeSkipSeconds(
+                cfg != null ? cfg.doubleTapSkipSeconds : PlaybackConfig.DEFAULT_SKIP_SECONDS) * 1000;
+    }
+
+    static long adjustForwardDrawableTimeMs(long argMs, int configuredSkipSec) {
+        int sec = PlaybackConfig.sanitizeSkipSeconds(configuredSkipSec);
+        if (sec == PlaybackConfig.DEFAULT_SKIP_SECONDS) {
+            return argMs;
+        }
+        if (argMs == 10_000L) {
+            return sec * 1000L;
+        }
+        if (argMs == -10_000L) {
+            return -(sec * 1000L);
+        }
+        return argMs;
+    }
+
+    private static void hookNativeDoubleTapSeekDuration(Class<?> pvCls) {
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (shouldOverrideNativeDoubleTapDuration(cfg)) {
+                    param.setResult(resolveNativeDoubleTapDurationMs(cfg));
+                }
+            }
+        };
+        boolean hookedAny = false;
+        String[][] staticGetters = {
+                {"xyz.nextalone.nagram.NaConfig", "getDoubleTapSeekDurationMs"},
+                {"com.exteragram.messenger.ExteraConfig", "getDoubleTapSeekDurationMillis"}
+        };
+        for (String[] spec : staticGetters) {
+            Class<?> cls = ReflectHelper.findClassIfExists(spec[0], Utils.classLoader);
+            if (cls == null) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(cls, spec[1]);
+            if (m != null && Modifier.isStatic(m.getModifiers()) && m.getReturnType() == int.class) {
+                HMethod.hookMethod(m, hook);
+                hookedAny = true;
+            }
+        }
+        if (pvCls != null) {
+            String mapped = Obfuscate.getMethodName("PhotoViewer", "getDoubleTapDuration");
+            Method pvDur = (mapped != null && !mapped.isEmpty())
+                    ? ReflectHelper.findMethodExactIfExists(pvCls, mapped)
+                    : null;
+            if (pvDur == null && !"getDoubleTapDuration".equals(mapped)) {
+                pvDur = ReflectHelper.findMethodExactIfExists(pvCls, "getDoubleTapDuration");
+            }
+            if (pvDur != null && !Modifier.isStatic(pvDur.getModifiers()) && pvDur.getReturnType() == int.class) {
+                HMethod.hookMethod(pvDur, hook);
+                hookedAny = true;
+            }
+        }
+        if (hookedAny) {
+            nativeDoubleTapDurationHooked = true;
         }
     }
 
@@ -641,6 +735,19 @@ public final class PlaybackHooks {
     private static long readVideoPlayerCurrentPosition(Object photoViewer) {
         if (photoViewer == null) return -1L;
         try {
+            String mappedPvPos = Obfuscate.getMethodName("PhotoViewer", "getCurrentVideoPosition");
+            for (String candidate : new String[]{mappedPvPos, "getCurrentVideoPosition"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method pm = ReflectHelper.findMethodExactIfExists(photoViewer.getClass(), candidate);
+                if (pm != null && !Modifier.isStatic(pm.getModifiers()) && pm.getReturnType() == long.class) {
+                    Object r = pm.invoke(photoViewer);
+                    if (r instanceof Number) {
+                        long pos = ((Number) r).longValue();
+                        if (pos >= 0L) return pos;
+                    }
+                    break;
+                }
+            }
             Object vp = MappedReflect.getObject(photoViewer, "PhotoViewer", "videoPlayer");
             if (vp != null) {
                 long pos = invokeGetCurrentPosition(vp);
@@ -663,10 +770,14 @@ public final class PlaybackHooks {
 
     private static long invokeGetCurrentPosition(Object player) {
         try {
-            Method m = ReflectHelper.findMethodExactIfExists(player.getClass(), "getCurrentPosition");
-            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == long.class) {
-                Object r = m.invoke(player);
-                if (r instanceof Number) return ((Number) r).longValue();
+            String mapped = Obfuscate.getMethodName("VideoPlayer", "getCurrentPosition");
+            for (String candidate : new String[]{mapped, "getCurrentPosition"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodExactIfExists(player.getClass(), candidate);
+                if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == long.class) {
+                    Object r = m.invoke(player);
+                    if (r instanceof Number) return ((Number) r).longValue();
+                }
             }
         } catch (Throwable ignored) {}
         return -1L;

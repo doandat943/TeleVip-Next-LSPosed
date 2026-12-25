@@ -624,6 +624,7 @@ public final class PrivacyExtrasResolver {
             if (pvCurMsg != null) {
                 ctx.addField("PhotoViewer", "currentMessageObject", pvCurMsg);
             }
+            resolvePhotoViewerVideoPositionAndDuration(ctx, scanner, photoViewerDesc, resolvedVpDesc);
             resolvePhotoViewerMute(ctx, scanner, photoViewerDesc, resolvedVpDesc, resolvedVpSetMute);
         }
 
@@ -1444,6 +1445,138 @@ public final class PrivacyExtrasResolver {
             if (hasSeekTo && hasPlayerBoolOrFloat) return true;
         }
         return false;
+    }
+
+    private static void resolvePhotoViewerVideoPositionAndDuration(
+            MappingContext ctx,
+            DexScanner scanner,
+            String photoViewerDesc,
+            String resolvedVpDesc) {
+        String vpGetPos = null;
+        if (resolvedVpDesc != null) {
+            if (MappingContext.hasZeroArgMethodNamed(scanner, resolvedVpDesc, "getCurrentPosition")) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(resolvedVpDesc)) {
+                    if (!m.isStatic && "J".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && "getCurrentPosition".equals(m.name)) {
+                        vpGetPos = m.name;
+                        break;
+                    }
+                }
+            }
+            if (vpGetPos == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(resolvedVpDesc)) {
+                    if (m.isStatic || !"J".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                        continue;
+                    }
+                    for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                            resolvedVpDesc, m.name, m.paramDescs, null)) {
+                        if (!resolvedVpDesc.equals(r.ownerDesc) && "J".equals(r.returnDesc)
+                                && r.paramDescs.length == 0 && "getCurrentPosition".equals(r.name)) {
+                            vpGetPos = m.name;
+                            break;
+                        }
+                    }
+                    if (vpGetPos != null) break;
+                }
+            }
+            if (vpGetPos == null) {
+                List<String> cands = new ArrayList<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(resolvedVpDesc)) {
+                    if (m.isStatic || !"J".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                        continue;
+                    }
+                    int sz = m.getInsnsSize();
+                    if (sz < 15 || sz > 60) continue;
+                    boolean callsDuration = false;
+                    Set<String> extLongMethods = new LinkedHashSet<>();
+                    for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                            resolvedVpDesc, m.name, m.paramDescs, null)) {
+                        if (resolvedVpDesc.equals(r.ownerDesc)
+                                || r.ownerDesc.startsWith("Ljava/")
+                                || r.ownerDesc.startsWith("Landroid/")) {
+                            continue;
+                        }
+                        if ("J".equals(r.returnDesc) && r.paramDescs.length == 0) {
+                            if ("getDuration".equals(r.name)) {
+                                callsDuration = true;
+                            } else {
+                                extLongMethods.add(r.name);
+                            }
+                        }
+                    }
+                    if (!callsDuration && extLongMethods.size() == 1) {
+                        cands.add(m.name);
+                    }
+                }
+                if (cands.size() == 1) {
+                    vpGetPos = cands.get(0);
+                }
+            }
+            if (vpGetPos != null) {
+                ctx.addMethod("VideoPlayer", "getCurrentPosition", vpGetPos);
+            }
+        }
+
+        String pvGetPos = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
+            if (!m.isStatic && "J".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && "getCurrentVideoPosition".equals(m.name)) {
+                pvGetPos = m.name;
+                break;
+            }
+        }
+        if (pvGetPos == null && resolvedVpDesc != null && vpGetPos != null) {
+            DexScanner.MethodInfo bestWeb = null;
+            DexScanner.MethodInfo bestLarge = null;
+            boolean largeTie = false;
+            for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
+                if (m.isStatic || !"J".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                    continue;
+                }
+                boolean callsVpGetPos = false;
+                boolean callsWebGetPos = false;
+                for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                        photoViewerDesc, m.name, m.paramDescs, null)) {
+                    if (resolvedVpDesc.equals(r.ownerDesc) && vpGetPos.equals(r.name)
+                            && "J".equals(r.returnDesc) && r.paramDescs.length == 0) {
+                        callsVpGetPos = true;
+                    } else if (!resolvedVpDesc.equals(r.ownerDesc)
+                            && "getCurrentPosition".equals(r.name)
+                            && r.paramDescs.length == 0) {
+                        callsWebGetPos = true;
+                    }
+                }
+                if (!callsVpGetPos) continue;
+                int sz = m.getInsnsSize();
+                if (callsWebGetPos && (bestWeb == null || sz > bestWeb.getInsnsSize())) {
+                    bestWeb = m;
+                }
+                if (sz >= 20) {
+                    if (bestLarge == null || sz > bestLarge.getInsnsSize()) {
+                        bestLarge = m;
+                        largeTie = false;
+                    } else if (sz == bestLarge.getInsnsSize()) {
+                        largeTie = true;
+                    }
+                }
+            }
+            if (bestWeb != null) {
+                pvGetPos = bestWeb.name;
+            } else if (bestLarge != null && !largeTie) {
+                pvGetPos = bestLarge.name;
+            }
+        }
+        if (pvGetPos != null) {
+            ctx.addMethod("PhotoViewer", "getCurrentVideoPosition", pvGetPos);
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && "getDoubleTapDuration".equals(m.name)) {
+                ctx.addMethod("PhotoViewer", "getDoubleTapDuration", m.name);
+                break;
+            }
+        }
     }
 
     private static void resolvePhotoViewerMute(

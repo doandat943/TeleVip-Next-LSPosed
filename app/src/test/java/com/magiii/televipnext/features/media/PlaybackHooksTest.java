@@ -265,4 +265,31 @@ public class PlaybackHooksTest {
         assertFalse(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "other", true));
         assertFalse(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "missing", true));
     }
+
+    @Test
+    public void nativeDoubleTapDurationAndForwardDrawableAdjustmentHandleOverridesAndClamping() {
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        assertFalse(PlaybackHooks.shouldOverrideNativeDoubleTapDuration(null));
+        assertFalse(PlaybackHooks.shouldOverrideNativeDoubleTapDuration(cfg));
+
+        cfg.enabled = true;
+        cfg.doubleTapSkipSeconds = PlaybackConfig.DEFAULT_SKIP_SECONDS;
+        assertFalse(PlaybackHooks.shouldOverrideNativeDoubleTapDuration(cfg));
+        assertEquals(10_000, PlaybackHooks.resolveNativeDoubleTapDurationMs(cfg));
+
+        cfg.doubleTapSkipSeconds = 12;
+        assertTrue(PlaybackHooks.shouldOverrideNativeDoubleTapDuration(cfg));
+        assertEquals(12_000, PlaybackHooks.resolveNativeDoubleTapDurationMs(cfg));
+
+        cfg.doubleTapSkipSeconds = 120;
+        assertEquals(60_000, PlaybackHooks.resolveNativeDoubleTapDurationMs(cfg));
+        assertEquals(10_000, PlaybackHooks.resolveNativeDoubleTapDurationMs(null));
+
+        assertEquals(10_000L, PlaybackHooks.adjustForwardDrawableTimeMs(10_000L, 10));
+        assertEquals(-10_000L, PlaybackHooks.adjustForwardDrawableTimeMs(-10_000L, 10));
+        assertEquals(15_000L, PlaybackHooks.adjustForwardDrawableTimeMs(10_000L, 15));
+        assertEquals(-15_000L, PlaybackHooks.adjustForwardDrawableTimeMs(-10_000L, 15));
+        assertEquals(20_000L, PlaybackHooks.adjustForwardDrawableTimeMs(20_000L, 15));
+        assertEquals(5_000L, PlaybackHooks.adjustForwardDrawableTimeMs(5_000L, 15));
+    }
 }
