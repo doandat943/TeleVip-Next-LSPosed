@@ -6,7 +6,9 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class BubbleQuickTranslateTest {
 
@@ -198,6 +200,35 @@ public class BubbleQuickTranslateTest {
         } finally {
             OnDeviceLangDetector.setTestBackend(null, false);
             OnDeviceLangDetector.clearCacheForTests();
+        }
+    }
+
+    @Test
+    public void inlineTranslatableOverride_appliesOnlyToInFlightAndInlineTranslatedKeys() {
+        TranslatorHooks.clearInlineStateForTests();
+        try {
+            String outgoingKey = "0:123:456";
+            String otherKey = "0:123:999";
+
+            // Default untouched key stays false so Telegram's whole-chat translation still skips outgoing messages
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(null));
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(outgoingKey));
+
+            // While in-flight, force translatable so loading shimmer renders
+            TranslatorHooks.setInlineStateForTests(outgoingKey, null, true, false);
+            assertTrue(TranslatorHooks.shouldForceInlineTranslatableKey(outgoingKey));
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(otherKey));
+
+            // Once inline-translated, force translatable so MessageObject#updateTranslation renders translatedText
+            TranslatorHooks.setInlineStateForTests(outgoingKey, "pt", false, false);
+            assertTrue(TranslatorHooks.shouldForceInlineTranslatableKey(outgoingKey));
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(otherKey));
+
+            // After reverting, stop forcing so MessageObject#updateTranslation restores original text
+            TranslatorHooks.setInlineStateForTests(outgoingKey, null, false, true);
+            assertFalse(TranslatorHooks.shouldForceInlineTranslatableKey(outgoingKey));
+        } finally {
+            TranslatorHooks.clearInlineStateForTests();
         }
     }
 }

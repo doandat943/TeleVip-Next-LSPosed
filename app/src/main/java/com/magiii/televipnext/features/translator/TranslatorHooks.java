@@ -1245,6 +1245,23 @@ public final class TranslatorHooks {
                     }
                 }
             }, msgObjCls);
+
+            BaseMethodHook isTranslatableHook = new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!hasInlineTranslated && INFLIGHT_KEYS.isEmpty()) return;
+                    if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                    String key = extractMessageKey(param.args[0]);
+                    if (shouldForceInlineTranslatableKey(key)) {
+                        param.setResult(Boolean.TRUE);
+                    }
+                }
+            };
+            // Standard clients: static boolean isTranslatable(MessageObject)
+            // Nekogram variant: static boolean isTranslatable(MessageObject, boolean)
+            hookTcBool(tcCls, "isTranslatable", "isTranslatable", isTranslatableHook, msgObjCls);
+            hookTcBool(tcCls, "isTranslatable", "isTranslatable", isTranslatableHook, msgObjCls, boolean.class);
         }
 
         // Always Show Translate (bypass RestrictedLanguagesSelectActivity#getRestrictedLanguages set)
@@ -2040,6 +2057,42 @@ public final class TranslatorHooks {
         if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key)) return true;
         if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(key)) return false;
         return rawMsgObj != null && MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
+    }
+
+    static boolean shouldForceInlineTranslatableKey(String key) {
+        if (key == null) return false;
+        return (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key))
+                || INFLIGHT_KEYS.contains(key);
+    }
+
+    static void setInlineStateForTests(String key, String translatedLang, boolean inFlight, boolean reverted) {
+        if (key == null) return;
+        if (translatedLang != null) {
+            INLINE_TRANSLATED_KEYS.put(key, translatedLang);
+        } else {
+            INLINE_TRANSLATED_KEYS.remove(key);
+        }
+        hasInlineTranslated = !INLINE_TRANSLATED_KEYS.isEmpty();
+        if (inFlight) {
+            INFLIGHT_KEYS.add(key);
+        } else {
+            INFLIGHT_KEYS.remove(key);
+        }
+        if (reverted) {
+            INLINE_REVERTED_KEYS.add(key);
+        } else {
+            INLINE_REVERTED_KEYS.remove(key);
+        }
+        hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+    }
+
+    static void clearInlineStateForTests() {
+        INLINE_TRANSLATED_KEYS.clear();
+        INLINE_REVERTED_KEYS.clear();
+        INFLIGHT_KEYS.clear();
+        INLINE_CONFIG_VERSIONS.clear();
+        hasInlineTranslated = false;
+        hasInlineReverted = false;
     }
 
     static String resolveBubbleTargetLangCached(int account, long dialogId, State state, int configStamp) {
