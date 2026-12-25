@@ -295,4 +295,27 @@ public class LocalPinnedChatsTest {
         assertEquals(Arrays.asList(0, 1, 4, 2, 3), plan.targetOrder);
         assertEquals(new HashSet<>(Arrays.asList(2, 4)), plan.indicesToMarkPinned);
     }
+
+    @SuppressWarnings("unused")
+    private static final class TL_messages_savedDialogsNotModified {
+        public int count = 1;
+    }
+
+    @Test
+    public void handleSavedDialogsResponseIgnoresNotModifiedWithoutRecordingMiss() {
+        com.magiii.televipnext.core.config.ConfigItem prev =
+                com.magiii.televipnext.core.config.ConfigManager.unlimitedPinnedChats;
+        com.magiii.televipnext.core.config.ConfigManager.unlimitedPinnedChats =
+                new com.magiii.televipnext.core.config.ConfigItem(
+                        com.magiii.televipnext.core.config.ConfigItem.SWITCH,
+                        "UnlimitedPinnedChats", null, true, null);
+        try {
+            LocalSavedPinnedChats.handleSavedDialogsResponse(
+                    0, new TL_messages_savedDialogsNotModified(), true);
+            List<String> misses = com.magiii.televipnext.core.reflect.MappedReflect.getRuntimeMissesSnapshot();
+            assertFalse(misses.contains("F:TLRPC$TL_messages_savedDialogs#dialogs"));
+        } finally {
+            com.magiii.televipnext.core.config.ConfigManager.unlimitedPinnedChats = prev;
+        }
+    }
 }

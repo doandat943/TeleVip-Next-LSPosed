@@ -1634,6 +1634,56 @@ public final class TgnetConstructorResolver {
             }
         }
 
+        if (found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS) == null
+                || found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE) == null) {
+            String rawSd = DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SAVED_DIALOGS);
+            if (found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS) == null && MappingContext.hasClass(scanner, rawSd)) {
+                found.put(ClassNames.TL_MESSAGES_SAVED_DIALOGS, rawSd);
+                ctx.addClass(ClassNames.TL_MESSAGES_SAVED_DIALOGS, rawSd);
+            }
+            String rawSlice = DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE);
+            if (found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE) == null && MappingContext.hasClass(scanner, rawSlice)) {
+                found.put(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, rawSlice);
+                ctx.addClass(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, rawSlice);
+            }
+        }
+        if (found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS) == null
+                || found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE) == null) {
+            String savedBaseDesc = scanner.findClassByPredicate(null, tlObjectDesc, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic || m.paramDescs.length != 3
+                            || !"I".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])
+                            || !desc.equals(m.returnDesc)) {
+                        continue;
+                    }
+                    if (m.containsConstInt(0xf83ae221) && m.containsConstInt(0x44ba9dd9)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (savedBaseDesc != null) {
+                scanner.findClassByPredicate(null, savedBaseDesc, (subDesc, fields, methods) -> {
+                    if (!savedBaseDesc.equals(scanner.getSuperClass(subDesc))) return false;
+                    int listCount = 0;
+                    int intCount = 0;
+                    for (DexScanner.FieldInfo fi : fields) {
+                        if (fi.isStatic) continue;
+                        if ("Ljava/util/ArrayList;".equals(fi.typeDesc)) listCount++;
+                        else if ("I".equals(fi.typeDesc)) intCount++;
+                    }
+                    if (listCount == 4 && intCount == 0 && found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS) == null) {
+                        found.put(ClassNames.TL_MESSAGES_SAVED_DIALOGS, subDesc);
+                        ctx.addClass(ClassNames.TL_MESSAGES_SAVED_DIALOGS, subDesc);
+                    } else if (listCount == 4 && intCount == 1 && found.get(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE) == null) {
+                        found.put(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, subDesc);
+                        ctx.addClass(ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, subDesc);
+                    }
+                    return false;
+                });
+            }
+        }
+
         String[][] savedDialogsTargets = {
                 {ClassNames.TL_MESSAGES_SAVED_DIALOGS, "TLRPC$TL_messages_savedDialogs"},
                 {ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, "TLRPC$TL_messages_savedDialogsSlice"}
@@ -1644,6 +1694,22 @@ public final class TgnetConstructorResolver {
                 String dlgsFld = resolveFirstSerializeFieldByType(
                         scanner, sdListDesc, targetMatchedCtor.get(pair[0]),
                         ctx.tlDiscriminatorMap.containsKey(pair[0]), "Ljava/util/ArrayList;");
+                if (dlgsFld == null) {
+                    for (DexScanner.MethodInfo m : scanner.getMethods(sdListDesc)) {
+                        if (m.isStatic || !"V".equals(m.returnDesc)
+                                || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[1])) {
+                            continue;
+                        }
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                sdListDesc, m.name, m.paramDescs, sdListDesc)) {
+                            if ("Ljava/util/ArrayList;".equals(wf.typeDesc)) {
+                                dlgsFld = wf.name;
+                                break;
+                            }
+                        }
+                        if (dlgsFld != null) break;
+                    }
+                }
                 if (dlgsFld != null) {
                     ctx.addField(pair[1], "dialogs", dlgsFld);
                 }

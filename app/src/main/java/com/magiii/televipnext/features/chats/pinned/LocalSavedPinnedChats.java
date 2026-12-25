@@ -162,12 +162,14 @@ final class LocalSavedPinnedChats {
     @SuppressWarnings("unchecked")
     static void handleSavedDialogsResponse(int account, Object response, boolean reconcileCloud) {
         if (response == null || !LocalPinnedChats.isEnabled()) return;
+        if (response.getClass().getName().contains("NotModified")) return;
         String ownerKey;
-        if (ClassLoad.isTlInstance(response, ClassNames.TL_MESSAGES_SAVED_DIALOGS, "TL_messages_savedDialogs")) {
-            ownerKey = "TLRPC$TL_messages_savedDialogs";
-        } else if (ClassLoad.isTlInstance(
+        if (ClassLoad.isTlInstance(
                 response, ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, "TL_messages_savedDialogsSlice")) {
             ownerKey = "TLRPC$TL_messages_savedDialogsSlice";
+        } else if (ClassLoad.isTlInstance(
+                response, ClassNames.TL_MESSAGES_SAVED_DIALOGS, "TL_messages_savedDialogs")) {
+            ownerKey = "TLRPC$TL_messages_savedDialogs";
         } else {
             return;
         }
