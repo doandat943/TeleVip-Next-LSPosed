@@ -147,4 +147,107 @@ public class VaultLockConfigTest {
         assertFalse(outcome.json.contains("pinHash"));
         assertFalse(outcome.json.contains("pinSalt"));
     }
+
+    private static final class InMemoryPrefs implements android.content.SharedPreferences {
+        private final Map<String, Object> data = new HashMap<>();
+
+        @Override public Map<String, ?> getAll() { return new HashMap<>(data); }
+        @Override public String getString(String key, String defValue) {
+            Object v = data.get(key);
+            return v instanceof String ? (String) v : defValue;
+        }
+        @Override @SuppressWarnings("unchecked")
+        public java.util.Set<String> getStringSet(String key, java.util.Set<String> defValues) {
+            Object v = data.get(key);
+            return v instanceof java.util.Set<?> ? (java.util.Set<String>) v : defValues;
+        }
+        @Override public int getInt(String key, int defValue) {
+            Object v = data.get(key);
+            return v instanceof Integer ? (Integer) v : defValue;
+        }
+        @Override public long getLong(String key, long defValue) {
+            Object v = data.get(key);
+            return v instanceof Long ? (Long) v : defValue;
+        }
+        @Override public float getFloat(String key, float defValue) {
+            Object v = data.get(key);
+            return v instanceof Float ? (Float) v : defValue;
+        }
+        @Override public boolean getBoolean(String key, boolean defValue) {
+            Object v = data.get(key);
+            return v instanceof Boolean ? (Boolean) v : defValue;
+        }
+        @Override public boolean contains(String key) { return data.containsKey(key); }
+        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+
+        @Override
+        public Editor edit() {
+            return new Editor() {
+                private final Map<String, Object> puts = new HashMap<>();
+                private final java.util.Set<String> removals = new java.util.HashSet<>();
+                private boolean clearFirst = false;
+
+                @Override public Editor putString(String k, String v) { puts.put(k, v); return this; }
+                @Override public Editor putStringSet(String k, java.util.Set<String> v) { puts.put(k, v); return this; }
+                @Override public Editor putInt(String k, int v) { puts.put(k, v); return this; }
+                @Override public Editor putLong(String k, long v) { puts.put(k, v); return this; }
+                @Override public Editor putFloat(String k, float v) { puts.put(k, v); return this; }
+                @Override public Editor putBoolean(String k, boolean v) { puts.put(k, v); return this; }
+                @Override public Editor remove(String k) { removals.add(k); return this; }
+                @Override public Editor clear() { clearFirst = true; return this; }
+                @Override public boolean commit() { apply(); return true; }
+                @Override public void apply() {
+                    if (clearFirst) data.clear();
+                    for (String k : removals) data.remove(k);
+                    data.putAll(puts);
+                }
+            };
+        }
+    }
+
+    private static final class StubPrefsContext extends android.content.ContextWrapper {
+        private final Map<String, InMemoryPrefs> stores = new HashMap<>();
+
+        StubPrefsContext() {
+            super(null);
+        }
+
+        @Override
+        public android.content.Context getApplicationContext() {
+            return this;
+        }
+
+        @Override
+        public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+            return stores.computeIfAbsent(name, k -> new InMemoryPrefs());
+        }
+    }
+
+    @Test
+    public void coldStartLoadWithoutContextDoesNotPoisonCacheForSubsequentContextLoad() {
+        StubPrefsContext stubCtx = new StubPrefsContext();
+        try {
+            VaultLockConfig.invalidateCache();
+            VaultLockConfig.State st = new VaultLockConfig.State();
+            String[] hashed = VaultLockConfig.hashPin("4321");
+            st.enabled = true;
+            st.pinHash = hashed[0];
+            st.pinSalt = hashed[1];
+
+            VaultLockConfig.save(stubCtx, st);
+            assertTrue(VaultLockConfig.isEnabled(stubCtx));
+
+            // Simulate process restart and early read with no context
+            VaultLockConfig.invalidateCache();
+            assertFalse(VaultLockConfig.isEnabled());
+            assertFalse(VaultLockConfig.load(null).enabled);
+
+            // Subsequent load with a real context must hydrate from persisted prefs
+            assertTrue(VaultLockConfig.isEnabled(stubCtx));
+            assertTrue(VaultLockConfig.isEnabled());
+        } finally {
+            VaultLockConfig.invalidateCache();
+        }
+    }
 }

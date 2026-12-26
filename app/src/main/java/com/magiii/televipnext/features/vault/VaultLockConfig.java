@@ -83,19 +83,29 @@ public final class VaultLockConfig {
     public static State load(Context ctx) {
         State cur = cachedState;
         if (cur != null) return cur;
+        Context appCtx = resolveContext(ctx);
+        if (appCtx == null) {
+            return new State();
+        }
         synchronized (LOCK) {
             cur = cachedState;
             if (cur != null) return cur;
+            SharedPreferences sp;
+            try {
+                sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            } catch (Throwable t) {
+                Logger.e(t);
+                return new State();
+            }
+            if (sp == null) {
+                return new State();
+            }
             State loaded = new State();
             try {
-                Context appCtx = resolveContext(ctx);
-                if (appCtx != null) {
-                    SharedPreferences sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    String raw = sp.getString(KEY_STATE, null);
-                    if (raw != null && !raw.trim().isEmpty()) {
-                        State parsed = GSON.fromJson(raw, State.class);
-                        if (parsed != null) loaded = parsed;
-                    }
+                String raw = sp.getString(KEY_STATE, null);
+                if (raw != null && !raw.trim().isEmpty()) {
+                    State parsed = GSON.fromJson(raw, State.class);
+                    if (parsed != null) loaded = parsed;
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -252,10 +262,16 @@ public final class VaultLockConfig {
     }
 
     private static Context resolveContext(Context ctx) {
-        if (ctx != null) return ctx.getApplicationContext();
+        if (ctx != null) {
+            Context app = ctx.getApplicationContext();
+            return app != null ? app : ctx;
+        }
         try {
             Context act = Utils.getCurrentActivity();
-            if (act != null) return act.getApplicationContext();
+            if (act != null) {
+                Context app = act.getApplicationContext();
+                return app != null ? app : act;
+            }
         } catch (Throwable ignored) {}
         try {
             return HostApplicationContext.getApplicationContext();

@@ -16,6 +16,12 @@ public class HostApplicationContext {
         return applicationContext;
     }
 
+    public static void setApplicationContext(Context ctx) {
+        if (ctx == null) return;
+        Context app = ctx.getApplicationContext();
+        applicationContext = app != null ? app : ctx;
+    }
+
     public static Context getApplicationContext() {
         Context ctx = applicationContext;
         if (ctx == null && Utils.classLoader != null) {

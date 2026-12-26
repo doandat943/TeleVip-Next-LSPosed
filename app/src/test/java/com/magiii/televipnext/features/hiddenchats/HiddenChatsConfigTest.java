@@ -327,4 +327,110 @@ public class HiddenChatsConfigTest {
         org.junit.Assert.assertNull(
                 HiddenChatsHooks.resolveEnclosingInstance(new FakeMergedListener("other"), FakeDialogsStandard.class));
     }
+
+    private static final class InMemoryPrefs implements android.content.SharedPreferences {
+        private final java.util.Map<String, Object> data = new java.util.HashMap<>();
+
+        @Override public java.util.Map<String, ?> getAll() { return new java.util.HashMap<>(data); }
+        @Override public String getString(String key, String defValue) {
+            Object v = data.get(key);
+            return v instanceof String ? (String) v : defValue;
+        }
+        @Override @SuppressWarnings("unchecked")
+        public java.util.Set<String> getStringSet(String key, java.util.Set<String> defValues) {
+            Object v = data.get(key);
+            return v instanceof java.util.Set<?> ? (java.util.Set<String>) v : defValues;
+        }
+        @Override public int getInt(String key, int defValue) {
+            Object v = data.get(key);
+            return v instanceof Integer ? (Integer) v : defValue;
+        }
+        @Override public long getLong(String key, long defValue) {
+            Object v = data.get(key);
+            return v instanceof Long ? (Long) v : defValue;
+        }
+        @Override public float getFloat(String key, float defValue) {
+            Object v = data.get(key);
+            return v instanceof Float ? (Float) v : defValue;
+        }
+        @Override public boolean getBoolean(String key, boolean defValue) {
+            Object v = data.get(key);
+            return v instanceof Boolean ? (Boolean) v : defValue;
+        }
+        @Override public boolean contains(String key) { return data.containsKey(key); }
+        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+
+        @Override
+        public Editor edit() {
+            return new Editor() {
+                private final java.util.Map<String, Object> puts = new java.util.HashMap<>();
+                private final java.util.Set<String> removals = new java.util.HashSet<>();
+                private boolean clearFirst = false;
+
+                @Override public Editor putString(String k, String v) { puts.put(k, v); return this; }
+                @Override public Editor putStringSet(String k, java.util.Set<String> v) { puts.put(k, v); return this; }
+                @Override public Editor putInt(String k, int v) { puts.put(k, v); return this; }
+                @Override public Editor putLong(String k, long v) { puts.put(k, v); return this; }
+                @Override public Editor putFloat(String k, float v) { puts.put(k, v); return this; }
+                @Override public Editor putBoolean(String k, boolean v) { puts.put(k, v); return this; }
+                @Override public Editor remove(String k) { removals.add(k); return this; }
+                @Override public Editor clear() { clearFirst = true; return this; }
+                @Override public boolean commit() { apply(); return true; }
+                @Override public void apply() {
+                    if (clearFirst) data.clear();
+                    for (String k : removals) data.remove(k);
+                    data.putAll(puts);
+                }
+            };
+        }
+    }
+
+    private static final class StubPrefsContext extends android.content.ContextWrapper {
+        private final java.util.Map<String, InMemoryPrefs> stores = new java.util.HashMap<>();
+
+        StubPrefsContext() {
+            super(null);
+        }
+
+        @Override
+        public android.content.Context getApplicationContext() {
+            return this;
+        }
+
+        @Override
+        public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+            return stores.computeIfAbsent(name, k -> new InMemoryPrefs());
+        }
+    }
+
+    @Test
+    public void coldStartLoadWithoutContextDoesNotPoisonCacheForSubsequentContextLoad() {
+        StubPrefsContext stubCtx = new StubPrefsContext();
+        try {
+            HiddenChatsConfig.invalidateCacheForTest();
+            HiddenChatsConfig.State st = new HiddenChatsConfig.State();
+            String[] real = HiddenChatsConfig.hashPin("2468");
+            st.enabled = true;
+            st.pinHash = real[0];
+            st.pinSalt = real[1];
+            st.hiddenDialogs.put("0", java.util.Collections.singletonList(-100777L));
+
+            HiddenChatsConfig.save(stubCtx, st);
+            assertTrue(HiddenChatsConfig.isEnabled(stubCtx));
+            assertTrue(HiddenChatsConfig.isHidden(0, -100777L));
+
+            // Simulate process restart and early Application#onCreate read with no context
+            HiddenChatsConfig.invalidateCacheForTest();
+            assertFalse(HiddenChatsConfig.isEnabled());
+            assertFalse(HiddenChatsConfig.load(null).enabled);
+
+            // Subsequent load with a real context must hydrate from persisted prefs
+            assertTrue(HiddenChatsConfig.isEnabled(stubCtx));
+            assertTrue(HiddenChatsConfig.isEnabled());
+            assertTrue(HiddenChatsConfig.isHidden(0, -100777L));
+        } finally {
+            HiddenChatsConfig.invalidateCacheForTest();
+        }
+    }
 }

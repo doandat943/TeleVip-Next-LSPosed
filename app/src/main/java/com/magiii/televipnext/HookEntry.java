@@ -10,6 +10,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
@@ -60,6 +61,7 @@ public final class HookEntry {
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Application) {
                     Application app = (Application) param.thisObject;
+                    HostApplicationContext.setApplicationContext(app);
                     DiagnosticLogBuffer.installCrashHandler();
                     DisableAppLogging.initEarly(app);
                     LoginCompatHooks.initEarly(app);
@@ -76,6 +78,7 @@ public final class HookEntry {
             protected void beforeMethod(MethodHookParam param) {
                 Activity act = (Activity) param.thisObject;
                 Utils.setCurrentActivity(act);
+                HostApplicationContext.setApplicationContext(act);
                 String deepLinkKey = SettingsDeepLinkHooks.consumeDeepLinkFromIntent(act.getIntent());
                 if (deepLinkKey != null) {
                     pendingDeepLinkKey = deepLinkKey;

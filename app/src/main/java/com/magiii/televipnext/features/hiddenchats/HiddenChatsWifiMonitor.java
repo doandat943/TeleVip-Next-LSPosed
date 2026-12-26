@@ -199,6 +199,7 @@ public final class HiddenChatsWifiMonitor {
     public static void init(Application app) {
         if (app == null) return;
         Context c = app.getApplicationContext();
+        if (c == null) c = app;
         appContext = c;
         syncRegistration(c);
     }
@@ -209,7 +210,8 @@ public final class HiddenChatsWifiMonitor {
         appContext = c;
         boolean wantRegistered;
         try {
-            wantRegistered = HiddenChatsConfig.isEnabled() && HiddenChatsConfig.load(c).wifiRulesEnabled;
+            HiddenChatsConfig.State cfg = HiddenChatsConfig.load(c);
+            wantRegistered = cfg.enabled && cfg.hasPinConfigured() && cfg.wifiRulesEnabled;
         } catch (Throwable ignored) {
             wantRegistered = false;
         }
@@ -315,7 +317,10 @@ public final class HiddenChatsWifiMonitor {
     }
 
     private static Context resolveContext(Context ctx) {
-        if (ctx != null) return ctx.getApplicationContext();
+        if (ctx != null) {
+            Context app = ctx.getApplicationContext();
+            return app != null ? app : ctx;
+        }
         return appContext;
     }
 

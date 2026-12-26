@@ -60,6 +60,7 @@ public final class HiddenChatsConfig {
     private static final Gson GSON = new Gson();
     private static final SecureRandom RNG = new SecureRandom();
 
+    private static final Object LOCK = new Object();
     private static volatile State cached;
     private static final ConcurrentHashMap<Integer, Set<Long>> FAST_HIDDEN_SETS = new ConcurrentHashMap<>();
 
@@ -181,10 +182,23 @@ public final class HiddenChatsConfig {
         State c = cached;
         if (c != null) return c;
         Context useCtx = resolveContext(ctx);
-        State parsed = new State();
-        if (useCtx != null) {
+        if (useCtx == null) {
+            return new State();
+        }
+        synchronized (LOCK) {
+            c = cached;
+            if (c != null) return c;
+            SharedPreferences sp;
             try {
-                SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            } catch (Throwable ignored) {
+                return new State();
+            }
+            if (sp == null) {
+                return new State();
+            }
+            State parsed = new State();
+            try {
                 String raw = sp.getString(KEY_STATE_JSON, null);
                 if (raw != null && !raw.trim().isEmpty()) {
                     State fromJson = GSON.fromJson(raw, State.class);
@@ -193,10 +207,10 @@ public final class HiddenChatsConfig {
                     }
                 }
             } catch (Throwable ignored) {}
+            cached = parsed;
+            rebuildFastSets(parsed);
+            return parsed;
         }
-        cached = parsed;
-        rebuildFastSets(parsed);
-        return parsed;
     }
 
     public static void save(State state) {
@@ -205,20 +219,35 @@ public final class HiddenChatsConfig {
 
     public static void save(Context ctx, State state) {
         State norm = normalize(state);
-        cached = norm;
-        rebuildFastSets(norm);
+        synchronized (LOCK) {
+            cached = norm;
+            rebuildFastSets(norm);
+        }
         Context useCtx = resolveContext(ctx);
         if (useCtx != null) {
             try {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                sp.edit().putString(KEY_STATE_JSON, GSON.toJson(norm)).apply();
+                if (sp != null) {
+                    sp.edit().putString(KEY_STATE_JSON, GSON.toJson(norm)).apply();
+                }
             } catch (Throwable ignored) {}
         }
     }
 
     public static boolean isEnabled() {
-        State st = load();
+        return isEnabled(null);
+    }
+
+    public static boolean isEnabled(Context ctx) {
+        State st = load(ctx);
         return st.enabled && st.hasPinConfigured();
+    }
+
+    static void invalidateCacheForTest() {
+        synchronized (LOCK) {
+            cached = null;
+            FAST_HIDDEN_SETS.clear();
+        }
     }
 
     public static boolean isStealthHiddenInSettings() {
@@ -426,10 +455,22 @@ public final class HiddenChatsConfig {
     }
 
     private static Context resolveContext(Context ctx) {
-        if (ctx != null) return ctx.getApplicationContext();
-        Context act = Utils.getCurrentActivity();
-        if (act != null) return act.getApplicationContext();
-        return com.magiii.televipnext.core.utils.HostApplicationContext.getApplicationContext();
+        if (ctx != null) {
+            Context app = ctx.getApplicationContext();
+            return app != null ? app : ctx;
+        }
+        try {
+            Context act = Utils.getCurrentActivity();
+            if (act != null) {
+                Context app = act.getApplicationContext();
+                return app != null ? app : act;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            return com.magiii.televipnext.core.utils.HostApplicationContext.getApplicationContext();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static String safe(String s) {
