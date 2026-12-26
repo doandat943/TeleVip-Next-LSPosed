@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.magiii.televipnext.core.classes.TlClassDispatch;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 
@@ -14,7 +15,9 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Wave2PipelinesPerfTest {
 
@@ -22,12 +25,23 @@ public class Wave2PipelinesPerfTest {
     static class TL_fakeBeta {}
     static class TL_fakeUnknown {}
 
+    /** Simulates an R8 horizontally-merged TL class (like Nekogram {@code y1c}). */
+    static final class FakeMergedReq {
+        @SuppressWarnings("unused")
+        final byte a;
+
+        FakeMergedReq(int discriminator) {
+            this.a = (byte) discriminator;
+        }
+    }
+
     @After
     public void tearDown() {
         UpdateArrayPipeline.resetForTest();
         FragmentLifecyclePipeline.resetForTest();
         AppConfigIntPipeline.resetForTest();
         ObfuscationManager.setCurrentForTest(null);
+        Utils.classLoader = null;
     }
 
     @Test
@@ -67,6 +81,82 @@ public class Wave2PipelinesPerfTest {
         assertEquals(2, mask.classifyMask(new TL_fakeBeta()));
         assertEquals(0, mask.classifyMask(new TL_fakeUnknown()));
         assertEquals(0, mask.classifyMask(null));
+    }
+
+    @Test
+    public void tlClassDispatchSeparatesR8MergedTlVariantsWithoutCachePoisoning() {
+        Utils.classLoader = Wave2PipelinesPerfTest.class.getClassLoader();
+        String mergedName = FakeMergedReq.class.getName();
+        Map<String, String> classes = new HashMap<>();
+        classes.put("org.telegram.tgnet.TLRPC$TL_messages_readHistory", mergedName);
+        classes.put("org.telegram.tgnet.tl.TL_stories$TL_stories_readStories", mergedName);
+        classes.put("org.telegram.tgnet.TLRPC$TL_channels_readHistory", TL_fakeAlpha.class.getName());
+        Map<String, String> discs = new HashMap<>();
+        discs.put("org.telegram.tgnet.TLRPC$TL_messages_readHistory", "a:5");
+        discs.put("org.telegram.tgnet.tl.TL_stories$TL_stories_readStories", "a:13");
+        ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(
+                classes, new HashMap<>(), new HashMap<>(), discs));
+
+        // Scenario 1: readHistory (a=5) runs first, then unmapped getDiscussionMessage (a=1) and readStories (a=13).
+        TlClassDispatch<String> dispatchReadFirst = TlClassDispatch.<String>builder()
+                .add("org.telegram.tgnet.TLRPC$TL_messages_readHistory", "TL_messages_readHistory", "READ_HISTORY")
+                .add("org.telegram.tgnet.tl.TL_stories$TL_stories_readStories", "TL_stories_readStories", "READ_STORIES")
+                .add("org.telegram.tgnet.TLRPC$TL_channels_readHistory", "TL_channels_readHistory", "READ_CH")
+                .build();
+
+        FakeMergedReq getDiscussion = new FakeMergedReq(1);
+        FakeMergedReq readHistory = new FakeMergedReq(5);
+        FakeMergedReq readStories = new FakeMergedReq(13);
+
+        assertEquals("READ_HISTORY", dispatchReadFirst.classify(readHistory));
+        assertNull("Unmapped merged sibling (getDiscussionMessage a=1) must not inherit READ_HISTORY",
+                dispatchReadFirst.classify(getDiscussion));
+        assertEquals("READ_STORIES", dispatchReadFirst.classify(readStories));
+        assertEquals("READ_HISTORY", dispatchReadFirst.classify(readHistory));
+        assertEquals("READ_CH", dispatchReadFirst.classify(new TL_fakeAlpha()));
+        assertNull(dispatchReadFirst.classify(new TL_fakeUnknown()));
+
+        // Scenario 2: unmapped sibling (a=1) runs FIRST — must NOT poison cache as NONE for a=5 or a=13.
+        TlClassDispatch<String> dispatchUnmappedFirst = TlClassDispatch.<String>builder()
+                .add("org.telegram.tgnet.TLRPC$TL_messages_readHistory", "TL_messages_readHistory", "READ_HISTORY")
+                .add("org.telegram.tgnet.tl.TL_stories$TL_stories_readStories", "TL_stories_readStories", "READ_STORIES")
+                .build();
+
+        assertNull(dispatchUnmappedFirst.classify(getDiscussion));
+        assertEquals("READ_HISTORY", dispatchUnmappedFirst.classify(readHistory));
+        assertEquals("READ_STORIES", dispatchUnmappedFirst.classify(readStories));
+        assertNull(dispatchUnmappedFirst.classify(getDiscussion));
+    }
+
+    @Test
+    public void tlClassBitmaskSeparatesR8MergedTlVariantsWithoutCachePoisoning() {
+        Utils.classLoader = Wave2PipelinesPerfTest.class.getClassLoader();
+        String mergedName = FakeMergedReq.class.getName();
+        Map<String, String> classes = new HashMap<>();
+        classes.put("fake.MergedRead", mergedName);
+        classes.put("fake.MergedStory", mergedName);
+        classes.put("fake.MergedBase", Object.class.getName());
+        Map<String, String> discs = new HashMap<>();
+        discs.put("fake.MergedRead", "a:5");
+        discs.put("fake.MergedStory", "a:13");
+        ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(
+                classes, new HashMap<>(), new HashMap<>(), discs));
+
+        TlClassDispatch.Bitmask mask = TlClassDispatch.Bitmask.builder()
+                .add("fake.MergedRead", "MergedRead", 1)
+                .add("fake.MergedStory", "MergedStory", 2)
+                .add("fake.MergedBase", "MergedBase", 4)
+                .build();
+
+        FakeMergedReq sibling = new FakeMergedReq(1);
+        FakeMergedReq read = new FakeMergedReq(5);
+        FakeMergedReq story = new FakeMergedReq(13);
+
+        assertEquals(4, mask.classifyMask(sibling));
+        assertEquals(5, mask.classifyMask(read));
+        assertEquals(6, mask.classifyMask(story));
+        assertEquals(4, mask.classifyMask(sibling));
+        assertEquals(4, mask.classifyMask(new TL_fakeUnknown()));
     }
 
     @Test
