@@ -265,8 +265,13 @@ public final class MainMenuHubHooks {
                 ctx -> {
                     Activity act = Utils.getCurrentActivity();
                     if (act == null || act.isFinishing()) return;
-                    MessageBookmarksSheet.show(act, ctx.account, 0L, 0L, entry ->
-                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId), null);
+                    MessageBookmarksSheet.show(act, ctx.account, 0L, 0L, (entry, checkpoint) -> {
+                        if (checkpoint) {
+                            MessageMenuHooks.jumpToReadingCheckpoint(null, entry);
+                        } else {
+                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId);
+                        }
+                    }, null);
                 }));
 
         list.add(new MainMenuAction(

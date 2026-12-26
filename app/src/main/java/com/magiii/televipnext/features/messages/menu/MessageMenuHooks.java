@@ -152,13 +152,30 @@ public final class MessageMenuHooks {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
         MainThread.post(() -> MessageBookmarksSheet.show(act, account, dialogId, topicId,
-                entry -> {
-                    if (entry.dialogId == dialogId && entry.topicId == topicId) {
+                (entry, checkpoint) -> {
+                    if (checkpoint) {
+                        jumpToReadingCheckpoint(chatFrag, entry);
+                    } else if (entry.dialogId == dialogId && entry.topicId == topicId) {
                         chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
                     } else {
                         openChatAtMessage(chatFrag, entry.dialogId, entry.topicId, entry.messageId);
                     }
                 }, null));
+    }
+
+    public static void jumpToReadingCheckpoint(Object currentFragment, MessageBookmarksStore.BookmarkEntry entry) {
+        if (entry == null) return;
+        MessageBookmarksStore.ReadingCheckpoint target = MessageBookmarksStore.getCheckpoint(
+                entry.account, entry.dialogId, entry.topicId);
+        if (target == null || target.messageId != entry.messageId) return;
+        boolean same = false;
+        if (currentFragment != null) {
+            ChatActivity chat = new ChatActivity(currentFragment);
+            same = chat.getCurrentAccount() == target.account && chat.getDialogId() == target.dialogId
+                    && chat.getTopicId() == target.topicId;
+        }
+        ReadingCheckpointRenderer.requestCenteredJump(target, same ? currentFragment : null);
+        if (!same) openChatAtMessage(currentFragment, target.dialogId, target.topicId, 0);
     }
 
     private static void handleOption(int opt, Object chatFrag, Object rawMsgObj, int account, long dialogId) {

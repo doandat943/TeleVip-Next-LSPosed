@@ -12,11 +12,14 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -26,7 +29,7 @@ import java.util.WeakHashMap;
  */
 final class SharedMediaOverlay {
     interface BookmarkLookup {
-        boolean isBookmarked(MediaKey key);
+        int bookmarkKind(MediaKey key);
     }
 
     interface SelectionSource {
@@ -44,6 +47,10 @@ final class SharedMediaOverlay {
     private ViewTreeObserver.OnGlobalLayoutListener layoutListener;
     private ViewTreeObserver.OnScrollChangedListener scrollListener;
     private boolean scanQueued;
+    private String cachedBoundaryLang;
+    private String cachedBoundaryLabel;
+    private float cachedBoundaryDensity = -1f;
+    private float cachedBoundaryTextWidth = -1f;
 
     void sync(ViewGroup root, SharedMediaBinding media, BookmarkLookup lookup) {
         if (root == null || media == null || lookup == null) return;
@@ -140,22 +147,55 @@ final class SharedMediaOverlay {
             try {
                 Object nativeMessage = SharedMediaCells.boundMessage(cell, resolved.messageClass);
                 MediaEntry media = resolved.snapshot(nativeMessage);
-                if (media == null || !lookup.isBookmarked(media.key)) return;
+                if (media == null) return;
+                int kind = lookup.bookmarkKind(media.key);
+                if (kind == MediaBookmarkPosition.NONE) return;
 
                 float density = cell.getResources().getDisplayMetrics().density;
                 float width = cell.getWidth();
                 float height = cell.getHeight();
                 int saved = canvas.save();
                 canvas.clipRect(0, 0, width, height);
-                rect.set(density, density, width - density, height - density);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2f * density);
                 paint.setColor(GOLD);
                 paint.setAlpha(alpha);
-                canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setTextSize(18f * density);
-                canvas.drawText("★", 6f * density, 22f * density, paint);
+                if (kind == MediaBookmarkPosition.EXACT) {
+                    rect.set(density, density, width - density, height - density);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2f * density);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setTextSize(18f * density);
+                    canvas.drawText("★", 6f * density, 22f * density, paint);
+                } else {
+                    // Mark the boundary without treating the neighboring thumbnail as bookmarked.
+                    boolean before = kind == MediaBookmarkPosition.BEFORE;
+                    float y = before ? 2f * density : height - 2f * density;
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(4f * density);
+                    canvas.drawLine(0, y, width, y, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setTextSize(11f * density);
+                    String langCode = Translator.getCurrentLangCode();
+                    if (cachedBoundaryLabel == null || !Objects.equals(langCode, cachedBoundaryLang)) {
+                        cachedBoundaryLang = langCode;
+                        cachedBoundaryLabel = "★ " + Translator.get(Keys.ReadingCheckpointSection);
+                        cachedBoundaryTextWidth = -1f;
+                    }
+                    if (density != cachedBoundaryDensity || cachedBoundaryTextWidth < 0f) {
+                        cachedBoundaryDensity = density;
+                        cachedBoundaryTextWidth = paint.measureText(cachedBoundaryLabel);
+                    }
+                    float labelWidth = Math.min(width - 4f * density,
+                            cachedBoundaryTextWidth + 12f * density);
+                    float top = before ? 4f * density : height - 23f * density;
+                    rect.set(2f * density, top, 2f * density + labelWidth,
+                            top + 20f * density);
+                    paint.setColor(Color.argb(222, 28, 28, 28));
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    paint.setColor(GOLD);
+                    paint.setAlpha(alpha);
+                    canvas.drawText(cachedBoundaryLabel, 8f * density, top + 14f * density, paint);
+                }
                 canvas.restoreToCount(saved);
             } catch (Throwable ignored) {
                 // Recycled cell can momentarily lose its bound message.

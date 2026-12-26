@@ -38,7 +38,7 @@ import java.util.List;
 public final class MessageBookmarksSheet {
 
     public interface JumpCallback {
-        void onJump(BookmarkEntry entry);
+        void onJump(BookmarkEntry entry, boolean readingCheckpoint);
     }
 
     private MessageBookmarksSheet() {}
@@ -155,7 +155,7 @@ public final class MessageBookmarksSheet {
                             if (onJump != null) {
                                 onJump.onJump(new BookmarkEntry(
                                         cp.account, cp.dialogId, cp.topicId, cp.messageId,
-                                        cp.chatTitle, "", cp.snippet, cp.savedAtMs));
+                                        cp.chatTitle, "", cp.snippet, cp.savedAtMs), true);
                             }
                         },
                         () -> new UiDialog.Builder(activity)
@@ -197,7 +197,7 @@ public final class MessageBookmarksSheet {
                 LinearLayout row = buildEntryRow(activity, p, mediumTf, rtl, snippetLabel, meta, false,
                         () -> {
                             sheet.dismiss();
-                            if (onJump != null) onJump.onJump(e);
+                            if (onJump != null) onJump.onJump(e, false);
                         },
                         () -> new UiDialog.Builder(activity)
                                 .setTitle(Translator.get(Keys.MsgMenuRemoveBookmark))
