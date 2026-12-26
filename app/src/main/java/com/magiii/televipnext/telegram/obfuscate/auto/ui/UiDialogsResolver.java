@@ -463,6 +463,7 @@ public final class UiDialogsResolver {
                     if (!menuPkgOk || !scanner.isSubclassOf(ref.returnDesc, "Landroid/widget/LinearLayout;")) {
                         continue;
                     }
+                    DexScanner.MethodInfo bestDrawableMethod = null;
                     for (DexScanner.MethodInfo m : scanner.getMethods(ref.returnDesc)) {
                         if (m.isStatic || m.returnDesc == null) continue;
                         boolean sig2 = m.paramDescs.length == 2
@@ -481,15 +482,23 @@ public final class UiDialogsResolver {
                                         && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
                                             || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;")));
                             if (itemPkgOk) {
-                                ctx.addMethod("ActionBar", "createMenu", ref.name);
-                                ctx.addClass(ClassNames.ACTION_BAR_MENU, ref.returnDesc);
-                                ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
-                                menuItemDesc = m.returnDesc;
-                                break;
+                                if (sig2) {
+                                    bestDrawableMethod = m;
+                                    break;
+                                }
+                                if (bestDrawableMethod == null) {
+                                    bestDrawableMethod = m;
+                                }
                             }
                         }
                     }
-                    if (menuItemDesc != null) break;
+                    if (bestDrawableMethod != null) {
+                        ctx.addMethod("ActionBar", "createMenu", ref.name);
+                        ctx.addClass(ClassNames.ACTION_BAR_MENU, ref.returnDesc);
+                        ctx.addMethod("ActionBarMenu", "addItemDrawable", bestDrawableMethod.name);
+                        menuItemDesc = bestDrawableMethod.returnDesc;
+                        break;
+                    }
                 }
             }
             // Fallback (e.g. Telegraph): scan ActionBar's own methods for ActionBarMenu (never pick getMenu!)
@@ -502,6 +511,7 @@ public final class UiDialogsResolver {
                     if (!"createMenu".equals(abm.name) && abm.getInsnsSize() < 15) continue;
                     String createMenuName = MappingContext.hasZeroArgMethodNamed(scanner, actionBarDesc, "createMenu")
                             ? "createMenu" : abm.name;
+                    DexScanner.MethodInfo bestDrawableMethod = null;
                     for (DexScanner.MethodInfo m : scanner.getMethods(abm.returnDesc)) {
                         if (m.isStatic || m.returnDesc == null) continue;
                         boolean sig2 = m.paramDescs.length == 2
@@ -515,14 +525,22 @@ public final class UiDialogsResolver {
                         if ((sig2 || sig4)
                                 && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
                                     || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;"))) {
-                            ctx.addMethod("ActionBar", "createMenu", createMenuName);
-                            ctx.addClass(ClassNames.ACTION_BAR_MENU, abm.returnDesc);
-                            ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
-                            menuItemDesc = m.returnDesc;
-                            break;
+                            if (sig2) {
+                                bestDrawableMethod = m;
+                                break;
+                            }
+                            if (bestDrawableMethod == null) {
+                                bestDrawableMethod = m;
+                            }
                         }
                     }
-                    if (menuItemDesc != null) break;
+                    if (bestDrawableMethod != null) {
+                        ctx.addMethod("ActionBar", "createMenu", createMenuName);
+                        ctx.addClass(ClassNames.ACTION_BAR_MENU, abm.returnDesc);
+                        ctx.addMethod("ActionBarMenu", "addItemDrawable", bestDrawableMethod.name);
+                        menuItemDesc = bestDrawableMethod.returnDesc;
+                        break;
+                    }
                 }
             }
 
@@ -749,8 +767,14 @@ public final class UiDialogsResolver {
                     if (!usesLazyItem) {
                         for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                                 menuItemDesc, mm.name, mm.paramDescs, lazyItemDesc)) {
-                            if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 1
-                                    && menuItemDesc.equals(mr.paramDescs[0])) {
+                            boolean retOk = "V".equals(mr.returnDesc)
+                                    || (mr.returnDesc != null && mr.returnDesc.startsWith("L"));
+                            boolean direct = mr.paramDescs.length == 1
+                                    && menuItemDesc.equals(mr.paramDescs[0]);
+                            boolean r8Bridge = mr.paramDescs.length == 2
+                                    && lazyItemDesc.equals(mr.paramDescs[0])
+                                    && menuItemDesc.equals(mr.paramDescs[1]);
+                            if (retOk && (direct || r8Bridge)) {
                                 usesLazyItem = true;
                                 break;
                             }

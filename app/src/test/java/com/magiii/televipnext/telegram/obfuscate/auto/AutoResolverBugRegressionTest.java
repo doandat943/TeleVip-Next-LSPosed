@@ -629,6 +629,46 @@ public class AutoResolverBugRegressionTest {
     }
 
     @Test
+    public void uiCoreResolverPrefersSevenArgCharSequenceSettingCellFactoryOfOverBooleanOverload() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseFrag = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String uItemDesc = "Lorg/telegram/ui/Components/UItem;";
+        String factoryDesc = "Lorg/telegram/ui/SettingsActivity$SettingCell$Factory;";
+
+        fix.addClass(baseFrag, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(uItemDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec factoryCls = fix.addClass(factoryDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec boolOf = new MethodSpec(factoryDesc, "a",
+                new ProtoSpec(uItemDesc, "I", "I", "I", "I",
+                        "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;", "Z"),
+                0x0009, new short[]{0x0012, 0x0011}, 8, 7);
+        MethodSpec csOf = new MethodSpec(factoryDesc, "b",
+                new ProtoSpec(uItemDesc, "I", "I", "I", "I",
+                        "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;"),
+                0x0009, new short[]{0x0012, 0x0011}, 8, 7);
+        factoryCls.methods.add(boolOf);
+        factoryCls.methods.add(csOf);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(boolOf);
+            cList.add(boolOf.insns);
+            mList.add(csOf);
+            cList.add(csOf.insns);
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.BASE_FRAGMENT, baseFrag);
+
+        UiCoreResolver.resolveSettingsClasses(ctx, scanner);
+
+        assertEquals("b", ctx.methodMap.get("SettingsActivity$SettingCell$Factory#of"));
+    }
+
+    @Test
     public void hiddenChatsResolverKeepsTouchHelperOutOfDialogsAdapter() throws Exception {
         TinyDexFixture fix = new TinyDexFixture();
         String dialogsActDesc = "Ldact0;";

@@ -355,4 +355,51 @@ public class SettingsHookTest {
         assertSame(owner, SettingsHook.resolveSettingsActivityOwner(owner, FakeTelegraphSettingsActivity.class));
         assertSame(owner, SettingsHook.resolveSettingsActivityOwner(lambda, FakeTelegraphSettingsActivity.class));
     }
+
+    private static final class FakeUItem {}
+
+    @SuppressWarnings("unused")
+    private static final class FakeCherrygramSettingCellFactory {
+        static FakeUItem wrongBoolOverload(
+                int id, int c1, int c2, int icon, CharSequence text, CharSequence subtext, boolean checked) {
+            return new FakeUItem();
+        }
+
+        static FakeUItem realSevenArgOverload(
+                int id, int c1, int c2, int icon, CharSequence text, CharSequence subtext, CharSequence value) {
+            return new FakeUItem();
+        }
+
+        static FakeUItem sixArgOverload(
+                int id, int c1, int c2, int icon, CharSequence text, CharSequence subtext) {
+            return new FakeUItem();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSixArgOnlySettingCellFactory {
+        static FakeUItem sixArgOverload(
+                int id, int c1, int c2, int icon, CharSequence text, CharSequence subtext) {
+            return new FakeUItem();
+        }
+    }
+
+    @Test
+    public void findSettingCellFactoryOfMethodSkipsBooleanOverloadAndPrefersSevenArgCharSequence() {
+        java.lang.reflect.Method found = SettingsHook.findSettingCellFactoryOfMethod(
+                FakeCherrygramSettingCellFactory.class, FakeUItem.class, "wrongBoolOverload");
+        assertNotNull(found);
+        assertEquals("realSevenArgOverload", found.getName());
+        assertEquals(7, found.getParameterTypes().length);
+        assertEquals(CharSequence.class, found.getParameterTypes()[6]);
+    }
+
+    @Test
+    public void findSettingCellFactoryOfMethodFallsBackToSixArgOverload() {
+        java.lang.reflect.Method found = SettingsHook.findSettingCellFactoryOfMethod(
+                FakeSixArgOnlySettingCellFactory.class, FakeUItem.class, "of");
+        assertNotNull(found);
+        assertEquals("sixArgOverload", found.getName());
+        assertEquals(6, found.getParameterTypes().length);
+    }
 }

@@ -73,6 +73,47 @@ public class SettingsHook {
     private static volatile boolean uItemViewFieldSearched;
     private static volatile Method setMeasuredDimensionMethod;
 
+    static Method findSettingCellFactoryOfMethod(
+            Class<?> factoryClass, Class<?> uItemClass, String preferredName) {
+        if (factoryClass == null) return null;
+        if (preferredName != null && !preferredName.isEmpty()) {
+            Method exact = ReflectHelper.findMethodExactIfExists(factoryClass, preferredName,
+                    int.class, int.class, int.class, int.class,
+                    CharSequence.class, CharSequence.class, CharSequence.class);
+            if (exact != null && Modifier.isStatic(exact.getModifiers())
+                    && isSettingCellFactoryReturnCompatible(exact.getReturnType(), factoryClass, uItemClass)) {
+                return exact;
+            }
+        }
+        Method best6 = null;
+        for (Method m : factoryClass.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())) continue;
+            if (!isSettingCellFactoryReturnCompatible(m.getReturnType(), factoryClass, uItemClass)) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 6 || pt.length > 7) continue;
+            if (pt[0] != int.class || pt[1] != int.class || pt[2] != int.class || pt[3] != int.class
+                    || pt[4] != CharSequence.class || pt[5] != CharSequence.class) {
+                continue;
+            }
+            if (pt.length == 7) {
+                if (pt[6] == CharSequence.class) {
+                    return m;
+                }
+            } else if (best6 == null) {
+                best6 = m;
+            }
+        }
+        return best6;
+    }
+
+    private static boolean isSettingCellFactoryReturnCompatible(
+            Class<?> returnType, Class<?> factoryClass, Class<?> uItemClass) {
+        if (returnType == null || returnType == void.class || returnType.isPrimitive() || returnType == factoryClass) {
+            return false;
+        }
+        return uItemClass == null || uItemClass.isAssignableFrom(returnType);
+    }
+
     static Method findStrictAdapterUpdateMethod(Class<?> cls) {
         if (cls == null) return null;
         Method upd = ReflectHelper.findMethodInHierarchy(cls, "update", boolean.class);
@@ -341,12 +382,17 @@ public class SettingsHook {
                                 try {
                                     String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
                                     int iconArg = android.R.color.transparent;
-                                    Method m7 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
-                                            int.class, int.class, int.class, int.class,
-                                            CharSequence.class, CharSequence.class, CharSequence.class);
-                                    if (m7 != null) {
-                                        uItem = m7.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                entryTitle, null, null);
+                                    Method ofMethod = findSettingCellFactoryOfMethod(
+                                            SettingsActivity$SettingCell$FactoryClass, UItemClass, ofName);
+                                    if (ofMethod != null) {
+                                        ofMethod.setAccessible(true);
+                                        if (ofMethod.getParameterTypes().length == 7) {
+                                            uItem = ofMethod.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
+                                                    entryTitle, null, null);
+                                        } else {
+                                            uItem = ofMethod.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
+                                                    entryTitle, null);
+                                        }
                                     }
                                 } catch (Throwable t) {
                                     Logger.e(t);

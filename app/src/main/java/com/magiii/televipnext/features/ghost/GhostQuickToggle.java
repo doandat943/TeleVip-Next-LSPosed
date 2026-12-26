@@ -910,17 +910,36 @@ public final class GhostQuickToggle {
                     if (res instanceof View) return (View) res;
                 } catch (Throwable ignored) {}
             }
+        }
+        // Fallback scan for obfuscated 2-arg (int, Drawable) -> View when mapped name resolved to a 4-arg overload
+        for (Class<?> cur = cls; cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 2 && pt[0] == int.class && pt[1] == Drawable.class
+                        && View.class.isAssignableFrom(m.getReturnType())) {
+                    try {
+                        m.setAccessible(true);
+                        Object res = m.invoke(menu, id, drawable);
+                        if (res instanceof View) return (View) res;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        int fallbackWidthPx = Math.max(1, AndroidHelpers.dp(menu.getContext(), 48));
+        for (String name : new String[]{mapped, "addItem"}) {
+            if (name == null || name.isEmpty()) continue;
             Method m4s = ReflectHelper.findMethodExactIfExists(cls, name, int.class, Drawable.class, int.class, String.class);
             if (m4s != null) {
                 try {
-                    Object res = m4s.invoke(menu, id, drawable, 0, Translator.get(Keys.GhostModeSettings));
+                    Object res = m4s.invoke(menu, id, drawable, fallbackWidthPx, Translator.get(Keys.GhostModeSettings));
                     if (res instanceof View) return (View) res;
                 } catch (Throwable ignored) {}
             }
             Method m4c = ReflectHelper.findMethodExactIfExists(cls, name, int.class, Drawable.class, int.class, CharSequence.class);
             if (m4c != null) {
                 try {
-                    Object res = m4c.invoke(menu, id, drawable, 0, Translator.get(Keys.GhostModeSettings));
+                    Object res = m4c.invoke(menu, id, drawable, fallbackWidthPx, Translator.get(Keys.GhostModeSettings));
                     if (res instanceof View) return (View) res;
                 } catch (Throwable ignored) {}
             }

@@ -81,6 +81,8 @@ public final class GhostChatMenu {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Method> HOOKED_AVATAR_MEASURE_METHODS =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Class<?>, List<Field>> ACTION_BAR_CUSTOM_FIELDS_CACHE =
+            new ConcurrentHashMap<>();
 
     private static final class HeaderBadgeEntry {
         final int account;
@@ -470,17 +472,28 @@ public final class GhostChatMenu {
             Context ctx = actionBar.getContext();
             if (ctx == null) return;
 
+            ViewGroup.LayoutParams badgeLp = badgeView.getLayoutParams();
+            if (badgeLp != null && badgeLp.width == 0) {
+                return;
+            }
+
+            int leftMargin = 0;
+            int rightMargin = 0;
+            ViewGroup.LayoutParams lp = avatar.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                leftMargin = Math.max(0, mlp.leftMargin);
+                rightMargin = Math.max(0, mlp.rightMargin);
+            }
+            if (isCenteredSecondaryAvatarContainer(actionBar, avatar, rightMargin)) {
+                return;
+            }
+
             int widthSpec = (Integer) param.args[0];
             int passedMode = View.MeasureSpec.getMode(widthSpec);
             int passedSize = View.MeasureSpec.getSize(widthSpec);
             int actionBarW = actionBar.getMeasuredWidth();
             if (actionBarW <= 0) actionBarW = actionBar.getWidth();
-
-            int leftMargin = 0;
-            ViewGroup.LayoutParams lp = avatar.getLayoutParams();
-            if (lp instanceof ViewGroup.MarginLayoutParams) {
-                leftMargin = Math.max(0, ((ViewGroup.MarginLayoutParams) lp).leftMargin);
-            }
 
             int menuOccupiedW = computeVisibleMenuOccupiedWidth(menu);
             if (menuOccupiedW <= 0) {
@@ -495,6 +508,64 @@ public final class GhostChatMenu {
                 param.args[0] = View.MeasureSpec.makeMeasureSpec(clampedWidth, targetMode);
             }
         } catch (Throwable ignored) {}
+    }
+
+    static boolean isCenteredSecondaryAvatarContainer(Object actionBar, Object avatar, int rightMargin) {
+        if (actionBar == null || avatar == null) return false;
+        List<Field> fields = getActionBarCustomFields(actionBar.getClass());
+        if (fields.isEmpty()) return false;
+        Class<?> matchedType = null;
+        for (Field f : fields) {
+            if (!f.getType().isAssignableFrom(avatar.getClass())) continue;
+            Object val;
+            try {
+                val = f.get(actionBar);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (val == avatar) {
+                String name = f.getName();
+                if ("chatAvatarContainer2".equals(name) || "cgMenuPillAvatarContainer".equals(name)) {
+                    return true;
+                }
+                matchedType = f.getType();
+            }
+        }
+        if (matchedType == null || rightMargin > 0) return false;
+        int sameTypeCount = 0;
+        boolean hasNullSibling = false;
+        for (Field f : fields) {
+            if (f.getType() != matchedType) continue;
+            sameTypeCount++;
+            try {
+                if (f.get(actionBar) == null) {
+                    hasNullSibling = true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return sameTypeCount >= 2 && hasNullSibling;
+    }
+
+    private static List<Field> getActionBarCustomFields(Class<?> cls) {
+        List<Field> cached = ACTION_BAR_CUSTOM_FIELDS_CACHE.get(cls);
+        if (cached != null) return cached;
+        List<Field> found = new ArrayList<>();
+        for (Class<?> cur = cls; cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (ft.isPrimitive() || ft.isArray() || ft == Object.class) continue;
+                String name = ft.getName();
+                if (name.startsWith("android.") || name.startsWith("java.")) continue;
+                try {
+                    f.setAccessible(true);
+                    found.add(f);
+                } catch (Throwable ignored) {}
+            }
+        }
+        List<Field> immutable = found.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(found);
+        ACTION_BAR_CUSTOM_FIELDS_CACHE.put(cls, immutable);
+        return immutable;
     }
 
     static int clampAvatarContainerWidth(

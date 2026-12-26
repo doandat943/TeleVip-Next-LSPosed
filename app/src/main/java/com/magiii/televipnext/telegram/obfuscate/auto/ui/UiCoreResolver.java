@@ -133,6 +133,38 @@ public final class UiCoreResolver {
         });
     }
 
+    private static DexScanner.MethodInfo findSettingCellFactoryOf(
+            List<DexScanner.MethodInfo> methods, String desc, boolean requireComponentsPkg) {
+        DexScanner.MethodInfo best6 = null;
+        DexScanner.MethodInfo bestRef7 = null;
+        for (DexScanner.MethodInfo m : methods) {
+            if (!m.isStatic || desc.equals(m.returnDesc) || m.returnDesc == null) continue;
+            boolean retOk = requireComponentsPkg
+                    ? m.returnDesc.startsWith("Lorg/telegram/ui/Components/")
+                    : (m.returnDesc.startsWith("L")
+                        && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/"));
+            if (!retOk) continue;
+            if ((m.paramDescs.length != 7 && m.paramDescs.length != 6)
+                    || !"I".equals(m.paramDescs[0]) || !"I".equals(m.paramDescs[1])
+                    || !"I".equals(m.paramDescs[2]) || !"I".equals(m.paramDescs[3])
+                    || !"Ljava/lang/CharSequence;".equals(m.paramDescs[4])
+                    || !"Ljava/lang/CharSequence;".equals(m.paramDescs[5])) {
+                continue;
+            }
+            if (m.paramDescs.length == 7) {
+                if ("Ljava/lang/CharSequence;".equals(m.paramDescs[6])) {
+                    return m;
+                }
+                if (bestRef7 == null && m.paramDescs[6] != null && m.paramDescs[6].startsWith("L")) {
+                    bestRef7 = m;
+                }
+            } else if (best6 == null) {
+                best6 = m;
+            }
+        }
+        return best6 != null ? best6 : bestRef7;
+    }
+
     public static void resolveSettingsClasses(MappingContext ctx, DexScanner scanner) {
         final String[] uItemDescHolder = new String[1];
         final String[] factoryOfName = new String[1];
@@ -141,39 +173,24 @@ public final class UiCoreResolver {
 
         String factoryDesc = scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fields, methods) -> {
             if (desc.contains("/Components/")) return false;
-            for (DexScanner.MethodInfo m : methods) {
-                if (m.isStatic && !desc.equals(m.returnDesc)
-                        && m.returnDesc.startsWith("Lorg/telegram/ui/Components/")
-                        && (m.paramDescs.length == 7 || m.paramDescs.length == 6)
-                        && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                        && "I".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
-                        && "Ljava/lang/CharSequence;".equals(m.paramDescs[4])
-                        && "Ljava/lang/CharSequence;".equals(m.paramDescs[5])) {
-                    uItemDescHolder[0] = m.returnDesc;
-                    factoryOfName[0] = m.name;
-                    factoryOfParams[0] = m.paramDescs;
-                    return true;
-                }
+            DexScanner.MethodInfo matched = findSettingCellFactoryOf(methods, desc, true);
+            if (matched != null) {
+                uItemDescHolder[0] = matched.returnDesc;
+                factoryOfName[0] = matched.name;
+                factoryOfParams[0] = matched.paramDescs;
+                return true;
             }
             return false;
         });
         if (factoryDesc == null) {
             factoryDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
                 if (desc.contains("/Components/") || desc.startsWith("Ljava/") || desc.startsWith("Landroid/")) return false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (m.isStatic && !desc.equals(m.returnDesc)
-                            && m.returnDesc.startsWith("L")
-                            && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/")
-                            && (m.paramDescs.length == 7 || m.paramDescs.length == 6)
-                            && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                            && "I".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
-                            && "Ljava/lang/CharSequence;".equals(m.paramDescs[4])
-                            && "Ljava/lang/CharSequence;".equals(m.paramDescs[5])) {
-                        uItemDescHolder[0] = m.returnDesc;
-                        factoryOfName[0] = m.name;
-                        factoryOfParams[0] = m.paramDescs;
-                        return true;
-                    }
+                DexScanner.MethodInfo matched = findSettingCellFactoryOf(methods, desc, false);
+                if (matched != null) {
+                    uItemDescHolder[0] = matched.returnDesc;
+                    factoryOfName[0] = matched.name;
+                    factoryOfParams[0] = matched.paramDescs;
+                    return true;
                 }
                 return false;
             });
