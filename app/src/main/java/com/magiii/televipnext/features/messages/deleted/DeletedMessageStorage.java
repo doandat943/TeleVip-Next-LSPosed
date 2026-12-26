@@ -128,6 +128,74 @@ public class DeletedMessageStorage {
         }
     }
 
+    static final String[] SHARED_MEDIA_ROW_TABLES = {"media_v4", "media_topics"};
+    static final String[] SHARED_MEDIA_COUNT_TABLES = {"media_counts_v2", "media_counts_topics"};
+
+    static List<long[]> collectMediaDeleteRows(Map<Long, ArrayList<Integer>> deletedByDialog) {
+        List<long[]> rows = new ArrayList<>();
+        if (deletedByDialog == null || deletedByDialog.isEmpty()) return rows;
+        Set<String> seen = new HashSet<>();
+        for (Map.Entry<Long, ArrayList<Integer>> entry : deletedByDialog.entrySet()) {
+            Long uidObj = entry.getKey();
+            if (uidObj == null || uidObj == 0L) continue;
+            long uid = uidObj;
+            ArrayList<Integer> mids = entry.getValue();
+            if (mids == null || mids.isEmpty()) continue;
+            for (Integer midObj : mids) {
+                if (midObj == null || midObj <= 0) continue;
+                int mid = midObj;
+                if (seen.add(uid + "#" + mid)) {
+                    rows.add(new long[]{uid, mid});
+                }
+            }
+        }
+        return rows;
+    }
+
+    private static void deleteSharedMediaRowsAfterDelete(
+            SQLiteDatabase db, Map<Long, ArrayList<Integer>> deletedByDialog) {
+        List<long[]> rows = collectMediaDeleteRows(deletedByDialog);
+        if (db == null || rows.isEmpty()) return;
+
+        for (String table : SHARED_MEDIA_ROW_TABLES) {
+            commitTableWritesInTransaction(db, table, null, rows, false);
+        }
+
+        Set<Long> uniqueUids = new HashSet<>();
+        for (Long uidObj : deletedByDialog.keySet()) {
+            if (uidObj != null && uidObj != 0L) {
+                uniqueUids.add(uidObj);
+            }
+        }
+        if (uniqueUids.isEmpty()) return;
+
+        boolean inTx = db.beginTransaction();
+        try {
+            for (String countTable : SHARED_MEDIA_COUNT_TABLES) {
+                SQLitePreparedStatement stmt = null;
+                try {
+                    stmt = db.executeFast("UPDATE " + countTable + " SET old = 1 WHERE uid = ?");
+                    if (stmt != null) {
+                        for (Long uid : uniqueUids) {
+                            try {
+                                stmt.requery();
+                                stmt.bindLong(1, uid);
+                                stmt.step();
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    if (stmt != null) {
+                        try { stmt.dispose(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } finally {
+            if (inTx) db.commitTransaction();
+        }
+    }
+
     static boolean shouldRepairDialogLastMid(
             int dialogLastMid, Set<Integer> deletedIds, boolean lastMidStillExistsInMessages) {
         if (dialogLastMid <= 0) return false;
@@ -421,6 +489,7 @@ public class DeletedMessageStorage {
                 if (!failedByDialog.isEmpty() && db != null) {
                     commitTableWritesInTransaction(db, "messages_v2", null, filterRowsByKeys(deferredDisallowedV2, failedKeys), true);
                     commitTableWritesInTransaction(db, "messages_topics", null, filterRowsByKeys(deferredDisallowedTopics, failedKeys), false);
+                    deleteSharedMediaRowsAfterDelete(db, failedByDialog);
                     repairDialogsLastMidAfterDelete(db, account, failedByDialog);
                     for (Map.Entry<Long, ArrayList<Integer>> fe : failedByDialog.entrySet()) {
                         long fUid = fe.getKey();
@@ -617,6 +686,7 @@ public class DeletedMessageStorage {
                     if (db != null) {
                         commitTableWritesInTransaction(db, "messages_v2", null, deferredDisallowedV2, true);
                         commitTableWritesInTransaction(db, "messages_topics", null, deferredDisallowedTopics, false);
+                        deleteSharedMediaRowsAfterDelete(db, failedByDialog);
                         repairDialogsLastMidAfterDelete(db, account, failedByDialog);
                         ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
                                 messagesStorage, dialogId, resolvedChannelId, finalDisallowed, null);
@@ -653,10 +723,27 @@ public class DeletedMessageStorage {
             try {
                 SQLiteDatabase db = messagesStorage.getDatabase();
                 if (db != null) {
+                    long effectiveDialogId = dialogId;
+                    if (effectiveDialogId == 0L) {
+                        SQLiteCursor uidCur = null;
+                        try {
+                            uidCur = db.queryFinalized(
+                                    "SELECT uid FROM messages_v2 WHERE is_channel = 0 AND mid = " + msgId + " LIMIT 1",
+                                    new Object[]{});
+                            if (uidCur != null && uidCur.next()) {
+                                effectiveDialogId = uidCur.longValue(0);
+                            }
+                        } catch (Throwable ignored) {
+                        } finally {
+                            if (uidCur != null) {
+                                try { uidCur.dispose(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
                     for (int i = 0; i < 2; ++i) {
                         final String table = i == 0 ? "messages_v2" : "messages_topics";
-                        if (dialogId == 0L && i == 1) continue;
-                        String sql = dialogId != 0L
+                        if (effectiveDialogId == 0L && i == 1) continue;
+                        String sql = effectiveDialogId != 0L
                                 ? ("DELETE FROM " + table + " WHERE uid = ? AND mid = ?")
                                 : "DELETE FROM messages_v2 WHERE is_channel = 0 AND mid = ?";
                         SQLitePreparedStatement state = null;
@@ -664,8 +751,8 @@ public class DeletedMessageStorage {
                             state = db.executeFast(sql);
                             if (state != null) {
                                 state.requery();
-                                if (dialogId != 0L) {
-                                    state.bindLong(1, dialogId);
+                                if (effectiveDialogId != 0L) {
+                                    state.bindLong(1, effectiveDialogId);
                                     state.bindInteger(2, msgId);
                                 } else {
                                     state.bindInteger(1, msgId);
@@ -679,14 +766,15 @@ public class DeletedMessageStorage {
                             }
                         }
                     }
-                    if (dialogId != 0L) {
+                    if (effectiveDialogId != 0L) {
                         ArrayList<Integer> singleIds = new ArrayList<>(1);
                         singleIds.add(msgId);
                         Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
-                        delMap.put(dialogId, singleIds);
+                        delMap.put(effectiveDialogId, singleIds);
+                        deleteSharedMediaRowsAfterDelete(db, delMap);
                         repairDialogsLastMidAfterDelete(db, account, delMap);
                         ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
-                                messagesStorage, dialogId, channelId, singleIds, null);
+                                messagesStorage, effectiveDialogId, channelId, singleIds, null);
                     }
                 }
             } catch (Throwable e) {
@@ -762,6 +850,7 @@ public class DeletedMessageStorage {
                         ArrayList<Integer> clearedList = new ArrayList<>(clearedMids);
                         Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
                         delMap.put(dialogId, clearedList);
+                        deleteSharedMediaRowsAfterDelete(db, delMap);
                         repairDialogsLastMidAfterDelete(db, account, delMap);
                         ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
                                 messagesStorage, dialogId, resolvedChannelId, clearedList, null);
@@ -869,6 +958,7 @@ public class DeletedMessageStorage {
                         commitTableWritesInTransaction(db, table, null, rowsToDelete, true);
                     }
                     if (!pruneByDialog.isEmpty()) {
+                        deleteSharedMediaRowsAfterDelete(db, pruneByDialog);
                         repairDialogsLastMidAfterDelete(db, account, pruneByDialog);
                         for (Map.Entry<Long, ArrayList<Integer>> pe : pruneByDialog.entrySet()) {
                             long uid = pe.getKey();
@@ -1033,6 +1123,7 @@ public class DeletedMessageStorage {
                         commitTableWritesInTransaction(db, table, null, rowsToDelete, !isTopics);
                     }
                     if (!deletedByDialog.isEmpty()) {
+                        deleteSharedMediaRowsAfterDelete(db, deletedByDialog);
                         repairDialogsLastMidAfterDelete(db, account, deletedByDialog);
                         for (Map.Entry<Long, ArrayList<Integer>> de : deletedByDialog.entrySet()) {
                             long uid = de.getKey();
