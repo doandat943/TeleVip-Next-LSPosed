@@ -414,19 +414,31 @@ public class EditOnlineTextView {
         }
     }
 
+    static boolean shouldRewriteProfileStatus(CharSequence current, String targetText) {
+        return current != null
+                && current.length() > 0
+                && targetText != null
+                && !targetText.isEmpty()
+                && !targetText.contentEquals(current);
+    }
+
     private static void applyOwnStatusBeforeUpdateOnline(Object profileObj, Field statusTextField) {
         if (profileObj == null || !GhostPolicy.shouldHideOnlineStatus()) return;
         try {
+            Object current = statusTextField.get(profileObj);
+            CharSequence currentCs = current instanceof CharSequence ? (CharSequence) current : null;
+            // Guard premature createView() -> updateOnlineTextView() calls before updateProfileData()
+            // populates profileStatusText; writing a non-null string mid-createView triggers needLayout()
+            // before fork-specific views (Nekogram/Plus/Nullgram/Nagram) are constructed.
+            if (currentCs == null || currentCs.length() == 0) return;
+
             ProfileActivity pa = new ProfileActivity(profileObj);
             long uid = pa.getUserId();
             UserConfig uc = pa.getUserConfig();
             if (uid == 0L || uc == null || uid != uc.getClientUserId()) return;
 
             String targetText = resolveOwnOfflineStatusText(pa.getCurrentAccount(), uc, null, uid);
-            if (targetText == null || targetText.isEmpty()) return;
-
-            Object current = statusTextField.get(profileObj);
-            if (!TextUtils.equals(current instanceof CharSequence ? (CharSequence) current : null, targetText)) {
+            if (shouldRewriteProfileStatus(currentCs, targetText)) {
                 statusTextField.set(profileObj, targetText);
             }
         } catch (Throwable ignored) {

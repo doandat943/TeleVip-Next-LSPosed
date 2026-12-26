@@ -222,6 +222,16 @@ public final class ProfileResolver {
                     }
                     if (nameField == null && bestUpdateData != null) {
                         for (DexScanner.FieldInfo sf : stvFields) {
+                            if (!onlineField.equals(sf.name)
+                                    && !simpleTextViewDesc.equals(sf.typeDesc)
+                                    && bestUpdateData.readsFieldNamed(sf.name)) {
+                                nameField = sf.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (nameField == null && bestUpdateData != null) {
+                        for (DexScanner.FieldInfo sf : stvFields) {
                             if (!onlineField.equals(sf.name) && bestUpdateData.readsFieldNamed(sf.name)) {
                                 nameField = sf.name;
                                 break;

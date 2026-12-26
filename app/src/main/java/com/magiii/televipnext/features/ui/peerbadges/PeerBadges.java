@@ -202,7 +202,8 @@ public final class PeerBadges {
 
     private static final class ProfileStripHost {
         WeakReference<PeerBadgeStripView> stripRef;
-        int lastAppliedExtraPx = -1;
+        boolean dataUpdated;
+        int lastAppliedExtraPx = 0;
         int cachedHeaderExtraPx = -1;
         int cachedHeaderGen = -1;
     }
@@ -826,6 +827,9 @@ public final class PeerBadges {
                 new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
+                        if (param.thisObject != null) {
+                            getOrCreateProfileHost(param.thisObject).dataUpdated = true;
+                        }
                         applyToProfile(param.thisObject);
                     }
                 }
@@ -835,12 +839,21 @@ public final class PeerBadges {
         hookProfileOnlineMethod(profileCls, updateOnline);
     }
 
+    private static boolean isProfileReadyForBadgeApply(Object profileObj) {
+        if (profileObj == null) return false;
+        synchronized (LIVE_PROFILES) {
+            ProfileStripHost host = LIVE_PROFILES.get(profileObj);
+            return host != null && host.dataUpdated;
+        }
+    }
+
     private static boolean hookProfileOnlineMethod(Class<?> profileCls, String methodName) {
         if (profileCls == null || methodName == null) return false;
         if (ReflectHelper.findMethodExactIfExists(profileCls, methodName) != null) {
             HMethod.hookMethod(profileCls, methodName, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
+                    if (!isProfileReadyForBadgeApply(param.thisObject)) return;
                     applyToProfile(param.thisObject);
                 }
             });
@@ -850,6 +863,7 @@ public final class PeerBadges {
             HMethod.hookMethod(profileCls, methodName, boolean.class, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
+                    if (!isProfileReadyForBadgeApply(param.thisObject)) return;
                     applyToProfile(param.thisObject);
                 }
             });

@@ -150,4 +150,14 @@ public class EditOnlineTextViewTest {
             ObservedLastSeenStore.clearForTest();
         }
     }
+
+    @Test
+    public void shouldRewriteProfileStatusSkipsNullOrEmptyInitialStatusToAvoidMidCreateViewNeedLayout() {
+        org.junit.Assert.assertFalse(EditOnlineTextView.shouldRewriteProfileStatus(null, "last seen recently"));
+        org.junit.Assert.assertFalse(EditOnlineTextView.shouldRewriteProfileStatus("", "last seen recently"));
+        org.junit.Assert.assertFalse(EditOnlineTextView.shouldRewriteProfileStatus("online", null));
+        org.junit.Assert.assertFalse(EditOnlineTextView.shouldRewriteProfileStatus("online", ""));
+        org.junit.Assert.assertFalse(EditOnlineTextView.shouldRewriteProfileStatus("last seen recently", "last seen recently"));
+        org.junit.Assert.assertTrue(EditOnlineTextView.shouldRewriteProfileStatus("online", "last seen recently"));
+    }
 }
