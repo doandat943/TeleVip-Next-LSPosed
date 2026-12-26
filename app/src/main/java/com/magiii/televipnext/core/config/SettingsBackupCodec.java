@@ -216,6 +216,9 @@ public final class SettingsBackupCodec {
         allow(Keys.PeerBadgesMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
+        // (ChatRemarksData is strictly excluded -> personal per-chat aliases)
+        allow(Keys.ChatRemarks, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatRemarksShowOriginal, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageTimeFormat, ValueType.BOOLEAN, CAT_APPEARANCE);

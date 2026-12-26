@@ -235,7 +235,7 @@ public class MenuHubTest {
     @Test
     public void defaultPlacementsAndBackupKeyStayConsistent() {
         assertEquals(9, MenuHubConfig.MAIN_ACTION_META.size());
-        assertEquals(18, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(19, MenuHubConfig.CHAT_ACTION_META.size());
         assertEquals(26, MenuHubConfig.MESSAGE_ACTION_META.size());
 
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
@@ -293,7 +293,7 @@ public class MenuHubTest {
             assertTrue("Duplicate chat numericId: " + meta.numericId, chatMenuIds.add(meta.numericId));
             assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(18, ChatMenuHubHooks.getRegisteredActions().size());
+        assertEquals(19, ChatMenuHubHooks.getRegisteredActions().size());
 
         for (Integer mainMenuId : mainMenuIds) {
             assertFalse(chatMenuIds.contains(mainMenuId));
@@ -464,6 +464,7 @@ public class MenuHubTest {
         expectedChat.put(MenuHubConfig.CHAT_TRANSLATE_DRAFT, Keys.Translator);
         expectedChat.put(MenuHubConfig.CHAT_VAULT, Keys.DeletedMessages);
         expectedChat.put(MenuHubConfig.CHAT_MESSAGE_FILTERS, Keys.MessageFilters);
+        expectedChat.put(MenuHubConfig.CHAT_REMARK, Keys.ChatRemarks);
 
         Set<String> chatEditOnly = Collections.singleton(MenuHubConfig.CHAT_MARK_READ);
         Map<String, String> actualChat = new LinkedHashMap<>();

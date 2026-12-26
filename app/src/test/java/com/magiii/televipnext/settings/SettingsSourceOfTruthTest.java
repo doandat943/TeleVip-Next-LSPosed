@@ -43,7 +43,7 @@ public class SettingsSourceOfTruthTest {
     public void all32SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
         Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
         List<UiSheetSpec> sheets = SettingsSheetRegistry.allSheets();
-        assertEquals(33, sheets.size());
+        assertEquals(34, sheets.size());
 
         Set<String> seenIds = new HashSet<>();
         int rowCount = 0;
@@ -67,7 +67,7 @@ public class SettingsSourceOfTruthTest {
             assertFalse("Sheet root should not have optionId: " + url, parsed.hasOption());
         }
 
-        assertEquals(30, rowCount);
+        assertEquals(31, rowCount);
         assertEquals(2, cardCount);
         assertEquals(1, creditsCount);
     }

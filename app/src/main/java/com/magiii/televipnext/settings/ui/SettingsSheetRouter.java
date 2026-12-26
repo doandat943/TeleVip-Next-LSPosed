@@ -67,6 +67,8 @@ import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksConfig;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksHooks;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.settings.SettingsSheetRegistry;
@@ -79,6 +81,7 @@ import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
 import com.magiii.televipnext.settings.sheets.CallRecordingSheet;
 import com.magiii.televipnext.settings.sheets.ChatScreenSheet;
 import com.magiii.televipnext.settings.sheets.ChatListSheet;
+import com.magiii.televipnext.settings.sheets.ChatRemarksSheet;
 import com.magiii.televipnext.settings.sheets.ChatComposerSheet;
 import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
 import com.magiii.televipnext.settings.sheets.ConfirmSendingSheet;
@@ -373,6 +376,19 @@ public final class SettingsSheetRouter {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.PeerBadges));
                     if (PeerBadgesConfig.isEnabled()) PeerBadges.init();
                     PeerBadges.refreshLiveViews();
+                }));
+
+        reg(m, Keys.ChatRemarks,
+                ctx -> ChatRemarksConfig.formatSummaryLabel(
+                        ChatRemarksConfig.isEnabled(),
+                        ChatRemarksSheet.getVisibleRemarksCount(),
+                        Translator.get(Keys.CopyAttrOff),
+                        Translator.get(Keys.AiNone),
+                        Translator.get(Keys.ChatRemarksCount)),
+                (ctx, item, p, cb) -> ChatRemarksSheet.show(ctx, p, () -> {
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ChatRemarks));
+                    if (ChatRemarksConfig.isEnabled()) ChatRemarksHooks.init();
+                    ChatRemarksHooks.refreshLiveViews();
                 }));
 
         reg(m, Keys.CleanLinks,

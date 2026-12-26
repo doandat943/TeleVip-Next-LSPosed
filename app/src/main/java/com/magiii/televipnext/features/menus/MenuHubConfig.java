@@ -58,7 +58,7 @@ public final class MenuHubConfig {
     public static final String MAIN_SCREEN_PRIVACY = "main.screen_privacy";
 
     // -------------------------------------------------------------------------
-    // 18 Chat ⋮ overflow TeleVip action IDs
+    // 19 Chat ⋮ overflow TeleVip action IDs
     // -------------------------------------------------------------------------
 
     public static final String CHAT_GHOST_MODE = "chat.ghost_mode";
@@ -78,6 +78,7 @@ public final class MenuHubConfig {
     public static final String CHAT_MESSAGE_FILTERS = "chat.message_filters";
     public static final String CHAT_EXPORT_HISTORY = "chat.export_history";
     public static final String CHAT_WALLPAPER = "chat.wallpaper";
+    public static final String CHAT_REMARK = "chat.remark";
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
@@ -233,6 +234,7 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119));
         chat.add(new ActionMeta(CHAT_EXPORT_HISTORY, -113));
         chat.add(new ActionMeta(CHAT_WALLPAPER, -105));
+        chat.add(new ActionMeta(CHAT_REMARK, -102));
         chat.add(new ActionMeta(CHAT_DELETE_ALL_FROM_SELF, -103));
         CHAT_ACTION_META = Collections.unmodifiableList(chat);
 

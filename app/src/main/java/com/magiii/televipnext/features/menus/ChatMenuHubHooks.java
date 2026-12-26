@@ -33,6 +33,8 @@ import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarkEditorSheet;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksConfig;
 import com.magiii.televipnext.features.ui.wallpaper.PerChatWallpaperSheet;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -219,6 +221,8 @@ public final class ChatMenuHubHooks {
                     return ShowDeletedMessages.isVaultMenuAvailable() ? null : settingKey;
                 case MenuHubConfig.CHAT_MESSAGE_FILTERS:
                     return MessageFilterHooks.isFeatureEnabled() ? null : settingKey;
+                case MenuHubConfig.CHAT_REMARK:
+                    return ChatRemarksConfig.isEnabled() ? null : settingKey;
                 default:
                     return null;
             }
@@ -438,6 +442,18 @@ public final class ChatMenuHubHooks {
                 null,
                 ctx -> PerChatWallpaperSheet.badgeLabelForChat(ctx.account, ctx.dialogId),
                 ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_REMARK, -102, Keys.ChatRemarkAction,
+                new String[]{"msg_edit", "msg_info"},
+                null, UiVectorIcons.ICON_UI, 0xFF14B8A6,
+                ctx -> ctx.dialogId != 0L && ChatRemarksConfig.isEnabled(),
+                Keys.ChatRemarks,
+                ctx -> ctx.dialogId != 0L && !ChatRemarksConfig.isEnabled(),
+                ctx -> Translator.get(ChatRemarksConfig.getStoredRemark(ctx.account, ctx.dialogId) != null
+                        ? Keys.ChatRemarkEditAction : Keys.ChatRemarkAction),
+                ctx -> ChatRemarksConfig.badgeLabelForChat(ctx.account, ctx.dialogId),
+                ctx -> ChatRemarkEditorSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId, null)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_DELETE_ALL_FROM_SELF, -103, Keys.DeleteAllFromSelf,
@@ -922,6 +938,14 @@ public final class ChatMenuHubHooks {
         long did = chat.getDialogId();
         if (did == 0L) return null;
         return new ChatMenuContext(chatObj, chat, chat.getCurrentAccount(), did);
+    }
+
+    public static void refreshLiveMenuForChat(Object chatObj) {
+        if (chatObj == null) return;
+        ChatMenuContext ctx = buildChatContextFromRef(new WeakReference<>(chatObj));
+        if (ctx != null) {
+            syncLiveChatMenu(ctx);
+        }
     }
 
     private static void refreshLiveSubItems(ChatMenuContext ctx) {

@@ -504,6 +504,15 @@ public final class PopupMenuStyler {
         }
     }
 
+    public static void applyTextToSubItemView(View subItem, CharSequence title) {
+        if (subItem == null || title == null) return;
+        SubItemMethods m = resolveSubItemMethods(subItem.getClass());
+        if (m == null || m.setText == null) return;
+        try {
+            m.setText.invoke(subItem, title);
+        } catch (Throwable ignored) {}
+    }
+
     public static void decorateHubSubItem(View subItem, String title, String subtext) {
         if (subItem == null) return;
         Context ctx = subItem.getContext();

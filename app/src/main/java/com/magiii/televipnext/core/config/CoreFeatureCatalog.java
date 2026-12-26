@@ -17,6 +17,7 @@ import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksHooks;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
@@ -161,6 +162,10 @@ public final class CoreFeatureCatalog {
             reg.register(FeatureSpec.liveRefresh(
                     Keys.PeerBadges, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
                     PeerBadges::refreshLiveViews));
+
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.ChatRemarks, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                    ChatRemarksHooks::refreshLiveViews));
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.FilterZalgoText, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,

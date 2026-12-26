@@ -2374,4 +2374,26 @@ public class Keys {
     public static final String AutoForwardLoadingTopics = "AutoForwardLoadingTopics";
     public static final String AutoForwardNoTopics = "AutoForwardNoTopics";
     public static final String AutoForwardTopicIdInvalid = "AutoForwardTopicIdInvalid";
+
+    // Local Chat Remarks
+    public static final String ChatRemarks = "ChatRemarks";
+    public static final String ChatRemarksDesc = "ChatRemarksDesc";
+    public static final String ChatRemarksData = "ChatRemarksData";
+    public static final String ChatRemarksShowOriginal = "ChatRemarksShowOriginal";
+    public static final String ChatRemarksShowOriginalDesc = "ChatRemarksShowOriginalDesc";
+    public static final String ChatRemarksAdd = "ChatRemarksAdd";
+    public static final String ChatRemarksClearAll = "ChatRemarksClearAll";
+    public static final String ChatRemarksClearAllConfirm = "ChatRemarksClearAllConfirm";
+    public static final String ChatRemarksEmpty = "ChatRemarksEmpty";
+    public static final String ChatRemarksCount = "ChatRemarksCount";
+    public static final String ChatRemarkAction = "ChatRemarkAction";
+    public static final String ChatRemarkEditAction = "ChatRemarkEditAction";
+    public static final String ChatRemarkOnlyVisibleToYou = "ChatRemarkOnlyVisibleToYou";
+    public static final String ChatRemarkInputHint = "ChatRemarkInputHint";
+    public static final String ChatRemarkOriginalName = "ChatRemarkOriginalName";
+    public static final String ChatRemarkFillOriginal = "ChatRemarkFillOriginal";
+    public static final String ChatRemarkReset = "ChatRemarkReset";
+    public static final String ChatRemarkSavedToast = "ChatRemarkSavedToast";
+    public static final String ChatRemarkClearedToast = "ChatRemarkClearedToast";
+    public static final String ChatRemarksSearchHint = "ChatRemarksSearchHint";
 }

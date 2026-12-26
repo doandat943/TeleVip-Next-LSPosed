@@ -723,4 +723,27 @@ public class SettingsBackupCodecTest {
         assertNotNull(parsed.translator);
         assertEquals(TranslatorConfig.BILINGUAL_STYLE_QUOTE_ITALIC, parsed.translator.bilingualStyle);
     }
+
+    @Test
+    public void chatRemarksPortableTogglesBackupWhilePersonalAliasesStayExcluded() {
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put(Keys.ChatRemarks, true);
+        src.put(Keys.ChatRemarksShowOriginal, true);
+        src.put(Keys.ChatRemarksData, "{\"schemaVersion\":1,\"remarks\":{\"0:-100123456\":\"Secret Group Alias\"}}");
+
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
+        assertFalse("Personal remarks data must never export in portable settings backup",
+                out.json.contains("Secret Group Alias") || out.json.contains(Keys.ChatRemarksData));
+
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ChatRemarks));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ChatRemarksShowOriginal));
+        assertFalse(parsed.flatSettings.containsKey(Keys.ChatRemarksData));
+
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ChatRemarks));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ChatRemarksShowOriginal));
+        assertFalse("Personal remarks must survive Factory Reset",
+                SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ChatRemarksData));
+    }
 }

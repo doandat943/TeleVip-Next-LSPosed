@@ -290,6 +290,7 @@ public final class SettingsScreenSchema {
                         Arrays.asList(
                                 RowSpec.group(Keys.ProfileInfo),
                                 RowSpec.sheet(Keys.PeerBadges),
+                                RowSpec.sheet(Keys.ChatRemarks),
                                 RowSpec.toggle(Keys.DisableNumberRounding),
                                 RowSpec.toggle(Keys.FilterZalgoText),
                                 RowSpec.sheet(Keys.MessageTimeFormat),

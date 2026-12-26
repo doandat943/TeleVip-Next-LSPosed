@@ -65,6 +65,8 @@ import com.magiii.televipnext.features.media.UnlockContentSaving;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.ui.profile.GroupContactsFirst;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksConfig;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksHooks;
 import com.magiii.televipnext.features.system.QuietContactsNag;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
@@ -522,6 +524,8 @@ public class ConfigManager {
         built.add(profileInfo);
 
         built.add(ConfigItem.module(Keys.PeerBadges, PeerBadgesConfig::isEnabled, PeerBadges::init));
+
+        built.add(ConfigItem.module(Keys.ChatRemarks, ChatRemarksConfig::isEnabled, ChatRemarksHooks::init));
 
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);

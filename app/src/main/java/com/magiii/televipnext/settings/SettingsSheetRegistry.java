@@ -15,6 +15,7 @@ import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
 import com.magiii.televipnext.settings.sheets.CallRecordingSheet;
 import com.magiii.televipnext.settings.sheets.ChatComposerSheet;
 import com.magiii.televipnext.settings.sheets.ChatListSheet;
+import com.magiii.televipnext.settings.sheets.ChatRemarksSheet;
 import com.magiii.televipnext.settings.sheets.ChatScreenSheet;
 import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
 import com.magiii.televipnext.settings.sheets.ConfirmSendingSheet;
@@ -83,6 +84,7 @@ public final class SettingsSheetRegistry {
                 BottomBarTabsSheet.SPEC,
                 ChatScreenSheet.SPEC,
                 PeerBadgesSheet.SPEC,
+                ChatRemarksSheet.SPEC,
                 CustomFontSheet.SPEC,
                 // Tab 3: Tools & Credits
                 AiSettingsSheet.SPEC,

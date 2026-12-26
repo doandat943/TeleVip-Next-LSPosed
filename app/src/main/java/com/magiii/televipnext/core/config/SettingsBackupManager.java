@@ -29,6 +29,7 @@ import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
+import com.magiii.televipnext.features.ui.remarks.ChatRemarksConfig;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
@@ -139,6 +140,7 @@ public final class SettingsBackupManager {
         safeRun(com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig::invalidateCache);
         safeRun(MessageTimeConfig::invalidateCache);
         safeRun(PeerBadgesConfig::invalidateCache);
+        safeRun(ChatRemarksConfig::invalidateCache);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(SpecialContactsStore::invalidateCache);
         safeRun(GhostConfig::invalidateCache);

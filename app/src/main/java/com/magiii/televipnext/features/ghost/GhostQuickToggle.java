@@ -788,7 +788,7 @@ public final class GhostQuickToggle {
         return false;
     }
 
-    static void exitActionModeAndClearSelection(Object dialogsActivity, List<?> liveSelected) {
+    public static void exitActionModeAndClearSelection(Object dialogsActivity, List<?> liveSelected) {
         if (liveSelected != null) {
             try {
                 liveSelected.clear();
@@ -811,7 +811,7 @@ public final class GhostQuickToggle {
         return last;
     }
 
-    static List<?> findSelectedDialogsList(Object dialogsActivity) {
+    public static List<?> findSelectedDialogsList(Object dialogsActivity) {
         if (dialogsActivity == null) return null;
         String mapped = Obfuscate.getFieldName("DialogsActivity", "selectedDialogs");
         for (String name : new String[]{mapped, "selectedDialogs"}) {
@@ -844,7 +844,7 @@ public final class GhostQuickToggle {
         return null;
     }
 
-    static List<Long> copySelectedDialogIds(List<?> rawList) {
+    public static List<Long> copySelectedDialogIds(List<?> rawList) {
         List<Long> out = new ArrayList<>();
         if (rawList == null) return out;
         for (Object o : rawList) {
@@ -867,7 +867,7 @@ public final class GhostQuickToggle {
         return resolveOuterDialogsActivity(listener, dlgsCls);
     }
 
-    static Object resolveOuterDialogsActivity(Object listener, Class<?> dlgsCls) {
+    public static Object resolveOuterDialogsActivity(Object listener, Class<?> dlgsCls) {
         if (listener == null || dlgsCls == null) return null;
         // Pass 1: exact or subtype field declaration
         for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
