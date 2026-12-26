@@ -89,6 +89,7 @@ final class DialogsHeaderGlass {
         boolean savedActionModeBg;
         int origActionModeFirstLeftMargin;
         boolean savedActionModeFirstLeftMargin;
+        final WeakHashMap<View, int[]> origMenuChildMargins = new WeakHashMap<>();
         float lastHeaderGlassAlpha = 1f;
         boolean headerGlassAlphaMutated;
 
@@ -617,6 +618,8 @@ final class DialogsHeaderGlass {
 
             if (desired == LiquidGlass.HEADER_STYLE_PILLS) {
                 captureOriginalActionBarState(ab, syms, state);
+                snapshotMenuChildMargins(getFieldView(syms.abMenu, ab), state);
+                snapshotMenuChildMargins(getFieldView(syms.abActionMode, ab), state);
                 if (!ensureGlassFactoryAndProvider(da, syms, state)) return state.activeStyle;
                 if (!state.pillsConfigured) {
                     if (syms.abSetupGlass.getParameterTypes().length == 4) {
@@ -625,7 +628,17 @@ final class DialogsHeaderGlass {
                     } else {
                         syms.abSetupGlass.invoke(ab, state.glassFactory, state.glassColorProvider, Boolean.FALSE);
                     }
-                    syncActionModeBgAndInset(getFieldView(syms.abActionMode, ab), state, LiquidGlass.HEADER_STYLE_PILLS);
+                    View menuAfterSetup = getFieldView(syms.abMenu, ab);
+                    if (hasCustomCompactMenuGeometry(menuAfterSetup, state)) {
+                        setActionBarMenuGlassMode(syms, menuAfterSetup, false);
+                        restoreMenuChildMargins(menuAfterSetup, state);
+                    }
+                    View amAfterSetup = getFieldView(syms.abActionMode, ab);
+                    if (hasCustomCompactMenuGeometry(amAfterSetup, state)) {
+                        setActionBarMenuGlassMode(syms, amAfterSetup, false);
+                        restoreMenuChildMargins(amAfterSetup, state);
+                    }
+                    syncActionModeBgAndInset(amAfterSetup, state, LiquidGlass.HEADER_STYLE_PILLS);
                     state.glassTitleDrawable = syms.abGlassTitle.get(ab);
                     state.glassBackDrawable = syms.abGlassBack.get(ab);
                     state.glassMenuDrawable = syms.abGlassMenu.get(ab);
@@ -654,12 +667,22 @@ final class DialogsHeaderGlass {
                     View menu = getFieldView(syms.abMenu, ab);
                     if (menu != null) {
                         menu.setTranslationX(menuTx);
-                        setActionBarMenuGlassMode(syms, menu, true);
+                        if (hasCustomCompactMenuGeometry(menu, state)) {
+                            setActionBarMenuGlassMode(syms, menu, false);
+                            restoreMenuChildMargins(menu, state);
+                        } else {
+                            setActionBarMenuGlassMode(syms, menu, true);
+                        }
                     }
                     View am = getFieldView(syms.abActionMode, ab);
                     if (am != null) {
                         am.setTranslationX(menuTx);
-                        setActionBarMenuGlassMode(syms, am, true);
+                        if (hasCustomCompactMenuGeometry(am, state)) {
+                            setActionBarMenuGlassMode(syms, am, false);
+                            restoreMenuChildMargins(am, state);
+                        } else {
+                            setActionBarMenuGlassMode(syms, am, true);
+                        }
                         syncActionModeBgAndInset(am, state, LiquidGlass.HEADER_STYLE_PILLS);
                     }
                     View back = getFieldView(syms.abBackButton, ab);
@@ -738,6 +761,7 @@ final class DialogsHeaderGlass {
         if (menu != null) {
             state.origMenuTx = menu.getTranslationX();
             state.hasOrigMenuTx = true;
+            snapshotMenuChildMargins(menu, state);
         }
         View back = getFieldView(syms.abBackButton, ab);
         if (back != null) {
@@ -745,11 +769,83 @@ final class DialogsHeaderGlass {
             state.hasOrigBackTx = true;
         }
         View am = getFieldView(syms.abActionMode, ab);
-        if (am != null && !state.savedActionModeBg) {
-            state.origActionModeBg = am.getBackground();
-            state.savedActionModeBg = true;
+        if (am != null) {
+            snapshotMenuChildMargins(am, state);
+            if (!state.savedActionModeBg) {
+                state.origActionModeBg = am.getBackground();
+                state.savedActionModeBg = true;
+            }
         }
         state.origStateSaved = true;
+    }
+
+    static boolean shouldDisableGlassMenuCompression(
+            int childWidthPx, int leftMarginPx, int rightMarginPx, float density) {
+        int compactThresholdPx = Math.round(40f * density);
+        if (childWidthPx > 0 && childWidthPx < compactThresholdPx) {
+            return true;
+        }
+        return leftMarginPx > 0 || rightMarginPx > 0;
+    }
+
+    private static void snapshotMenuChildMargins(View menuView, HeaderState state) {
+        if (!(menuView instanceof ViewGroup) || state == null) return;
+        ViewGroup vg = (ViewGroup) menuView;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child == null || state.origMenuChildMargins.containsKey(child)) continue;
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                state.origMenuChildMargins.put(child, new int[]{mlp.leftMargin, mlp.rightMargin});
+            }
+        }
+    }
+
+    private static boolean hasCustomCompactMenuGeometry(View menuView, HeaderState state) {
+        if (!(menuView instanceof ViewGroup)) return false;
+        ViewGroup vg = (ViewGroup) menuView;
+        float density = vg.getResources() != null
+                ? vg.getResources().getDisplayMetrics().density : 1f;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child == null) continue;
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (!(lp instanceof ViewGroup.MarginLayoutParams)) continue;
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+            int[] orig = state != null ? state.origMenuChildMargins.get(child) : null;
+            int left = orig != null ? orig[0] : mlp.leftMargin;
+            int right = orig != null ? orig[1] : mlp.rightMargin;
+            if (shouldDisableGlassMenuCompression(lp.width, left, right, density)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void restoreMenuChildMargins(View menuView, HeaderState state) {
+        if (!(menuView instanceof ViewGroup) || state == null || state.origMenuChildMargins.isEmpty()) return;
+        ViewGroup vg = (ViewGroup) menuView;
+        boolean changed = false;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child == null) continue;
+            int[] orig = state.origMenuChildMargins.get(child);
+            if (orig == null) continue;
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                if (mlp.leftMargin != orig[0] || mlp.rightMargin != orig[1]) {
+                    mlp.leftMargin = orig[0];
+                    mlp.rightMargin = orig[1];
+                    child.setLayoutParams(mlp);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            vg.requestLayout();
+        }
     }
 
     private static boolean ensureGlassFactoryAndProvider(
@@ -803,11 +899,13 @@ final class DialogsHeaderGlass {
         if (menu != null) {
             if (state.hasOrigMenuTx) menu.setTranslationX(state.origMenuTx);
             setActionBarMenuGlassMode(syms, menu, false);
+            restoreMenuChildMargins(menu, state);
         }
         View am = getFieldView(syms.abActionMode, ab);
         if (am != null) {
             am.setTranslationX(0f);
             setActionBarMenuGlassMode(syms, am, false);
+            restoreMenuChildMargins(am, state);
             syncActionModeBgAndInset(am, state, targetStyle);
         }
         View back = getFieldView(syms.abBackButton, ab);
