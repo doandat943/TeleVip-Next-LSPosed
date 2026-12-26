@@ -172,7 +172,8 @@ public final class AiVoiceSttHooks {
                         optTranscript.id,
                         Translator.get(Keys.AiVoiceTranscribingToast),
                         (model, localOnly, handle) -> {
-                            if (model != null && model.resolveProtocol() == AiProtocol.ANTHROPIC) {
+                            if (model != null && model.resolveProtocol() == AiProtocol.ANTHROPIC
+                                    && !AiSttEngine.isDeepSeekHost(model.getBaseUrl())) {
                                 throw new IOException(Translator.get(Keys.AiVoiceAnthropicUnsupported));
                             }
                             MessageObject msgObj = new MessageObject(rawMsgObj);

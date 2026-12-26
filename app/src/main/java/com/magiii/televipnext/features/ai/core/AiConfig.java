@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.ai.core;
 
 import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
@@ -226,9 +227,9 @@ public final class AiConfig {
             for (AiProvider p : providers) {
                 if (!p.isConnectionReady()) continue;
                 AiProtocol proto = p.resolveProtocol();
-                if (proto == AiProtocol.ANTHROPIC) continue;
+                if (proto == AiProtocol.ANTHROPIC && !AiSttEngine.isDeepSeekHost(p.baseUrl)) continue;
                 for (AiModelEntry m : p.getEnabledModels()) {
-                    if (isSttCapableEntry(proto, m)) {
+                    if (isSttCapableEntry(proto, p.baseUrl, m)) {
                         return new AiResolvedModel(p, m);
                     }
                 }
@@ -365,6 +366,12 @@ public final class AiConfig {
         return getState().hasAnyLocalReadyModel();
     }
 
+    private static boolean isSttCapableEntry(AiProtocol proto, String baseUrl, AiModelEntry model) {
+        if (model == null) return false;
+        if (AiSttEngine.isDeepSeekHost(baseUrl)) return true;
+        return isSttCapableEntry(proto, model);
+    }
+
     private static boolean isSttCapableEntry(AiProtocol proto, AiModelEntry model) {
         if (proto == AiProtocol.ANTHROPIC) return false;
         if (proto == AiProtocol.GEMINI_NATIVE) return true;
@@ -398,7 +405,7 @@ public final class AiConfig {
 
     public static boolean isSttCapableModel(AiResolvedModel resolved) {
         if (resolved == null || !resolved.isReady()) return false;
-        return isSttCapableEntry(resolved.resolveProtocol(), resolved.model);
+        return isSttCapableEntry(resolved.resolveProtocol(), resolved.getBaseUrl(), resolved.model);
     }
 
     public static void recordRecentModel(AiModelRef ref) {

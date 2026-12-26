@@ -628,4 +628,25 @@ public class AiCoreTest {
         assertNotNull(gResolved);
         assertEquals("gemini-2.5-flash", gResolved.getModelId());
     }
+
+    @Test
+    public void sttAutoRouting_enablesOfficialDeepSeekEndpointsAcrossOpenAiAndAnthropicProtocols() {
+        for (String[] cfg : new String[][]{
+                {AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "https://api.deepseek.com/v1"},
+                {AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "https://api.deepseek.com"},
+                {AiProtocol.ANTHROPIC.id, "https://api.deepseek.com/anthropic"}
+        }) {
+            AiProvider ds = AiProvider.createBlank("prov_ds_real", AiProtocol.fromId(cfg[0]));
+            ds.name = "DeepSeek";
+            ds.baseUrl = cfg[1];
+            ds.apiKeys = "sk-ds";
+            ds.upsertModel(AiModelEntry.create("deepseek-flash"));
+            AiConfig.State s = new AiConfig.State();
+            s.providers.add(ds);
+            s.normalize();
+            AiResolvedModel resolved = s.resolveModel(AiTaskSlot.AUDIO_STT);
+            assertNotNull("Expected DeepSeek ASR auto-route for " + cfg[1], resolved);
+            assertEquals("deepseek-flash", resolved.getModelId());
+        }
+    }
 }

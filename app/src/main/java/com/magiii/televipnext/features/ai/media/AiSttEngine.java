@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -40,6 +41,9 @@ import okio.BufferedSink;
  * <ul>
  *     <li><b>OpenAI Audio API</b> ({@code POST {base}/audio/transcriptions} multipart upload) for
  *         OpenAI-compatible providers.</li>
+ *     <li><b>DeepSeek ASR API</b> ({@code POST {base}/tools/asr} multipart {@code file}-only upload)
+ *         for DeepSeek endpoints, passing Ogg Opus/WAV directly and converting other audio/video notes
+ *         to 16 kHz mono 16-bit PCM WAV.</li>
  *     <li><b>Google Gemini Native Audio</b> ({@code :generateContent} with streaming Base64 {@code inlineData})
  *         for {@link AiProtocol#GEMINI_NATIVE} profiles.</li>
  * </ul>
@@ -49,8 +53,16 @@ import okio.BufferedSink;
  */
 public final class AiSttEngine {
 
+    public enum SttTransport {
+        OPENAI_AUDIO,
+        GEMINI_NATIVE,
+        DEEPSEEK_ASR
+    }
+
     private static final long MAX_AUDIO_BYTES = 24L * 1024L * 1024L;
     private static final long MAX_GEMINI_AUDIO_BYTES = 14L * 1024L * 1024L;
+    private static final long MAX_DEEPSEEK_AUDIO_BYTES = 8L * 1024L * 1024L;
+    private static final String DEEPSEEK_ASR_MODEL_LABEL = "deepseek-asr";
     private static final String GEMINI_TRANSCRIBE_PROMPT =
             "Transcribe this audio accurately verbatim in the spoken language. "
                     + "Preserve punctuation naturally. Output ONLY the transcript text.";
@@ -76,6 +88,85 @@ public final class AiSttEngine {
     public static String buildOpenAiAudioTranscriptionsUrl(String rawBaseUrl) {
         String base = AiModelUtil.normalizeBaseUrl(rawBaseUrl, AiProtocol.OPENAI_RESPONSES);
         return base.endsWith("/audio/transcriptions") ? base : (base + "/audio/transcriptions");
+    }
+
+    public static boolean isDeepSeekHost(String rawBaseUrl) {
+        if (rawBaseUrl == null) return false;
+        String trimmed = rawBaseUrl.trim();
+        if (trimmed.isEmpty()) return false;
+        String candidate = trimmed.contains("://") ? trimmed : ("https://" + trimmed);
+        try {
+            String host = URI.create(candidate).getHost();
+            if (host == null || host.isEmpty()) return false;
+            String lower = host.toLowerCase(Locale.US);
+            return "api.deepseek.com".equals(lower) || lower.endsWith(".deepseek.com");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static SttTransport resolveTransport(AiProtocol proto, String rawBaseUrl) {
+        if (proto == AiProtocol.GEMINI_NATIVE) {
+            return SttTransport.GEMINI_NATIVE;
+        }
+        if (isDeepSeekHost(rawBaseUrl)) {
+            return SttTransport.DEEPSEEK_ASR;
+        }
+        return SttTransport.OPENAI_AUDIO;
+    }
+
+    public static String buildDeepSeekAsrUrl(String rawBaseUrl) {
+        String base = AiModelUtil.normalizeBaseUrl(rawBaseUrl, AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        String lower = base.toLowerCase(Locale.US);
+        if (lower.endsWith("/anthropic")) {
+            base = base.substring(0, base.length() - "/anthropic".length());
+            while (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+            lower = base.toLowerCase(Locale.US);
+        }
+        if (lower.endsWith("/tools/asr")) {
+            return base;
+        }
+        if (lower.endsWith("/v1") || lower.endsWith("/beta")) {
+            return base + "/tools/asr";
+        }
+        return base + "/v1/tools/asr";
+    }
+
+    public static boolean isDeepSeekNativeAudioFile(File file) {
+        if (file == null) return false;
+        if (file.isFile() && file.length() >= 12L) {
+            byte[] head = new byte[12];
+            try (FileInputStream fis = new FileInputStream(file)) {
+                int read = fis.read(head);
+                if (read >= 12) {
+                    return isDeepSeekNativeAudioHeader(head);
+                }
+            } catch (Throwable ignored) {}
+        }
+        String lower = file.getName().toLowerCase(Locale.US);
+        return lower.endsWith(".ogg") || lower.endsWith(".oga")
+                || lower.endsWith(".opus") || lower.endsWith(".wav");
+    }
+
+    static boolean isDeepSeekNativeAudioHeader(byte[] head) {
+        if (head == null || head.length < 4) return false;
+        if (head[0] == 'O' && head[1] == 'g' && head[2] == 'g' && head[3] == 'S') {
+            return true;
+        }
+        return head.length >= 12
+                && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+                && head[8] == 'W' && head[9] == 'A' && head[10] == 'V' && head[11] == 'E';
+    }
+
+    static RequestBody buildDeepSeekAsrRequestBody(File audioFile, String uploadName, String mimeType) {
+        String safeMime = mimeType != null ? mimeType : "audio/ogg";
+        return new MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", uploadName,
+                        RequestBody.create(audioFile, MediaType.parse(safeMime)))
+                .build();
     }
 
     public static String inferAudioMimeType(String fileName) {
@@ -204,7 +295,8 @@ public final class AiSttEngine {
             throw new IOException("Blocked by AI privacy guard: local STT endpoint required");
         }
         AiProtocol proto = resolved.resolveProtocol();
-        if (proto == AiProtocol.ANTHROPIC) {
+        SttTransport transport = resolveTransport(proto, resolved.getBaseUrl());
+        if (proto == AiProtocol.ANTHROPIC && transport != SttTransport.DEEPSEEK_ASR) {
             throw new IOException("Anthropic Messages API does not accept raw audio; assign an OpenAI or Google Gemini model to the Audio / STT slot");
         }
 
@@ -212,15 +304,32 @@ public final class AiSttEngine {
         File tempExtracted = null;
         long startNs = System.nanoTime();
         try {
-            if (isVideoContainerFile(sourceFile)) {
+            if (transport == SttTransport.DEEPSEEK_ASR) {
+                if (!isDeepSeekNativeAudioFile(sourceFile)) {
+                    tempExtracted = AiAudioWavEncoder.decodeAudioTrackToTempWav16kMono(
+                            sourceFile, tempCacheDir, MAX_DEEPSEEK_AUDIO_BYTES, handle);
+                    if (handle != null && handle.isCancelled()) {
+                        throw new IOException("Cancelled");
+                    }
+                    if (tempExtracted == null) {
+                        throw new IOException("Failed to convert audio to WAV for DeepSeek ASR");
+                    }
+                    audioToUpload = tempExtracted;
+                }
+            } else if (isVideoContainerFile(sourceFile)) {
                 tempExtracted = extractAudioTrackToTempM4a(sourceFile, tempCacheDir, handle);
                 if (tempExtracted != null) {
                     audioToUpload = tempExtracted;
                 }
             }
-            long maxAllowedBytes = proto == AiProtocol.GEMINI_NATIVE ? MAX_GEMINI_AUDIO_BYTES : MAX_AUDIO_BYTES;
+            long maxAllowedBytes = transport == SttTransport.DEEPSEEK_ASR
+                    ? MAX_DEEPSEEK_AUDIO_BYTES
+                    : (transport == SttTransport.GEMINI_NATIVE ? MAX_GEMINI_AUDIO_BYTES : MAX_AUDIO_BYTES);
             if (audioToUpload.length() > maxAllowedBytes) {
-                throw new IOException(proto == AiProtocol.GEMINI_NATIVE
+                if (transport == SttTransport.DEEPSEEK_ASR) {
+                    throw new IOException("Audio exceeds 8 MB DeepSeek ASR upload limit");
+                }
+                throw new IOException(transport == SttTransport.GEMINI_NATIVE
                         ? "Audio exceeds 14 MB Gemini inline upload limit"
                         : "Audio exceeds 24 MB upload limit");
             }
@@ -229,10 +338,14 @@ public final class AiSttEngine {
             }
 
             String mime = inferAudioMimeType(audioToUpload.getName());
-            String transcript = executeSttRequest(resolved, proto, audioToUpload, mime, handle);
+            String transcript = executeSttRequest(resolved, transport, audioToUpload, mime, handle);
 
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
-            return new SttResult(transcript, resolved.getModelId(), latencyMs);
+            String modelLabel = resolved.getModelId();
+            if (transport == SttTransport.DEEPSEEK_ASR && (modelLabel == null || modelLabel.isEmpty())) {
+                modelLabel = DEEPSEEK_ASR_MODEL_LABEL;
+            }
+            return new SttResult(transcript, modelLabel, latencyMs);
         } finally {
             if (tempExtracted != null && tempExtracted.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -243,36 +356,48 @@ public final class AiSttEngine {
 
     private static String executeSttRequest(
             AiResolvedModel resolved,
-            AiProtocol proto,
+            SttTransport transport,
             File audioFile,
             String mime,
             AiCallHandle handle) throws IOException {
-        boolean isGemini = proto == AiProtocol.GEMINI_NATIVE;
-        String url = isGemini
-                ? AiProtocolCodec.buildCompletionEndpointUrl(
-                        resolved.getBaseUrl(), AiProtocol.GEMINI_NATIVE, resolved.getModelId(), false)
-                : buildOpenAiAudioTranscriptionsUrl(resolved.getBaseUrl());
+        boolean isGemini = transport == SttTransport.GEMINI_NATIVE;
+        boolean isDeepSeek = transport == SttTransport.DEEPSEEK_ASR;
+        String url;
+        if (isGemini) {
+            url = AiProtocolCodec.buildCompletionEndpointUrl(
+                    resolved.getBaseUrl(), AiProtocol.GEMINI_NATIVE, resolved.getModelId(), false);
+        } else if (isDeepSeek) {
+            url = buildDeepSeekAsrUrl(resolved.getBaseUrl());
+        } else {
+            url = buildOpenAiAudioTranscriptionsUrl(resolved.getBaseUrl());
+        }
         String model = !resolved.getModelId().isEmpty() ? resolved.getModelId() : "whisper-1";
         String safeMime = mime != null ? mime : "audio/ogg";
         OkHttpClient client = AiHttpClient.getAudioHttpClient();
+        AiProtocol authProto = isDeepSeek ? AiProtocol.OPENAI_CHAT_COMPLETIONS : resolved.resolveProtocol();
 
         return AiHttpClient.executeWithKeyRotation(resolved.provider, handle, false, apiKey -> {
             String uploadName = normalizeOpenAiUploadFileName(audioFile.getName(), safeMime);
-            RequestBody body = isGemini
-                    ? createStreamingGeminiAudioRequestBody(safeMime, audioFile, handle)
-                    : new MultipartBody.Builder()
-                            .setType(MultipartBody.FORM)
-                            .addFormDataPart("model", model)
-                            .addFormDataPart("response_format", "json")
-                            .addFormDataPart("file", uploadName,
-                                    RequestBody.create(audioFile, MediaType.parse(safeMime)))
-                            .build();
+            RequestBody body;
+            if (isGemini) {
+                body = createStreamingGeminiAudioRequestBody(safeMime, audioFile, handle);
+            } else if (isDeepSeek) {
+                body = buildDeepSeekAsrRequestBody(audioFile, uploadName, safeMime);
+            } else {
+                body = new MultipartBody.Builder()
+                        .setType(MultipartBody.FORM)
+                        .addFormDataPart("model", model)
+                        .addFormDataPart("response_format", "json")
+                        .addFormDataPart("file", uploadName,
+                                RequestBody.create(audioFile, MediaType.parse(safeMime)))
+                        .build();
+            }
 
             Request.Builder rb = new Request.Builder()
                     .url(url)
                     .header("User-Agent", AiHttpClient.USER_AGENT)
                     .post(body);
-            AiHttpClient.applyAuthHeaders(rb, proto, apiKey);
+            AiHttpClient.applyAuthHeaders(rb, authProto, apiKey);
             AiHttpClient.applyExtraHeaders(rb, resolved.getExtraHeadersJson());
 
             Call call = client.newCall(rb.build());
@@ -285,7 +410,7 @@ public final class AiSttEngine {
                             : parseOpenAiTranscriptionResponse(respStr);
                 }
                 int code = resp.code();
-                String prefix = isGemini ? "Gemini STT HTTP " : "STT HTTP ";
+                String prefix = isGemini ? "Gemini STT HTTP " : (isDeepSeek ? "DeepSeek ASR HTTP " : "STT HTTP ");
                 throw new AiHttpClient.HttpStatusException(
                         code, prefix + code + ": " + truncateErr(respStr), respStr, resolved.getProviderId());
             }
