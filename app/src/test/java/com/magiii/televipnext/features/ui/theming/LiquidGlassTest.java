@@ -352,4 +352,28 @@ public class LiquidGlassTest {
         assertNotNull(DialogsHeaderGlass.findStaticSingleArgMethod(
                 FakeProviderImpl.class, "topPanelChatActivity", FakeColorProvider.class));
     }
+
+    @Test
+    public void popupGlassHookActivatesOnlyWhenExpandAllAndGlassEnabled() {
+        LiquidGlass.TuningSnapshot defExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_DEFAULT, 100, 100, 100, 100, 150, 0, 0, 100, true, LiquidGlass.HEADER_STYLE_OFF);
+        LiquidGlass.TuningSnapshot onExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_ON, 100, 100, 100, 100, 150, 0, 0, 100, true, LiquidGlass.HEADER_STYLE_OFF);
+        LiquidGlass.TuningSnapshot defNoExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_DEFAULT, 100, 100, 100, 100, 150, 0, 0, 100, false, LiquidGlass.HEADER_STYLE_OFF);
+        LiquidGlass.TuningSnapshot onNoExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_ON, 100, 100, 100, 100, 150, 0, 0, 100, false, LiquidGlass.HEADER_STYLE_OFF);
+        LiquidGlass.TuningSnapshot offExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_OFF, 100, 100, 100, 100, 150, 0, 0, 100, true, LiquidGlass.HEADER_STYLE_OFF);
+        LiquidGlass.TuningSnapshot noBlurExpand = new LiquidGlass.TuningSnapshot(
+                LiquidGlass.MODE_NO_BLUR, 100, 100, 100, 100, 150, 0, 0, 100, true, LiquidGlass.HEADER_STYLE_OFF);
+
+        assertTrue(LiquidGlass.needsPopupGlassHook(defExpand));
+        assertTrue(LiquidGlass.needsPopupGlassHook(onExpand));
+        assertFalse(LiquidGlass.needsPopupGlassHook(defNoExpand));
+        assertFalse(LiquidGlass.needsPopupGlassHook(onNoExpand));
+        assertFalse(LiquidGlass.needsPopupGlassHook(offExpand));
+        assertFalse(LiquidGlass.needsPopupGlassHook(noBlurExpand));
+        assertFalse(LiquidGlass.needsPopupGlassHook(null));
+    }
 }

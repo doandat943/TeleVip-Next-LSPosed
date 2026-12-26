@@ -89,7 +89,8 @@ public final class TelegramThemeEngine {
     );
 
     private static final Set<String> ELEVATED_SURFACE_KEYS = unmodifiableSet(
-            "dialogBackground"
+            "dialogBackground",
+            "actionBarDefaultSubmenuBackground"
     );
 
     private static final Set<String> DIVIDER_KEYS = unmodifiableSet(
@@ -97,7 +98,8 @@ public final class TelegramThemeEngine {
             "windowBackgroundGrayShadow",
             "windowBackgroundWhiteGrayLine",
             "chat_messagePanelShadow",
-            "chat_emojiPanelShadowLine"
+            "chat_emojiPanelShadowLine",
+            "actionBarDefaultSubmenuSeparator"
     );
 
     // --- 2. Accent & Control Key Groups ---
@@ -338,11 +340,6 @@ public final class TelegramThemeEngine {
         if (keyName == null || keyName.isEmpty() || state == null) return null;
         int alpha = (originalColor >>> 24) & 0xFF;
         if (alpha == 0) return null;
-
-        // Protect popup/submenu surfaces and core readable body text from unintentional overrides
-        if (keyName.contains("Submenu") || keyName.contains("Popup")) {
-            return null;
-        }
 
         boolean amoledActive = state.amoledBlackTelegram && isDark;
         boolean themeActive = state.applyThemeToTelegram && tokens != null;

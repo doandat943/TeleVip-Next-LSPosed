@@ -171,6 +171,7 @@ public class LiquidGlass {
     private static volatile boolean opticalHooksInstalled;
     private static volatile boolean headerGlassHooksInstalled;
     private static volatile boolean bubbleHookInstalled;
+    private static volatile boolean popupGlassHookInstalled;
     private static volatile int configGeneration = 1;
     private static volatile int lastResumedActivityGen = 0;
     private static volatile Boolean cachedSupported;
@@ -797,6 +798,13 @@ public class LiquidGlass {
                 && snap.bubbleOpacity < DEFAULT_BUBBLE_OPACITY;
     }
 
+    static boolean needsPopupGlassHook(TuningSnapshot snap) {
+        return snap != null
+                && snap.mode != MODE_OFF
+                && snap.mode != MODE_NO_BLUR
+                && snap.expandAll;
+    }
+
     public static void init() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
         TuningSnapshot snap = getSnapshot();
@@ -813,7 +821,8 @@ public class LiquidGlass {
         boolean needOptics = needsOpticalHooks(snap) && !opticalHooksInstalled;
         boolean needHeader = needsHeaderGlassHooks(snap) && !headerGlassHooksInstalled;
         boolean needBubble = needsBubbleOpacityHook(snap) && !bubbleHookInstalled;
-        if (!needFlags && !needOptics && !needHeader && !needBubble) {
+        boolean needPopup = needsPopupGlassHook(snap) && !popupGlassHookInstalled;
+        if (!needFlags && !needOptics && !needHeader && !needBubble && !needPopup) {
             return;
         }
         synchronized (LiquidGlass.class) {
@@ -850,6 +859,7 @@ public class LiquidGlass {
             String hookedHeaderGlass = null;
             String hookedSuppressorDraw = null;
             String hookedBubble = null;
+            String hookedPopupGlass = null;
             boolean installedAny = false;
 
             if (needsFlagHooks(snap) && !flagHooksInstalled) {
@@ -883,6 +893,12 @@ public class LiquidGlass {
                 installedAny = true;
                 hookedBubble = hookMessageDrawable();
             }
+            if (needsPopupGlassHook(snap) && !popupGlassHookInstalled) {
+                popupGlassHookInstalled = true;
+                loaded = true;
+                installedAny = true;
+                hookedPopupGlass = hookItemOptionsPopupGlass();
+            }
 
             if (installedAny) {
                 String hookMsg = "hooks mode=" + snap.mode
@@ -890,6 +906,7 @@ public class LiquidGlass {
                         + " optics=" + opticalHooksInstalled
                         + " header=" + headerGlassHooksInstalled
                         + " bubble=" + bubbleHookInstalled
+                        + " popup=" + popupGlassHookInstalled
                         + " liteMode=" + hookedLiteMode
                         + " canBlurChat=" + hookedCanBlurChat
                         + " blurProvider=" + hookedBlurProvider
@@ -900,6 +917,7 @@ public class LiquidGlass {
                         + " headerGlass=" + hookedHeaderGlass
                         + " suppressorDraw=" + hookedSuppressorDraw
                         + " bubbleHook=" + hookedBubble
+                        + " popupGlass=" + hookedPopupGlass
                         + " fragments=" + hookedFragments;
                 Logger.l("LiquidGlass: " + hookMsg);
                 DiagnosticLogBuffer.recordBreadcrumbDefault("LiquidGlass", hookMsg);
@@ -1771,6 +1789,59 @@ public class LiquidGlass {
                 Logger.e(t);
             }
         });
+    }
+
+    private static String hookItemOptionsPopupGlass() {
+        Class<?> ioCls = ClassLoad.getClass(ClassNames.ITEM_OPTIONS, Utils.classLoader, false);
+        if (ioCls == null) return null;
+        Method showMethod = MappedReflect.resolveInstanceMethod(ioCls, "ItemOptions", "show");
+        Field fBlurForMenu = MappedReflect.resolveField(ioCls, "ItemOptions", "blurForMenu");
+        Field fScrimView = MappedReflect.resolveField(ioCls, "ItemOptions", "scrimView");
+        Field fLayout = MappedReflect.resolveField(ioCls, "ItemOptions", "layout");
+        if (showMethod == null
+                || fBlurForMenu == null || Modifier.isStatic(fBlurForMenu.getModifiers()) || fBlurForMenu.getType() != boolean.class
+                || fScrimView == null || Modifier.isStatic(fScrimView.getModifiers()) || !View.class.isAssignableFrom(fScrimView.getType())
+                || fLayout == null || Modifier.isStatic(fLayout.getModifiers()) || !ViewGroup.class.isAssignableFrom(fLayout.getType())) {
+            return null;
+        }
+        Class<?> bbdCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE, Utils.classLoader, false);
+        HMethod.hookMethod(showMethod, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                TuningSnapshot snap = getSnapshot();
+                if (!needsPopupGlassHook(snap)) return;
+                Object target = param.thisObject;
+                if (target == null) return;
+                try {
+                    if (fBlurForMenu.getBoolean(target)) return;
+                    Object scrimObj = fScrimView.get(target);
+                    if (!(scrimObj instanceof View) || !((View) scrimObj).isAttachedToWindow()) {
+                        return;
+                    }
+                    Object layoutObj = fLayout.get(target);
+                    if (!(layoutObj instanceof ViewGroup)) return;
+                    if (hasExistingBlurBackground((ViewGroup) layoutObj, bbdCls)) {
+                        return;
+                    }
+                    fBlurForMenu.setBoolean(target, true);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        return ioCls.getName() + "#" + showMethod.getName()
+                + "(" + fBlurForMenu.getName() + "," + fScrimView.getName() + "," + fLayout.getName() + ")";
+    }
+
+    static boolean hasExistingBlurBackground(ViewGroup layout, Class<?> bbdCls) {
+        if (layout == null || bbdCls == null) return false;
+        if (bbdCls.isInstance(layout.getBackground())) return true;
+        for (int i = 0, count = layout.getChildCount(); i < count; i++) {
+            View child = layout.getChildAt(i);
+            if (child != null && bbdCls.isInstance(child.getBackground())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void invalidateTree(View view) {

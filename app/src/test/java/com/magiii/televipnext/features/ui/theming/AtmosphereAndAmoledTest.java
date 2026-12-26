@@ -56,17 +56,25 @@ public class AtmosphereAndAmoledTest {
 
         // Light mode does not apply AMOLED Pure Black overrides
         assertNull(TelegramThemeEngine.resolveColorOverride("windowBackgroundWhite", 0xFFFFFFFF, null, amoledOnlyState, false));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFFFFFFFF, null, amoledOnlyState, false));
 
         // Semi-transparent alpha preserved
         Integer semi = TelegramThemeEngine.resolveColorOverride("windowBackgroundGray", 0x801C242F, null, amoledOnlyState, true);
         assertNotNull(semi);
         assertEquals(0x80000000, semi.intValue());
 
-        // Bubbles, text, icons, popup menus MUST remain untouched
+        // Submenu surface and separator follow AMOLED palette in dark mode
+        assertEquals(Integer.valueOf(TelegramThemeEngine.COLOR_AMOLED_ELEVATED),
+                TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFF1F2A36, null, amoledOnlyState, true));
+        assertEquals(Integer.valueOf(TelegramThemeEngine.COLOR_AMOLED_DIVIDER),
+                TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuSeparator", 0xFF2A3441, null, amoledOnlyState, true));
+
+        // Bubbles, text, and menu item labels/icons MUST remain untouched
         assertNull(TelegramThemeEngine.resolveColorOverride("chat_inBubble", 0xFF182533, null, amoledOnlyState, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("chat_outBubble", 0xFF2B5278, null, amoledOnlyState, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("windowBackgroundWhiteBlackText", 0xFFFFFFFF, null, amoledOnlyState, true));
-        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFF1F2A36, null, amoledOnlyState, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuItem", 0xFFFFFFFF, null, amoledOnlyState, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuItemIcon", 0xFFFFFFFF, null, amoledOnlyState, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("windowBackgroundWhite", 0x001C242F, null, amoledOnlyState, true));
     }
 

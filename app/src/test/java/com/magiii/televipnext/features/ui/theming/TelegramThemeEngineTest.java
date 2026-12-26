@@ -189,13 +189,21 @@ public class TelegramThemeEngineTest {
         ColorTokens tokens = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF38BDF8, 0xFF818CF8);
 
         assertNull(TelegramThemeEngine.resolveColorOverride("windowBackgroundWhite", 0x001C242F, tokens, st, true));
-        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFF1F2A36, tokens, st, true));
+        assertEquals(Integer.valueOf(ContrastGuard.withAlpha(tokens.surfaceElevated, 0xFF)),
+                TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFF1F2A36, tokens, st, true));
+        assertEquals(Integer.valueOf(ContrastGuard.withAlpha(tokens.surfaceElevated, 0xD8)),
+                TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xD81F2A36, tokens, st, true));
+        assertEquals(Integer.valueOf(ContrastGuard.withAlpha(tokens.surfaceDivider, 0xFF)),
+                TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuSeparator", 0xFF2B3746, tokens, st, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuItem", 0xFFFFFFFF, tokens, st, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuItemIcon", 0xFFFFFFFF, tokens, st, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("dialogPopupBackground", 0xFF1F2A36, tokens, st, true));
 
         st.applyThemeToTelegram = false;
         st.amoledBlackTelegram = false;
         assertFalse(TelegramThemeEngine.isAnyTelegramThemeActive(st, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("windowBackgroundWhite", 0xFF1C242F, tokens, st, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride("actionBarDefaultSubmenuBackground", 0xFF1F2A36, tokens, st, true));
         assertNull(TelegramThemeEngine.resolveColorOverride("chats_actionBackground", 0xFF5288C1, tokens, st, true));
     }
 

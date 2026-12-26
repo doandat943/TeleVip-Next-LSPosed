@@ -443,7 +443,113 @@ public final class LiquidGlassResolver {
         resolveBlurNodes(ctx, scanner);
         String rpDesc = resolveDialogsHeaderBlur(ctx, scanner);
         resolveActionBarGlass(ctx, scanner, rpDesc);
+        resolveItemOptionsGlass(ctx, scanner);
         resolveMessageDrawable(ctx, scanner);
+    }
+
+    private static void resolveItemOptionsGlass(MappingContext ctx, DexScanner scanner) {
+        String ioDesc = ctx.resolvedDescOrRaw(ClassNames.ITEM_OPTIONS);
+        String showName = ctx.methodMap.get("ItemOptions#show");
+        String facDesc = ctx.resolvedDescOrRaw(ClassNames.BLURRED_BACKGROUND_FACTORY);
+        if (ioDesc == null || showName == null || facDesc == null) {
+            return;
+        }
+
+        Set<String> sourceFieldTypes = new HashSet<>();
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ioDesc, showName, new String[0], facDesc)) {
+            if (!"<init>".equals(ref.name) || ref.paramDescs.length < 1) {
+                continue;
+            }
+            for (DexScanner.FieldInfo fi : scanner.getFields(ioDesc)) {
+                if (!fi.isStatic && fi.typeDesc != null && fi.typeDesc.startsWith("L")
+                        && scanner.isAssignableTo(fi.typeDesc, ref.paramDescs[0])) {
+                    sourceFieldTypes.add(fi.typeDesc);
+                }
+            }
+        }
+        if (sourceFieldTypes.isEmpty()) {
+            return;
+        }
+
+        List<DexScanner.FieldInfo> showReads =
+                scanner.getReadInstanceFieldsInMethod(ioDesc, showName, new String[0], ioDesc);
+
+        String blurForMenu = MappingContext.hasFieldNamed(scanner, ioDesc, "blurForMenu") ? "blurForMenu" : null;
+        if (blurForMenu == null) {
+            for (int i = 1; i < showReads.size(); i++) {
+                if (sourceFieldTypes.contains(showReads.get(i).typeDesc)
+                        && "Z".equals(showReads.get(i - 1).typeDesc)) {
+                    blurForMenu = showReads.get(i - 1).name;
+                }
+            }
+        }
+
+        String scrimView = MappingContext.hasFieldNamed(scanner, ioDesc, "scrimView") ? "scrimView" : null;
+        if (scrimView == null) {
+            for (DexScanner.MethodInfo initM : scanner.getMethods(ioDesc)) {
+                if (!"<init>".equals(initM.name) || initM.codeOff == 0) {
+                    continue;
+                }
+                boolean hasViewParam = false;
+                for (String p : initM.paramDescs) {
+                    if ("Landroid/view/View;".equals(p)) {
+                        hasViewParam = true;
+                        break;
+                    }
+                }
+                if (!hasViewParam) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        ioDesc, initM.name, initM.paramDescs, ioDesc)) {
+                    if ("Landroid/view/View;".equals(wf.typeDesc)) {
+                        scrimView = wf.name;
+                        break;
+                    }
+                }
+                if (scrimView != null) {
+                    break;
+                }
+            }
+        }
+
+        String layoutField = MappingContext.hasFieldNamed(scanner, ioDesc, "layout") ? "layout" : null;
+        if (layoutField == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(ioDesc)) {
+                if (m.isStatic || m.codeOff == 0) {
+                    continue;
+                }
+                if (m.paramDescs.length == 3
+                        && facDesc.equals(m.paramDescs[0])
+                        && "Z".equals(m.paramDescs[2])) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            ioDesc, m.name, m.paramDescs, ioDesc)) {
+                        if ("Landroid/view/ViewGroup;".equals(rf.typeDesc)) {
+                            layoutField = rf.name;
+                            break;
+                        }
+                    }
+                }
+                if (layoutField != null) {
+                    break;
+                }
+            }
+        }
+        if (layoutField == null) {
+            boolean sawSource = false;
+            for (DexScanner.FieldInfo rf : showReads) {
+                if (sourceFieldTypes.contains(rf.typeDesc)) {
+                    sawSource = true;
+                } else if (sawSource && "Landroid/view/ViewGroup;".equals(rf.typeDesc)) {
+                    layoutField = rf.name;
+                    break;
+                }
+            }
+        }
+
+        if (blurForMenu != null) ctx.addField("ItemOptions", "blurForMenu", blurForMenu);
+        if (scrimView != null) ctx.addField("ItemOptions", "scrimView", scrimView);
+        if (layoutField != null) ctx.addField("ItemOptions", "layout", layoutField);
     }
 
     private static void resolveBlurNodes(MappingContext ctx, DexScanner scanner) {
