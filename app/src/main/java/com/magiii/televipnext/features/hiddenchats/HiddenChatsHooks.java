@@ -40,6 +40,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -67,7 +68,7 @@ import com.magiii.televipnext.core.utils.MainThread;
  *         and {@code #showOrUpdateNotification} ({@code pushMessages} cold-boot scrub) with 3 modes:
  *         Suppress (default, safely counts down {@code CountDownLatch}), Masked (anonymous local alert),
  *         or Normal. Calls {@code removeNotificationsForDialog} immediately when hiding a chat.</li>
- *     <li><b>Layer 4 (UX &amp; Discreet Triggers)</b>: {@code DialogsActivity} ActionMode ({@code -127}),
+ *     <li><b>Layer 4 (UX &amp; Discreet Triggers)</b>: {@code DialogsActivity} ActionMode ({@code -120}),
  *         {@code ChatActivity} 3-dot ({@code -126} Hide/Unhide), discreet long-press triggers on
  *         Search ({@code -47}) and Top Bar Title, plus {@code FLAG_SECURE} on open hidden chats.</li>
  * </ol>
@@ -75,8 +76,9 @@ import com.magiii.televipnext.core.utils.MainThread;
 public final class HiddenChatsHooks {
 
     // Reserved signed-byte menu IDs (-128..-2) for R8 byte-narrowed ActionBarMenuItem$Item.id
+    // Avoid collision with PopupMenuStyler.ID_TELEVIP_MENU_DIVIDER (-127) and GhostQuickToggle (-121, -122).
     public static final int ID_CHAT_MENU_HIDE_CHAT = -126;
-    public static final int ID_DIALOGS_HIDE_CHAT = -127;
+    public static final int ID_DIALOGS_HIDE_CHAT = -120;
 
     private static final int SEARCH_BUTTON_TAG = -47;
     private static final int TAG_ACTION_MODE_HIDE_INJECTED = 0x54564843;
@@ -89,6 +91,8 @@ public final class HiddenChatsHooks {
     private static final HiddenChatsTapDetector TITLE_TAP_DETECTOR = new HiddenChatsTapDetector();
 
     private static final Set<Class<?>> HOOKED_DIALOGS_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, WeakReference<Object>> DIALOGS_LISTENER_MAP =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Boolean> BYPASS_FILTER = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_MOVE_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<ArrayList<?>> MOVE_ORIG_LIST = new ThreadLocal<>();
@@ -870,7 +874,7 @@ public final class HiddenChatsHooks {
     }
 
     // -------------------------------------------------------------------------
-    // Layer 4: DialogsActivity ActionMode (-127), ChatActivity 3-dot (-126),
+    // Layer 4: DialogsActivity ActionMode (-120), ChatActivity 3-dot (-126),
     //          Discreet Search/Title Long-Press Triggers & FLAG_SECURE on Open Chats
     // -------------------------------------------------------------------------
 
@@ -891,7 +895,7 @@ public final class HiddenChatsHooks {
             }
             com.magiii.televipnext.features.ui.chatlist.ChatListHooks.ensureHiddenChatsTitleTriggerHook();
 
-            // 4b. Inject "Hide Chat" (-127) into DialogsActivity ActionMode menu
+            // 4b. Inject "Hide Chat" (-120) into DialogsActivity ActionMode menu
             String createAmName = Obfuscate.getMethodName("DialogsActivity", "createActionMode");
             if (createAmName != null && !createAmName.isEmpty()) {
                 XposedCompat.hookAllMethods(dialogsCls, createAmName, new BaseMethodHook() {
@@ -1066,34 +1070,36 @@ public final class HiddenChatsHooks {
             if (!(actionMode instanceof ViewGroup)) return;
 
             ViewGroup amGroup = (ViewGroup) actionMode;
-            if (Boolean.TRUE.equals(amGroup.getTag(TAG_ACTION_MODE_HIDE_INJECTED))) {
-                return;
-            }
-
-            // Find the overflow ActionBarMenuItem inside actionMode
-            Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
-            if (menuItemCls == null) return;
-            Object overflowItem = null;
-            for (int i = amGroup.getChildCount() - 1; i >= 0; i--) {
-                View child = amGroup.getChildAt(i);
-                if (menuItemCls.isInstance(child)) {
-                    overflowItem = child;
-                    break;
+            if (!Boolean.TRUE.equals(amGroup.getTag(TAG_ACTION_MODE_HIDE_INJECTED))) {
+                // Find the overflow ActionBarMenuItem inside actionMode
+                Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
+                if (menuItemCls != null) {
+                    Object overflowItem = null;
+                    for (int i = amGroup.getChildCount() - 1; i >= 0; i--) {
+                        View child = amGroup.getChildAt(i);
+                        if (menuItemCls.isInstance(child)) {
+                            overflowItem = child;
+                            break;
+                        }
+                    }
+                    if (overflowItem != null) {
+                        amGroup.setTag(TAG_ACTION_MODE_HIDE_INJECTED, Boolean.TRUE);
+                        int icon = TelegramDrawableResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
+                        new ActionBarMenuItem(overflowItem).addSubItem(
+                                ID_DIALOGS_HIDE_CHAT, icon, Translator.get(Keys.HiddenChatsHideAction));
+                        PopupMenuStyler.registerActionBarMenu(
+                                overflowItem, Collections.singletonList(ID_DIALOGS_HIDE_CHAT), 0, null, null);
+                    }
                 }
             }
-            if (overflowItem == null) return;
-
-            amGroup.setTag(TAG_ACTION_MODE_HIDE_INJECTED, Boolean.TRUE);
-            int icon = TelegramDrawableResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
-            new ActionBarMenuItem(overflowItem).addSubItem(
-                    ID_DIALOGS_HIDE_CHAT, icon, Translator.get(Keys.HiddenChatsHideAction));
-            PopupMenuStyler.registerActionBarMenu(
-                    overflowItem, Collections.singletonList(ID_DIALOGS_HIDE_CHAT), 0, null, null);
 
             String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-            Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-            if (listener != null) {
-                hookDialogsActionModeClick(listener.getClass());
+            if (cbField != null && !cbField.isEmpty()) {
+                Object listener = ReflectHelper.getObjectField(actionBar, cbField);
+                if (listener != null) {
+                    DIALOGS_LISTENER_MAP.put(listener, new WeakReference<>(dialogsActivityObj));
+                    hookDialogsActionModeClick(listener.getClass());
+                }
             }
         } catch (Throwable ignored) {}
     }
@@ -1111,14 +1117,17 @@ public final class HiddenChatsHooks {
                 if (((Integer) param.args[0]) != ID_DIALOGS_HIDE_CHAT) return;
                 param.setResult(null);
                 try {
-                    Object daObj = resolveEnclosingInstance(param.thisObject, ClassNames.DIALOGS_ACTIVITY);
+                    WeakReference<Object> daRef = DIALOGS_LISTENER_MAP.get(param.thisObject);
+                    Object daObj = daRef != null ? daRef.get() : null;
+                    if (daObj == null) {
+                        daObj = resolveEnclosingInstance(param.thisObject, ClassNames.DIALOGS_ACTIVITY);
+                    }
                     if (daObj == null) return;
                     int acc = resolveAccountFromObj(daObj);
-                    String selField = Obfuscate.getFieldName("DialogsActivity", "selectedDialogs");
-                    Object selObj = ReflectHelper.getObjectField(daObj, selField);
-                    if (!(selObj instanceof List<?>)) return;
+                    List<?> selList = findSelectedDialogsList(daObj);
+                    if (selList == null) return;
                     List<Long> toHide = new ArrayList<>();
-                    for (Object o : (List<?>) selObj) {
+                    for (Object o : selList) {
                         if (o instanceof Long && (Long) o != 0L) {
                             toHide.add((Long) o);
                         }
@@ -1148,7 +1157,8 @@ public final class HiddenChatsHooks {
                             }
                         }
                     }
-                    ((List<?>) selObj).clear();
+                    selList.clear();
+                    notifyAdaptersInDialogsActivity(daObj);
                     refreshVisibleDialogsLists();
                     Activity act = Utils.getCurrentActivity();
                     if (act != null && !act.isFinishing()) {
@@ -1432,17 +1442,68 @@ public final class HiddenChatsHooks {
         return -1;
     }
 
+    static List<?> findSelectedDialogsList(Object daObj) {
+        if (daObj == null) return null;
+        String mapped = Obfuscate.getFieldName("DialogsActivity", "selectedDialogs");
+        for (String name : new String[]{mapped, "selectedDialogs"}) {
+            if (name != null && !name.isEmpty()
+                    && ReflectHelper.findFieldIfExists(daObj.getClass(), name) != null) {
+                Object val = ReflectHelper.getObjectField(daObj, name);
+                if (val instanceof List<?>) {
+                    return (List<?>) val;
+                }
+            }
+        }
+        // Fallback for R8-obfuscated or inlined addOrRemoveSelectedDialog builds
+        for (Class<?> c = daObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String pkg = c.getName();
+            if (pkg.startsWith("java.") || pkg.startsWith("android.")) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !ArrayList.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(daObj);
+                    if (val instanceof List<?>) {
+                        List<?> list = (List<?>) val;
+                        if (!list.isEmpty() && list.get(0) instanceof Long) {
+                            return list;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
     private static Object resolveEnclosingInstance(Object obj, String targetClassName) {
         if (obj == null) return null;
         Class<?> targetCls = ClassLoad.getClass(targetClassName, Utils.classLoader, false);
-        if (targetCls == null) return null;
+        return resolveEnclosingInstance(obj, targetCls);
+    }
+
+    static Object resolveEnclosingInstance(Object obj, Class<?> targetCls) {
+        if (obj == null || targetCls == null) return null;
+        // Pass 1: exact or subtype field declaration
         for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (!Modifier.isStatic(f.getModifiers()) && targetCls.isAssignableFrom(f.getType())) {
                     try {
                         f.setAccessible(true);
                         Object v = f.get(obj);
-                        if (v != null) return v;
+                        if (targetCls.isInstance(v)) return v;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        // Pass 2: R8 horizontal class merging widens enclosing field to Object or a supertype
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && !f.getType().isPrimitive()
+                        && f.getType().isAssignableFrom(targetCls)) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(obj);
+                        if (targetCls.isInstance(v)) return v;
                     } catch (Throwable ignored) {}
                 }
             }

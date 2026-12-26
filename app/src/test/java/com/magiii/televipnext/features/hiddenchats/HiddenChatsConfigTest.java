@@ -274,4 +274,57 @@ public class HiddenChatsConfigTest {
             HiddenChatsConfig.save(new HiddenChatsConfig.State());
         }
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDialogsStandard {
+        final java.util.ArrayList<Long> selectedDialogs = new java.util.ArrayList<>();
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDialogsObfuscated {
+        final java.util.ArrayList<Long> k2 = new java.util.ArrayList<>();
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMergedListener {
+        final byte a = 1;
+        final Object b;
+
+        FakeMergedListener(Object b) {
+            this.b = b;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDirectListener {
+        final FakeDialogsStandard outer;
+
+        FakeDirectListener(FakeDialogsStandard outer) {
+            this.outer = outer;
+        }
+    }
+
+    @Test
+    public void actionModeHideIdAvoidsDividerCollisionAndResolvesMergedListeners() {
+        assertEquals(-120, HiddenChatsHooks.ID_DIALOGS_HIDE_CHAT);
+        assertNotEquals(
+                com.magiii.televipnext.features.menus.PopupMenuStyler.ID_TELEVIP_MENU_DIVIDER,
+                HiddenChatsHooks.ID_DIALOGS_HIDE_CHAT);
+        assertTrue(HiddenChatsHooks.ID_DIALOGS_HIDE_CHAT >= -128 && HiddenChatsHooks.ID_DIALOGS_HIDE_CHAT <= -2);
+
+        FakeDialogsStandard std = new FakeDialogsStandard();
+        std.selectedDialogs.add(101L);
+        FakeDialogsObfuscated obf = new FakeDialogsObfuscated();
+        obf.k2.add(202L);
+
+        org.junit.Assert.assertSame(std.selectedDialogs, HiddenChatsHooks.findSelectedDialogsList(std));
+        org.junit.Assert.assertSame(obf.k2, HiddenChatsHooks.findSelectedDialogsList(obf));
+
+        org.junit.Assert.assertSame(
+                std, HiddenChatsHooks.resolveEnclosingInstance(new FakeDirectListener(std), FakeDialogsStandard.class));
+        org.junit.Assert.assertSame(
+                std, HiddenChatsHooks.resolveEnclosingInstance(new FakeMergedListener(std), FakeDialogsStandard.class));
+        org.junit.Assert.assertNull(
+                HiddenChatsHooks.resolveEnclosingInstance(new FakeMergedListener("other"), FakeDialogsStandard.class));
+    }
 }

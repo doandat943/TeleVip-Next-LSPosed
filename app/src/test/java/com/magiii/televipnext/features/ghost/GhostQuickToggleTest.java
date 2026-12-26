@@ -105,4 +105,23 @@ public class GhostQuickToggleTest {
         org.junit.Assert.assertFalse(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(false, false, false));
         org.junit.Assert.assertFalse(GhostQuickToggle.shouldShowGhostMarkReadInActionMode(false, true, false));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMergedActionBarListener {
+        final byte a = 2;
+        final Object b;
+
+        FakeMergedActionBarListener(Object b) {
+            this.b = b;
+        }
+    }
+
+    @Test
+    public void resolvesOuterDialogsActivityFromR8ObjectTypedListener() {
+        FakeDialogsActivityObfuscated da = new FakeDialogsActivityObfuscated();
+        assertSame(da, GhostQuickToggle.resolveOuterDialogsActivity(
+                new FakeMergedActionBarListener(da), FakeDialogsActivityObfuscated.class));
+        org.junit.Assert.assertNull(GhostQuickToggle.resolveOuterDialogsActivity(
+                new FakeMergedActionBarListener("unrelated"), FakeDialogsActivityObfuscated.class));
+    }
 }

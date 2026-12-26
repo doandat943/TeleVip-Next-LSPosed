@@ -86,6 +86,8 @@ public final class GhostQuickToggle {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, WeakReference<Object>> LISTENER_TO_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final class TopBarEntry {
         final WeakReference<View> buttonViewRef;
@@ -480,6 +482,7 @@ public final class GhostQuickToggle {
                     if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) != null) {
                         Object listener = ReflectHelper.getObjectField(actionBar, cbField);
                         if (listener != null) {
+                            LISTENER_TO_DIALOGS.put(listener, new WeakReference<>(dialogsActivity));
                             hookActionModeClick(listener.getClass());
                         }
                     }
@@ -858,9 +861,31 @@ public final class GhostQuickToggle {
         if (listener == null) return null;
         Class<?> dlgsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
         if (dlgsCls == null) return null;
+        WeakReference<Object> ref = LISTENER_TO_DIALOGS.get(listener);
+        Object cached = ref != null ? ref.get() : null;
+        if (dlgsCls.isInstance(cached)) return cached;
+        return resolveOuterDialogsActivity(listener, dlgsCls);
+    }
+
+    static Object resolveOuterDialogsActivity(Object listener, Class<?> dlgsCls) {
+        if (listener == null || dlgsCls == null) return null;
+        // Pass 1: exact or subtype field declaration
         for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == dlgsCls) {
+                if (!Modifier.isStatic(f.getModifiers()) && dlgsCls.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(listener);
+                        if (dlgsCls.isInstance(val)) return val;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        // Pass 2: R8 horizontal class merging widens enclosing field to Object or a supertype
+        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && !f.getType().isPrimitive()
+                        && f.getType().isAssignableFrom(dlgsCls)) {
                     try {
                         f.setAccessible(true);
                         Object val = f.get(listener);

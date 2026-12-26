@@ -955,4 +955,28 @@ public class ShowDeletedMessagesTest {
         assertEquals("Dev · #General",
                 com.magiii.televipnext.features.chats.ForumTopicsHelper.formatChatTopicLabel("Dev", "", 1L));
     }
+
+    @Test
+    public void sharedMediaTablesAndCollectMediaDeleteRowsDeduplicateAndFilterInvalid() {
+        assertArrayEquals(
+                new String[]{"media_v4", "media_topics"},
+                DeletedMessageStorage.SHARED_MEDIA_ROW_TABLES);
+        assertArrayEquals(
+                new String[]{"media_counts_v2", "media_counts_topics"},
+                DeletedMessageStorage.SHARED_MEDIA_COUNT_TABLES);
+
+        Map<Long, ArrayList<Integer>> input = new LinkedHashMap<>();
+        input.put(-100555L, new ArrayList<>(Arrays.asList(10, 10, 20, 0, -5, null)));
+        input.put(0L, new ArrayList<>(Collections.singletonList(99)));
+        input.put(777L, new ArrayList<>(Collections.singletonList(42)));
+        input.put(888L, null);
+
+        List<long[]> rows = DeletedMessageStorage.collectMediaDeleteRows(input);
+        assertEquals(3, rows.size());
+        assertArrayEquals(new long[]{-100555L, 10L}, rows.get(0));
+        assertArrayEquals(new long[]{-100555L, 20L}, rows.get(1));
+        assertArrayEquals(new long[]{777L, 42L}, rows.get(2));
+        assertTrue(DeletedMessageStorage.collectMediaDeleteRows(null).isEmpty());
+        assertTrue(DeletedMessageStorage.collectMediaDeleteRows(Collections.emptyMap()).isEmpty());
+    }
 }
