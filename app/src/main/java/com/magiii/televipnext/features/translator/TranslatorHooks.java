@@ -1789,7 +1789,21 @@ public final class TranslatorHooks {
             int off = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset");
             int len = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length");
             if (len > 0 && off >= 0) {
-                out.add(new EntitySpan(off, len, ent, ent.getClass().getSimpleName()));
+                String kind;
+                String lang = null;
+                if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_CODE, "TL_messageEntityCode")) {
+                    kind = "TL_messageEntityCode";
+                } else if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_PRE, "TL_messageEntityPre")) {
+                    kind = "TL_messageEntityPre";
+                    lang = MappedReflect.getString(ent, "TLRPC$MessageEntity", "language");
+                } else if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_CUSTOM_EMOJI, "TL_messageEntityCustomEmoji")) {
+                    kind = "TL_messageEntityCustomEmoji";
+                } else if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_BLOCKQUOTE, "TL_messageEntityBlockquote")) {
+                    kind = "TL_messageEntityBlockquote";
+                } else {
+                    kind = ent.getClass().getSimpleName();
+                }
+                out.add(new EntitySpan(off, len, ent, kind, lang));
             }
         }
         return out;

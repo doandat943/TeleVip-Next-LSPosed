@@ -24,6 +24,13 @@ public final class TranslationEntityCodec {
             Pattern.compile("[<\uFF1C]\\s*[/\uFF0F]?\\s*[eE\u0435\u0415xX\u0445\u0425]\\s*\\d+\\s*[/\uFF0F]?\\s*[>\uFF1E]");
     private static final Pattern OPAQUE_TOKEN_RE =
             Pattern.compile("[<\uFF1C]\\s*[xX\u0445\u0425]\\s*(\\d+)\\s*[/\uFF0F]?\\s*[>\uFF1E]");
+    private static final Pattern CODE_LINE_PREFIX_RE = Pattern.compile(
+            "^\\s*(?:\\$\\s+|#!|import\\s+|package\\s+|function\\s+|const\\s+|let\\s+|var\\s+"
+                    + "|def\\s+|class\\s+|public\\s+|private\\s+|protected\\s+|return\\s+"
+                    + "|SELECT\\s+|INSERT\\s+|UPDATE\\s+|DELETE\\s+"
+                    + "|curl\\s+|git\\s+|adb\\s+|npm\\s+|pip\\s+|python3?\\s+|at\\s+[\\w.$]+\\([^)]*\\))");
+    private static final Pattern CODE_ASSIGN_RE = Pattern.compile(
+            "^\\s*[a-zA-Z_$][\\w.$]*\\s*=\\s*[^=\\s]");
 
     private TranslationEntityCodec() {}
 
@@ -37,16 +44,23 @@ public final class TranslationEntityCodec {
         public final Object templateEntity;
         /** Logical type label used for tests &amp; diagnostics (e.g. "spoiler", "bold"). */
         public final String kind;
+        /** Optional language tag for {@code TL_messageEntityPre} (e.g. "java", "bash"). */
+        public final String language;
 
         public EntitySpan(int offset, int length, Object templateEntity, String kind) {
+            this(offset, length, templateEntity, kind, null);
+        }
+
+        public EntitySpan(int offset, int length, Object templateEntity, String kind, String language) {
             this.offset = offset;
             this.length = length;
             this.templateEntity = templateEntity;
             this.kind = kind != null ? kind : "entity";
+            this.language = language;
         }
 
         public EntitySpan withRange(int newOffset, int newLength) {
-            return new EntitySpan(newOffset, newLength, templateEntity, kind);
+            return new EntitySpan(newOffset, newLength, templateEntity, kind, language);
         }
     }
 
@@ -74,6 +88,54 @@ public final class TranslationEntityCodec {
                 || lower.contains("entitycode")
                 || lower.contains("entitypre")
                 || lower.contains("customemoji");
+    }
+
+    static boolean shouldKeepOpaque(EntitySpan span, String slice) {
+        if (span == null || span.kind == null || span.kind.isEmpty()) return false;
+        String lower = span.kind.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("customemoji")
+                || lower.equals("code")
+                || lower.contains("entitycode")) {
+            return true;
+        }
+        if (lower.equals("pre") || lower.contains("entitypre")) {
+            if (span.language != null && !span.language.trim().isEmpty()) {
+                return true;
+            }
+            return looksLikeSourceCode(slice);
+        }
+        return false;
+    }
+
+    static boolean looksLikeSourceCode(String slice) {
+        if (slice == null) return false;
+        String trimmed = slice.trim();
+        if (trimmed.isEmpty()) return false;
+        if (trimmed.contains("=>") || trimmed.contains("->") || trimmed.contains("::")
+                || trimmed.contains("==") || trimmed.contains("!=")
+                || trimmed.contains("<=") || trimmed.contains(">=")
+                || trimmed.contains("&&") || trimmed.contains("||")
+                || trimmed.contains("</")) {
+            return true;
+        }
+        int openBrace = trimmed.indexOf('{');
+        int closeBrace = trimmed.indexOf('}');
+        if (openBrace >= 0 && closeBrace > openBrace) {
+            return true;
+        }
+        String[] lines = trimmed.split("\\r?\\n");
+        int syntaxLineCount = 0;
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.isEmpty()) continue;
+            if (CODE_LINE_PREFIX_RE.matcher(t).find()) {
+                return true;
+            }
+            if (t.endsWith(";") || t.endsWith("{") || t.equals("}") || CODE_ASSIGN_RE.matcher(t).find()) {
+                syntaxLineCount++;
+            }
+        }
+        return syntaxLineCount >= 1 && (trimmed.contains(";") || trimmed.contains("{") || trimmed.contains("}") || syntaxLineCount >= 2);
     }
 
     public static final class DecodedText {
@@ -128,15 +190,17 @@ public final class TranslationEntityCodec {
             return Integer.compare(b.length, a.length);
         });
 
-        // Identify non-overlapping opaque spans (code, pre, custom emoji) so MT engines never translate them
+        // Identify non-overlapping opaque spans (code, custom emoji, tagged/code pre blocks)
+        // so MT engines never corrupt code while prose-only untagged <pre> blocks remain translatable
         boolean[] isOpaque = new boolean[valid.size()];
         List<String> opaqueSlices = new ArrayList<>(Collections.nCopies(valid.size(), null));
         int opaqueEnd = -1;
         for (int i = 0; i < valid.size(); i++) {
             EntitySpan s = valid.get(i);
-            if (isOpaqueEntityKind(s.kind) && s.offset >= opaqueEnd) {
+            String slice = text.substring(s.offset, s.offset + s.length);
+            if (shouldKeepOpaque(s, slice) && s.offset >= opaqueEnd) {
                 isOpaque[i] = true;
-                opaqueSlices.set(i, text.substring(s.offset, s.offset + s.length));
+                opaqueSlices.set(i, slice);
                 opaqueEnd = s.offset + s.length;
             }
         }

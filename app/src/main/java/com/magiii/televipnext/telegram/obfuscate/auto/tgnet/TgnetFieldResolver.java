@@ -202,12 +202,14 @@ final class TgnetFieldResolver {
             }
         }
 
-        // 8. TLRPC$MessageEntity (offset, length, url) & TL_inputMessageEntityMentionName (user_id)
+        // 8. TLRPC$MessageEntity (offset, length, url, language) & TL_inputMessageEntityMentionName (user_id)
         String entityBoldDesc = found.get(ClassNames.TLRPC_TL_MESSAGE_ENTITY_BOLD);
         String entityTextUrlDesc = found.get(ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL);
+        String entityPreDesc = found.get(ClassNames.TLRPC_TL_MESSAGE_ENTITY_PRE);
         String entityMentionDesc = found.get(ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
         String entityBase = TgnetConstructorResolver.findTlBaseClass(scanner, entityBoldDesc, tlObjectDesc);
         if (entityBase == null) entityBase = TgnetConstructorResolver.findTlBaseClass(scanner, entityTextUrlDesc, tlObjectDesc);
+        if (entityBase == null) entityBase = TgnetConstructorResolver.findTlBaseClass(scanner, entityPreDesc, tlObjectDesc);
         if (entityBase != null) {
             ctx.addClass(ClassNames.TLRPC_MESSAGE_ENTITY, entityBase);
             if (!MappingContext.hasFieldNamed(scanner, entityBase, "offset")) {
@@ -223,6 +225,13 @@ final class TgnetFieldResolver {
                         scanner, entityTextUrlDesc, entityBase, "Ljava/lang/String;");
                 if (!strs.isEmpty()) {
                     ctx.addField("TLRPC$MessageEntity", "url", strs.get(0));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, entityBase, "language") && entityPreDesc != null) {
+                List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, entityPreDesc, entityBase, "Ljava/lang/String;");
+                if (!strs.isEmpty()) {
+                    ctx.addField("TLRPC$MessageEntity", "language", strs.get(0));
                 }
             }
         }

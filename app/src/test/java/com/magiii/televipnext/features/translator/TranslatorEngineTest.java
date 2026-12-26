@@ -976,4 +976,57 @@ public class TranslatorEngineTest {
         assertEquals(existingTemplate, noNestedQuote.spans.get(0).templateEntity);
         assertEquals("italic", noNestedQuote.spans.get(1).kind);
     }
+
+    @Test
+    public void entityCodecTranslatesUntaggedProsePreBlocksWhileProtectingCodeAndTaggedPre() {
+        // 1. Untagged <pre> containing natural prose / KernelSU commit summary IS translated
+        String changelog = "CI\nmanager: Match superuser arrows to Miuix preference by YuKongA";
+        int off1 = changelog.indexOf("manager:");
+        TranslationEntityCodec.EntitySpan prosePre = new TranslationEntityCodec.EntitySpan(
+                off1, changelog.length() - off1, null, "TL_messageEntityPre", "");
+        TranslationEntityCodec.EncodedText encProse = TranslationEntityCodec.encode(
+                changelog, Collections.singletonList(prosePre));
+        assertEquals("CI\n<e0>manager: Match superuser arrows to Miuix preference by YuKongA</e0>", encProse.markedText);
+        TranslationEntityCodec.DecodedText decProse = TranslationEntityCodec.decode(
+                "CI\n<e0>管理器：将超级用户箭头与 Miuix 偏好设置匹配</e0>", encProse.indexedSpans, changelog);
+        assertEquals(1, decProse.spans.size());
+        assertEquals("TL_messageEntityPre", decProse.spans.get(0).kind);
+        assertEquals("管理器：将超级用户箭头与 Miuix 偏好设置匹配", decProse.plainText.substring(
+                decProse.spans.get(0).offset, decProse.spans.get(0).offset + decProse.spans.get(0).length));
+
+        String changelog2 = "kernel: Select MO support by kernel version (#4121) by 5ec1cff";
+        TranslationEntityCodec.EncodedText encProse2 = TranslationEntityCodec.encode(
+                changelog2, Collections.singletonList(new TranslationEntityCodec.EntitySpan(
+                        0, changelog2.length(), null, "TL_messageEntityPre", null)));
+        assertEquals("<e0>" + changelog2 + "</e0>", encProse2.markedText);
+
+        // 2. Tagged <pre> with explicit language stays opaque (<x0/>)
+        for (String lang : new String[]{"java", "bash"}) {
+            String text = "hello world";
+            TranslationEntityCodec.EncodedText enc = TranslationEntityCodec.encode(
+                    text, Collections.singletonList(new TranslationEntityCodec.EntitySpan(
+                            0, text.length(), null, "TL_messageEntityPre", lang)));
+            assertEquals("Tagged <pre lang=" + lang + "> must remain opaque", "<x0/>", enc.markedText);
+        }
+
+        // 3. Untagged <pre> containing source code, JSON, or shell commands stays opaque (<x0/>)
+        String[] codeSnippets = new String[]{
+                "public static void main(String[] args) {\n    System.out.println(1);\n}",
+                "{\"a\": 1, \"b\": true}",
+                "$ git status && adb devices"
+        };
+        for (String snippet : codeSnippets) {
+            TranslationEntityCodec.EncodedText enc = TranslationEntityCodec.encode(
+                    snippet, Collections.singletonList(new TranslationEntityCodec.EntitySpan(
+                            0, snippet.length(), null, "TL_messageEntityPre", "")));
+            assertEquals("Code snippet must remain opaque: " + snippet, "<x0/>", enc.markedText);
+        }
+
+        // 4. Inline <code> ALWAYS stays opaque (<x0/>)
+        String inlineCode = "Run status now";
+        TranslationEntityCodec.EncodedText encCode = TranslationEntityCodec.encode(
+                inlineCode, Collections.singletonList(new TranslationEntityCodec.EntitySpan(
+                        4, "status".length(), null, "TL_messageEntityCode")));
+        assertEquals("Run <x0/> now", encCode.markedText);
+    }
 }
