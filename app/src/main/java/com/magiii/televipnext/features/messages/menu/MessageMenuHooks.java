@@ -46,8 +46,6 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 import com.magiii.televipnext.features.messages.tts.MessageTtsController;
-import com.magiii.televipnext.telegram.clients.ClientManager;
-
 /**
  * Provides pack availability checks, execution handlers, and chat bookmarks for
  * {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} and
@@ -155,7 +153,7 @@ public final class MessageMenuHooks {
         if (act == null || act.isFinishing()) return;
         MainThread.post(() -> MessageBookmarksSheet.show(act, account, dialogId, topicId,
                 (entry, checkpoint) -> {
-                    if (checkpoint && ClientManager.is(ClientManager.Client.Nekogram)) {
+                    if (checkpoint) {
                         jumpToReadingCheckpoint(chatFrag, entry);
                     } else if (entry.dialogId == dialogId && entry.topicId == topicId) {
                         chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
@@ -166,6 +164,7 @@ public final class MessageMenuHooks {
     }
 
     public static void jumpToReadingCheckpoint(Object currentFragment, MessageBookmarksStore.BookmarkEntry entry) {
+        if (entry == null) return;
         MessageBookmarksStore.ReadingCheckpoint target = MessageBookmarksStore.getCheckpoint(
                 entry.account, entry.dialogId, entry.topicId);
         if (target == null || target.messageId != entry.messageId) return;

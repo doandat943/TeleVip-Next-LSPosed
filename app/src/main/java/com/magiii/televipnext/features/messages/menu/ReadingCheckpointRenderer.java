@@ -9,7 +9,6 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -28,8 +27,8 @@ import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
-import com.magiii.televipnext.telegram.clients.ClientManager;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -40,6 +39,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import android.os.SystemClock;
@@ -54,6 +54,7 @@ import android.os.SystemClock;
  */
 public final class ReadingCheckpointRenderer {
 
+    static final int POSITION_FLAG_TOP = 4;
     static final int POSITION_FLAG_BOTTOM = 8;
     private static final int DIVIDER_HEIGHT_DP = 36;
     private static final int TAG_LIST_ENTRY = 0x54565243;
@@ -71,9 +72,7 @@ public final class ReadingCheckpointRenderer {
         long nativeAt;
         final CheckpointJumpSettle settle = new CheckpointJumpSettle();
         Method scrollStateMethod;
-        ViewTreeObserver frameObserver;
-        ViewTreeObserver.OnPreDrawListener frameGate;
-        long frameGateUntil;
+        boolean everAttached;
         int nativeTargetId;
         boolean historyRetried;
 
@@ -96,6 +95,7 @@ public final class ReadingCheckpointRenderer {
         boolean refreshQueued;
         int lastLoadedCount = -1;
         Object firstLoaded, lastLoaded;
+        boolean lastOldestComplete;
         boolean lastAnchorPresent;
 
         ListChatEntry(Object chat) {
@@ -126,6 +126,8 @@ public final class ReadingCheckpointRenderer {
     private static float cachedDensity = -1f;
     private static float cachedLabelWidth = -1f;
     private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> GET_MSG_OBJ_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> GET_DIALOG_ID_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> INVALIDATE_DECOR_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -190,6 +192,7 @@ public final class ReadingCheckpointRenderer {
                         ChatActivity ca = new ChatActivity(chat);
                         if (ca.getCurrentAccount() == account
                                 && (dialogId == 0L || ca.getDialogId() == dialogId)) {
+                            entry.boundaryCheckpoint = null;
                             targets.add(lv);
                         }
                     } catch (Throwable ignored) {}
@@ -227,9 +230,7 @@ public final class ReadingCheckpointRenderer {
 
     /** Native message loading first, then align the actual rendered reading boundary. */
     public static void requestCenteredJump(ReadingCheckpoint target, Object currentChat) {
-        if (!ClientManager.is(ClientManager.Client.Nekogram)) return;
-        PendingCenteredJump previous = pendingCenteredJump;
-        if (previous != null) releaseFrameGate(previous);
+        if (target == null) return;
         PendingCenteredJump jump = new PendingCenteredJump(target);
         pendingCenteredJump = jump;
         if (currentChat != null) {
@@ -245,18 +246,18 @@ public final class ReadingCheckpointRenderer {
     }
 
     private static void bindCenteredJump(PendingCenteredJump jump, Object chat, ViewGroup list) {
-        if (pendingCenteredJump != jump || android.os.SystemClock.uptimeMillis() > jump.deadline) return;
+        if (pendingCenteredJump != jump || SystemClock.uptimeMillis() > jump.deadline) return;
         ChatActivity ca = new ChatActivity(chat);
         if (ca.getCurrentAccount() != jump.target.account || ca.getDialogId() != jump.target.dialogId) return;
         ViewGroup bound = jump.list == null ? null : jump.list.get();
         if (bound == list) return;
         if (bound != null && bound.isShown()) return;
-        releaseFrameGate(jump);
         jump.list = new WeakReference<>(list);
         jump.nativeRequested = false;
         jump.nativeAt = 0L;
         jump.nativeTargetId = 0;
         jump.historyRetried = false;
+        jump.everAttached = false;
         jump.adjustments = 0;
         jump.settle.reset();
         jump.scrollStateMethod = ReflectHelper.findMethodInHierarchy(list.getClass(), "getScrollState");
@@ -266,55 +267,18 @@ public final class ReadingCheckpointRenderer {
     private static void finishCenteredJump(PendingCenteredJump jump, String result) {
         if (pendingCenteredJump != jump) return;
         pendingCenteredJump = null;
-        releaseFrameGate(jump);
         Logger.l("CheckpointJump: " + result + ", adjustments=" + jump.adjustments);
     }
 
-    /** Suppress intermediate jump frames until alignment settles, with a bounded timeout. */
-    private static void installFrameGate(PendingCenteredJump jump, ViewGroup list) {
-        if (jump.frameGate != null) return;
-        ViewTreeObserver observer = list.getViewTreeObserver();
-        if (!observer.isAlive()) return;
-        jump.frameGateUntil = SystemClock.uptimeMillis() + 2500L;
-        jump.frameObserver = observer;
-        jump.frameGate = () -> {
-            if (pendingCenteredJump != jump || !list.isAttachedToWindow()
-                    || !list.isShown() || SystemClock.uptimeMillis() >= jump.frameGateUntil) {
-                releaseFrameGate(jump);
-                return true;
-            }
-            return false;
-        };
-        observer.addOnPreDrawListener(jump.frameGate);
-        list.postDelayed(() -> {
-            if (jump.frameGate != null && SystemClock.uptimeMillis() >= jump.frameGateUntil) {
-                Logger.l("CheckpointJump: frame gate timeout");
-                releaseFrameGate(jump);
-            }
-        }, 2550L);
-    }
-
-    private static void releaseFrameGate(PendingCenteredJump jump) {
-        ViewTreeObserver observer = jump.frameObserver;
-        ViewTreeObserver.OnPreDrawListener gate = jump.frameGate;
-        jump.frameObserver = null;
-        jump.frameGate = null;
-        if (observer != null && observer.isAlive() && gate != null) {
-            observer.removeOnPreDrawListener(gate);
-        }
-        ViewGroup list = jump.list == null ? null : jump.list.get();
-        if (list != null) list.postInvalidateOnAnimation();
-    }
-
-    private static boolean nativeScrollInProgress(PendingCenteredJump jump, ViewGroup list) {
+    private static int readScrollState(PendingCenteredJump jump, ViewGroup list) {
         // Geometry settling also handles hosts with an obfuscated scroll-state getter.
-        if (jump.scrollStateMethod == null) return false;
+        if (jump.scrollStateMethod == null) return 0;
         try {
             Object state = jump.scrollStateMethod.invoke(list);
-            return state instanceof Integer && ((Integer) state) != 0;
+            return state instanceof Integer ? (Integer) state : 0;
         } catch (Throwable ignored) {
             jump.scrollStateMethod = null;
-            return false;
+            return 0;
         }
     }
 
@@ -333,13 +297,20 @@ public final class ReadingCheckpointRenderer {
                 finishCenteredJump(jump, "chat changed");
                 return;
             }
-            if (ca.getTopicId() == jump.target.topicId && list.isAttachedToWindow()
+            boolean attached = list.isAttachedToWindow();
+            if (attached) {
+                jump.everAttached = true;
+            } else if (jump.everAttached) {
+                finishCenteredJump(jump, "list detached");
+                return;
+            }
+            if (ca.getTopicId() == jump.target.topicId && attached
                     && list.isShown() && list.getHeight() > 0 && list.getChildCount() > 0) {
                 ReadingCheckpoint current = MessageBookmarksStore.getCheckpoint(jump.target.account,
                         jump.target.dialogId, jump.target.topicId);
                 if (!sameCheckpoint(current, jump.target)) { finishCenteredJump(jump, "checkpoint changed"); return; }
                 CheckpointBoundary boundary = resolveBoundary(list, jump.target);
-                float line = dividerCenterY(list, jump.target, boundary);
+                float line = dividerCenterY(list, boundary);
                 Rect visible = new Rect();
                 boolean hasViewport = list.getLocalVisibleRect(visible);
                 int top = Math.max(visible.top, list.getPaddingTop());
@@ -347,7 +318,6 @@ public final class ReadingCheckpointRenderer {
                 if (hasViewport && bottom > top) {
                     if (!jump.nativeRequested) {
                         jump.nativeRequested = true;
-                        installFrameGate(jump, list);
                         if (!Float.isFinite(line)) {
                             jump.nativeAt = now;
                             Logger.l("CheckpointJump: native load");
@@ -358,6 +328,11 @@ public final class ReadingCheckpointRenderer {
                         }
                         jump.settle.reset();
                     } else {
+                        int scrollState = readScrollState(jump, list);
+                        if (scrollState == 1) {
+                            finishCenteredJump(jump, "user dragged");
+                            return;
+                        }
                         boolean hasLine = Float.isFinite(line);
                         float anchor = hasLine ? line : visibleCheckpointMemberY(list, boundary);
                         if (!hasLine && !Float.isFinite(anchor) && jump.nativeAt != 0L
@@ -375,7 +350,7 @@ public final class ReadingCheckpointRenderer {
                                 }
                             }
                         }
-                        boolean busy = nativeScrollInProgress(jump, list)
+                        boolean busy = scrollState != 0
                                 || list.isLayoutRequested()
                                 || (jump.nativeAt != 0L && now - jump.nativeAt < 80L);
                         int delta = hasLine ? CheckpointJumpGeometry.scrollDelta(line, top, bottom) : 0;
@@ -461,7 +436,7 @@ public final class ReadingCheckpointRenderer {
                 CheckpointBoundary boundary = resolveBoundary(parent, cp);
                 // Do not alter the negative overlap between album rows.
                 if (boundary.before ? outRect.top < 0 : outRect.bottom < 0) return;
-                if (isBoundaryCell(child, cp, boundary)) {
+                if (isBoundaryCell(child, boundary)) {
                     int gap = AndroidHelpers.dp(child.getContext(), DIVIDER_HEIGHT_DP);
                     if (boundary.before) outRect.top += gap;
                     else outRect.bottom += gap;
@@ -528,8 +503,40 @@ public final class ReadingCheckpointRenderer {
         return tag instanceof ListChatEntry ? (ListChatEntry) tag : LIST_TO_CHAT.get(list);
     }
 
+    private static long resolveMessageDialogId(Object item, Object owner) {
+        if (item != null) {
+            Class<?> cls = item.getClass();
+            Method m = GET_DIALOG_ID_METHOD_CACHE.get(cls);
+            if (m == null) {
+                String mapped = Obfuscate.getMethodName("MessageObject", "getDialogId");
+                Method found = null;
+                for (String candidate : new String[]{mapped, "getDialogId"}) {
+                    if (candidate == null || candidate.isEmpty()) continue;
+                    Method cand = ReflectHelper.findMethodExactIfExists(cls, candidate);
+                    if (cand != null && !Modifier.isStatic(cand.getModifiers())
+                            && cand.getReturnType() == long.class) {
+                        cand.setAccessible(true);
+                        found = cand;
+                        break;
+                    }
+                }
+                m = found != null ? found : MISSING_METHOD_SENTINEL;
+                if (m != null) GET_DIALOG_ID_METHOD_CACHE.put(cls, m);
+            }
+            if (m != null && m != MISSING_METHOD_SENTINEL) {
+                try {
+                    Object r = m.invoke(item);
+                    if (r instanceof Number) {
+                        long d = ((Number) r).longValue();
+                        if (d != 0L) return d;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return MessageObject.resolveDialogId(item, owner);
+    }
+
     private static CheckpointBoundary resolveBoundary(ViewGroup list, ReadingCheckpoint cp) {
-        if (!ClientManager.is(ClientManager.Client.Nekogram)) return CheckpointBoundary.original(cp);
         ListChatEntry entry = listEntry(list);
         if (entry == null) return CheckpointBoundary.original(cp);
         if (!sameCheckpoint(cp, entry.boundaryCheckpoint)) {
@@ -539,6 +546,7 @@ public final class ReadingCheckpointRenderer {
             entry.historyRequested = false;
             entry.boundaryCheckedAt = 0;
             entry.lastLoadedCount = -1;
+            entry.lastOldestComplete = false;
             entry.lastAnchorPresent = false;
         }
         long now = SystemClock.uptimeMillis();
@@ -546,39 +554,48 @@ public final class ReadingCheckpointRenderer {
         Object raw = MappedReflect.getObjectOptional(chat, "ChatActivity", "messages");
         if (!(raw instanceof List)) return entry.boundary;
         List<?> items = (List<?>) raw;
+        Object ended = MappedReflect.getObjectOptional(chat, "ChatActivity", "endReached");
+        boolean oldestComplete = ended instanceof boolean[] && ((boolean[]) ended).length > 0
+                && ((boolean[]) ended)[0];
         int count = items.size();
         Object first = count == 0 ? null : items.get(0);
         Object last = count == 0 ? null : items.get(count - 1);
         if (entry.boundaryCheckedAt != 0 && count == entry.lastLoadedCount
                 && first == entry.firstLoaded && last == entry.lastLoaded
-                && now - entry.boundaryCheckedAt < 1000L) return entry.boundary;
+                && oldestComplete == entry.lastOldestComplete
+                && now - entry.boundaryCheckedAt < 1000L) {
+            return entry.boundary;
+        }
         entry.boundaryCheckedAt = now;
         entry.lastLoadedCount = count;
         entry.firstLoaded = first;
         entry.lastLoaded = last;
-        List<CheckpointBoundary> loaded = new ArrayList<>();
+        entry.lastOldestComplete = oldestComplete;
+        CheckpointBoundary.Scan scan = new CheckpointBoundary.Scan(cp);
         int newest = 0;
+        int matchedCount = 0;
         boolean anchorPresent = false;
-        for (Object item : items) {
+        for (int i = 0; i < count; i++) {
+            Object item = items.get(i);
             Object owner = MappedReflect.getObjectOptional(item, "MessageObject", "messageOwner");
             if (owner == null) continue;
             int id = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
-            if (id <= 0 || new com.magiii.televipnext.telegram.virtuals.messenger.MessageObject(item).getDialogId() != cp.dialogId) continue;
+            if (id <= 0 || resolveMessageDialogId(item, owner) != cp.dialogId) continue;
             long group = MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L);
-            loaded.add(new CheckpointBoundary(id, group, false));
+            matchedCount++;
+            scan.accept(id, group);
             if (cp.matchesMessage(id, group) || id == entry.boundary.id
-                    || (entry.boundary.group != 0 && group == entry.boundary.group)) anchorPresent = true;
-            newest = Math.max(newest, id);
+                    || (entry.boundary.group != 0L && group == entry.boundary.group)) {
+                anchorPresent = true;
+            }
+            if (id > newest) newest = id;
         }
-        if (entry.lastAnchorPresent && !anchorPresent && !loaded.isEmpty()) {
+        if (entry.lastAnchorPresent && !anchorPresent && matchedCount > 0) {
             entry.verifiedBoundary = null;
             entry.historyRequested = false;
         }
         entry.lastAnchorPresent = anchorPresent;
-        Object ended = MappedReflect.getObjectOptional(chat, "ChatActivity", "endReached");
-        boolean oldestComplete = ended instanceof boolean[] && ((boolean[]) ended).length > 0
-                && ((boolean[]) ended)[0];
-        CheckpointBoundary next = CheckpointBoundary.locate(cp, loaded, entry.verifiedBoundary, oldestComplete);
+        CheckpointBoundary next = scan.finish(entry.verifiedBoundary, oldestComplete);
         if (!next.same(entry.boundary)) {
             entry.boundary = next;
             queueBoundaryRefresh(list, entry);
@@ -614,30 +631,8 @@ public final class ReadingCheckpointRenderer {
         });
     }
 
-    private static boolean isBoundaryCell(View view, ReadingCheckpoint cp, CheckpointBoundary boundary) {
-        if (boundary.id == cp.messageId && boundary.group == cp.groupedId && !boundary.before) {
-            return isCheckpointDividerCell(view, cp);
-        }
-        ReadingCheckpoint anchor = new ReadingCheckpoint(cp.account, cp.dialogId, cp.topicId,
-                boundary.id, boundary.group, "", "", cp.savedAtMs);
-        if (!boundary.before) return isCheckpointDividerCell(view, anchor);
-        if (view == null || getChatMessageCellClass() == null || !getChatMessageCellClass().isInstance(view)) return false;
-        Object message = readCellMessageObject(view);
-        Object owner = MappedReflect.getObjectOptional(message, "MessageObject", "messageOwner");
-        if (owner == null) return false;
-        int id = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
-        long group = MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L);
-        if (boundary.group != 0 && boundary.group == group) {
-            Object pos = MappedReflect.getObjectOptional(view, "ChatMessageCell", "currentPosition");
-            if (pos != null && MappedReflect.probeField(pos.getClass(), "GroupedMessagePosition", "flags") != null) {
-                return (MappedReflect.getInt(pos, "GroupedMessagePosition", "flags", 0) & 4) != 0;
-            }
-        }
-        return id == boundary.id;
-    }
-
-    private static boolean isCheckpointDividerCell(View view, ReadingCheckpoint cp) {
-        if (view == null || cp == null) return false;
+    private static boolean isBoundaryCell(View view, CheckpointBoundary boundary) {
+        if (view == null || boundary == null) return false;
         Class<?> msgCellCls = getChatMessageCellClass();
         if (msgCellCls == null || !msgCellCls.isInstance(view)) return false;
 
@@ -650,14 +645,15 @@ public final class ReadingCheckpointRenderer {
 
         boolean hasGroupPos = false;
         int posFlags = 0;
-        if (cp.groupedId != 0L && groupedId == cp.groupedId) {
+        if (boundary.group != 0L && groupedId == boundary.group) {
             Object pos = MappedReflect.getObjectOptional(view, "ChatMessageCell", "currentPosition");
             if (pos != null && MappedReflect.probeField(pos.getClass(), "GroupedMessagePosition", "flags") != null) {
                 hasGroupPos = true;
                 posFlags = MappedReflect.getInt(pos, "GroupedMessagePosition", "flags", 0);
             }
         }
-        return shouldAttachDividerToCell(cp, msgId, groupedId, hasGroupPos, posFlags);
+        return shouldAttachDividerToCell(
+                boundary.id, boundary.group, boundary.before, msgId, groupedId, hasGroupPos, posFlags);
     }
 
     /**
@@ -671,21 +667,36 @@ public final class ReadingCheckpointRenderer {
             long cellGroupedId,
             boolean hasGroupPosition,
             int groupPositionFlags) {
-        if (checkpoint == null || cellMessageId <= 0) return false;
-        if (checkpoint.groupedId != 0L && cellGroupedId != 0L) {
-            if (cellGroupedId != checkpoint.groupedId) return false;
-            return hasGroupPosition
-                    ? (groupPositionFlags & POSITION_FLAG_BOTTOM) != 0
-                    : cellMessageId == checkpoint.messageId;
-        }
-        return cellMessageId == checkpoint.messageId;
+        if (checkpoint == null) return false;
+        return shouldAttachDividerToCell(
+                checkpoint.messageId, checkpoint.groupedId, false,
+                cellMessageId, cellGroupedId, hasGroupPosition, groupPositionFlags);
     }
 
-    private static float dividerCenterY(ViewGroup listView, ReadingCheckpoint cp, CheckpointBoundary boundary) {
+    static boolean shouldAttachDividerToCell(
+            int targetMessageId,
+            long targetGroupedId,
+            boolean before,
+            int cellMessageId,
+            long cellGroupedId,
+            boolean hasGroupPosition,
+            int groupPositionFlags) {
+        if (targetMessageId <= 0 || cellMessageId <= 0) return false;
+        if (targetGroupedId != 0L && cellGroupedId != 0L) {
+            if (cellGroupedId != targetGroupedId) return false;
+            int edgeFlag = before ? POSITION_FLAG_TOP : POSITION_FLAG_BOTTOM;
+            return hasGroupPosition
+                    ? (groupPositionFlags & edgeFlag) != 0
+                    : cellMessageId == targetMessageId;
+        }
+        return cellMessageId == targetMessageId;
+    }
+
+    private static float dividerCenterY(ViewGroup listView, CheckpointBoundary boundary) {
         float edge = boundary.before ? Float.POSITIVE_INFINITY : Float.NEGATIVE_INFINITY;
         for (int i = 0; i < listView.getChildCount(); i++) {
             View child = listView.getChildAt(i);
-            if (isBoundaryCell(child, cp, boundary)) {
+            if (isBoundaryCell(child, boundary)) {
                 float y = (boundary.before ? child.getTop() : child.getBottom()) + child.getTranslationY();
                 if (boundary.before ? y < edge : y > edge) edge = y;
             }
@@ -694,13 +705,12 @@ public final class ReadingCheckpointRenderer {
         return edge + AndroidHelpers.dp(listView.getContext(), DIVIDER_HEIGHT_DP) * (boundary.before ? -0.5f : 0.5f);
     }
 
-    static boolean shouldRefreshLabel(boolean nekogram, String label, String langCode, String cachedLangCode) {
-        if (nekogram) return label == null || !java.util.Objects.equals(langCode, cachedLangCode);
-        return (label == null || langCode == null) ? cachedLangCode != null : !langCode.equals(cachedLangCode);
+    static boolean shouldRefreshLabel(String label, String langCode, String cachedLangCode) {
+        return label == null || !Objects.equals(langCode, cachedLangCode);
     }
 
     private static void drawDividerIfVisible(ViewGroup listView, Canvas canvas, ReadingCheckpoint cp) {
-        float centerY = dividerCenterY(listView, cp, resolveBoundary(listView, cp));
+        float centerY = dividerCenterY(listView, resolveBoundary(listView, cp));
         if (Float.isNaN(centerY)) return;
         Context ctx = listView.getContext();
         int gapPx = AndroidHelpers.dp(ctx, DIVIDER_HEIGHT_DP);
@@ -717,8 +727,7 @@ public final class ReadingCheckpointRenderer {
             cachedLight = light;
             cachedPalette = UiDesign.Palette.of(light);
         }
-        if (shouldRefreshLabel(ClientManager.is(ClientManager.Client.Nekogram),
-                cachedLabel, langCode, cachedLangCode)) {
+        if (shouldRefreshLabel(cachedLabel, langCode, cachedLangCode)) {
             cachedLangCode = langCode;
             cachedLabel = Translator.get(Keys.ReadingCheckpointDivider);
             cachedLabelWidth = -1f;

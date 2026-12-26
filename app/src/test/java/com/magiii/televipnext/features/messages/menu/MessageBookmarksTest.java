@@ -11,17 +11,14 @@ import static org.junit.Assert.assertTrue;
 
 public class MessageBookmarksTest {
     @Test
-    public void labelInitializationFixIsNekogramOnly() {
-        String[] values = {null, "en", "ko"};
+    public void readingCheckpointRenderer_refreshesLabelWhenNullOrLanguageChanges() {
+        String[] values = {null, "en", "vi"};
         for (String label : values) {
             for (String language : values) {
                 for (String cachedLanguage : values) {
-                    boolean legacy = (label == null || language == null)
-                            ? cachedLanguage != null : !language.equals(cachedLanguage);
-                    assertEquals(legacy, ReadingCheckpointRenderer.shouldRefreshLabel(
-                            false, label, language, cachedLanguage));
-                    assertEquals(label == null || !java.util.Objects.equals(language, cachedLanguage),
-                            ReadingCheckpointRenderer.shouldRefreshLabel(true, label, language, cachedLanguage));
+                    boolean expected = label == null || !java.util.Objects.equals(language, cachedLanguage);
+                    assertEquals(expected,
+                            ReadingCheckpointRenderer.shouldRefreshLabel(label, language, cachedLanguage));
                 }
             }
         }
@@ -81,6 +78,11 @@ public class MessageBookmarksTest {
         assertFalse(ReadingCheckpointRenderer.shouldAttachDividerToCell(restoredTopic, 125, 987654321L, true, 4 /* TOP */));
         assertTrue(ReadingCheckpointRenderer.shouldAttachDividerToCell(restoredTopic, 126, 987654321L, true, 8 /* BOTTOM */));
         assertFalse(ReadingCheckpointRenderer.shouldAttachDividerToCell(restoredTopic, 126, 111111L, true, 8 /* other album */));
+        // Before-boundary album checkpoint attaches ONLY to top-row cells (POSITION_FLAG_TOP = 4)
+        assertTrue(ReadingCheckpointRenderer.shouldAttachDividerToCell(
+                125, 987654321L, true, 125, 987654321L, true, ReadingCheckpointRenderer.POSITION_FLAG_TOP));
+        assertFalse(ReadingCheckpointRenderer.shouldAttachDividerToCell(
+                125, 987654321L, true, 126, 987654321L, true, ReadingCheckpointRenderer.POSITION_FLAG_BOTTOM));
         // Fallback when position metadata is absent matches exact saved messageId
         assertTrue(ReadingCheckpointRenderer.shouldAttachDividerToCell(restoredTopic, 125, 987654321L, false, 0));
         assertFalse(ReadingCheckpointRenderer.shouldAttachDividerToCell(restoredTopic, 126, 987654321L, false, 0));

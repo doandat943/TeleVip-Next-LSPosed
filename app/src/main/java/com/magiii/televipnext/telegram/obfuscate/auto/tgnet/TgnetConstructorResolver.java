@@ -129,6 +129,7 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x725afbbc, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
         ctorTargets.put(0x7f077ad9, ClassNames.TL_CONTACTS_RESOLVED_PEER);
         ctorTargets.put(0x4423e6c5, ClassNames.TL_MESSAGES_GET_HISTORY);
+        ctorTargets.put(0x22ddd30c, ClassNames.TL_MESSAGES_GET_REPLIES);
         ctorTargets.put(0x416cb50c, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
         ctorTargets.put(0x7f6a1e22, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
         ctorTargets.put(0xf35aec28, ClassNames.TL_INPUT_CHANNEL);
@@ -465,8 +466,7 @@ public final class TgnetConstructorResolver {
                 ctx.addField("TL_contacts_resolvedPeer", "users", usersField);
             }
         }
-        String getHistoryDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_GET_HISTORY)
-                ? found.get(ClassNames.TL_MESSAGES_GET_HISTORY) : null;
+        String getHistoryDesc = resolveMappedTlDesc(ctx, found, ClassNames.TL_MESSAGES_GET_HISTORY);
         if (getHistoryDesc != null) {
             if (inputPeerDesc != null) {
                 String peerField = MappingContext.hasFieldNamed(scanner, getHistoryDesc, "peer")
@@ -476,11 +476,36 @@ public final class TgnetConstructorResolver {
                     ctx.addField("TL_messages_getHistory", "peer", peerField);
                 }
             }
-            String limitField = MappingContext.hasFieldNamed(scanner, getHistoryDesc, "limit")
-                    ? "limit"
-                    : findNthReadFieldInSerialize(scanner, getHistoryDesc, getHistoryDesc, "I", 3);
-            if (limitField != null) {
-                ctx.addField("TL_messages_getHistory", "limit", limitField);
+            List<String> histInts = collectDistinctReadFieldsInSerialize(scanner, getHistoryDesc, getHistoryDesc, "I");
+            String[] histNames = {"offset_id", "offset_date", "add_offset", "limit"};
+            for (int i = 0; i < histNames.length; i++) {
+                String fld = MappingContext.hasFieldNamed(scanner, getHistoryDesc, histNames[i])
+                        ? histNames[i]
+                        : (histInts.size() > i ? histInts.get(i) : null);
+                if (fld != null) {
+                    ctx.addField("TL_messages_getHistory", histNames[i], fld);
+                }
+            }
+        }
+        String getRepliesDesc = resolveMappedTlDesc(ctx, found, ClassNames.TL_MESSAGES_GET_REPLIES);
+        if (getRepliesDesc != null) {
+            if (inputPeerDesc != null) {
+                String peerField = MappingContext.hasFieldNamed(scanner, getRepliesDesc, "peer")
+                        ? "peer"
+                        : scanner.findSingleField(getRepliesDesc, false, inputPeerDesc);
+                if (peerField != null) {
+                    ctx.addField("TL_messages_getReplies", "peer", peerField);
+                }
+            }
+            List<String> replyInts = collectDistinctReadFieldsInSerialize(scanner, getRepliesDesc, getRepliesDesc, "I");
+            String[] replyNames = {"msg_id", "offset_id", "offset_date", "add_offset", "limit"};
+            for (int i = 0; i < replyNames.length; i++) {
+                String fld = MappingContext.hasFieldNamed(scanner, getRepliesDesc, replyNames[i])
+                        ? replyNames[i]
+                        : (replyInts.size() > i ? replyInts.get(i) : null);
+                if (fld != null) {
+                    ctx.addField("TL_messages_getReplies", replyNames[i], fld);
+                }
             }
         }
         String inputChannelDesc = ctx.classMap.containsKey(ClassNames.TL_INPUT_CHANNEL)
@@ -1992,6 +2017,13 @@ public final class TgnetConstructorResolver {
             if (fallback == null) fallback = m.name;
         }
         return fallback;
+    }
+
+    private static String resolveMappedTlDesc(MappingContext ctx, Map<String, String> found, String className) {
+        if (!ctx.classMap.containsKey(className)) return null;
+        String desc = found.get(className);
+        if (desc != null) return desc;
+        return DexScanner.javaToDesc(ctx.classMap.get(className));
     }
 
     public static String findNthReadFieldInSerialize(

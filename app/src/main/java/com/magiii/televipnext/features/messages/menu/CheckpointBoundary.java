@@ -1,7 +1,8 @@
 package com.magiii.televipnext.features.messages.menu;
 
-import java.util.List;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore.ReadingCheckpoint;
+
+import java.util.List;
 
 /** Visual anchor independent of the saved checkpoint ID. */
 final class CheckpointBoundary {
@@ -23,21 +24,60 @@ final class CheckpointBoundary {
         return other != null && id == other.id && group == other.group && before == other.before;
     }
 
+    /** Zero-allocation accumulator for locating a checkpoint boundary over loaded messages. */
+    static final class Scan {
+        private final ReadingCheckpoint cp;
+        private boolean exactFound;
+        private int exactId;
+        private int olderId;
+        private long olderGroup;
+        private int newerId;
+        private long newerGroup;
+
+        Scan(ReadingCheckpoint cp) {
+            this.cp = cp;
+        }
+
+        void accept(int id, long group) {
+            if (exactFound) return;
+            if (cp.matchesMessage(id, group)) {
+                exactFound = true;
+                exactId = id;
+                return;
+            }
+            if (id < cp.messageId && (olderId == 0 || id > olderId)) {
+                olderId = id;
+                olderGroup = group;
+            }
+            if (id > cp.messageId && (newerId == 0 || id < newerId)) {
+                newerId = id;
+                newerGroup = group;
+            }
+        }
+
+        CheckpointBoundary finish(CheckpointBoundary verified, boolean oldestComplete) {
+            if (exactFound) {
+                return new CheckpointBoundary(exactId, cp.groupedId, false);
+            }
+            if (olderId != 0 && newerId != 0) {
+                return new CheckpointBoundary(olderId, olderGroup, false);
+            }
+            if (verified != null) {
+                return verified;
+            }
+            if (olderId == 0 && newerId != 0 && oldestComplete) {
+                return new CheckpointBoundary(newerId, newerGroup, true);
+            }
+            return original(cp);
+        }
+    }
+
     static CheckpointBoundary locate(ReadingCheckpoint cp, List<CheckpointBoundary> loaded,
                                      CheckpointBoundary verified, boolean oldestComplete) {
-        CheckpointBoundary older = null, newer = null;
+        Scan scan = new Scan(cp);
         for (CheckpointBoundary item : loaded) {
-            if (cp.matchesMessage(item.id, item.group)) {
-                return new CheckpointBoundary(item.id, cp.groupedId, false);
-            }
-            if (item.id < cp.messageId && (older == null || item.id > older.id)) older = item;
-            if (item.id > cp.messageId && (newer == null || item.id < newer.id)) newer = item;
+            scan.accept(item.id, item.group);
         }
-        if (older != null && newer != null) return older;
-        if (verified != null) return verified;
-        if (older == null && newer != null && oldestComplete) {
-            return new CheckpointBoundary(newer.id, newer.group, true);
-        }
-        return original(cp);
+        return scan.finish(verified, oldestComplete);
     }
 }

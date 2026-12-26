@@ -19,6 +19,7 @@ import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -46,6 +47,10 @@ final class SharedMediaOverlay {
     private ViewTreeObserver.OnGlobalLayoutListener layoutListener;
     private ViewTreeObserver.OnScrollChangedListener scrollListener;
     private boolean scanQueued;
+    private String cachedBoundaryLang;
+    private String cachedBoundaryLabel;
+    private float cachedBoundaryDensity = -1f;
+    private float cachedBoundaryTextWidth = -1f;
 
     void sync(ViewGroup root, SharedMediaBinding media, BookmarkLookup lookup) {
         if (root == null || media == null || lookup == null) return;
@@ -170,9 +175,18 @@ final class SharedMediaOverlay {
                     canvas.drawLine(0, y, width, y, paint);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setTextSize(11f * density);
-                    String label = "★ " + Translator.get(Keys.ReadingCheckpointSection);
+                    String langCode = Translator.getCurrentLangCode();
+                    if (cachedBoundaryLabel == null || !Objects.equals(langCode, cachedBoundaryLang)) {
+                        cachedBoundaryLang = langCode;
+                        cachedBoundaryLabel = "★ " + Translator.get(Keys.ReadingCheckpointSection);
+                        cachedBoundaryTextWidth = -1f;
+                    }
+                    if (density != cachedBoundaryDensity || cachedBoundaryTextWidth < 0f) {
+                        cachedBoundaryDensity = density;
+                        cachedBoundaryTextWidth = paint.measureText(cachedBoundaryLabel);
+                    }
                     float labelWidth = Math.min(width - 4f * density,
-                            paint.measureText(label) + 12f * density);
+                            cachedBoundaryTextWidth + 12f * density);
                     float top = before ? 4f * density : height - 23f * density;
                     rect.set(2f * density, top, 2f * density + labelWidth,
                             top + 20f * density);
@@ -180,7 +194,7 @@ final class SharedMediaOverlay {
                     canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
                     paint.setColor(GOLD);
                     paint.setAlpha(alpha);
-                    canvas.drawText(label, 8f * density, top + 14f * density, paint);
+                    canvas.drawText(cachedBoundaryLabel, 8f * density, top + 14f * density, paint);
                 }
                 canvas.restoreToCount(saved);
             } catch (Throwable ignored) {

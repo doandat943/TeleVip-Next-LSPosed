@@ -2,7 +2,6 @@ package com.magiii.televipnext.telegram.clients;
 
 import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.utils.Utils;
 
 import org.junit.Test;
 
@@ -18,24 +17,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ClientManagerTest {
-    @Test
-    public void nekogramBookmarkGateExcludesOtherClientsAndUnknownPackages() {
-        String original = Utils.pkgName;
-        try {
-            for (ClientManager.Client client : ClientManager.Client.values()) {
-                Utils.pkgName = client.getPackageName();
-                assertEquals(client == ClientManager.Client.Nekogram,
-                        ClientManager.is(ClientManager.Client.Nekogram));
-            }
-            Utils.pkgName = "com.example.unknown";
-            assertFalse(ClientManager.is(ClientManager.Client.Nekogram));
-            Utils.pkgName = null;
-            assertFalse(ClientManager.is(ClientManager.Client.Nekogram));
-        } finally {
-            Utils.pkgName = original;
-        }
-    }
-
 
     @Test
     public void supportedClientsCoverEveryEnumWithoutDuplicatesOrBlankFields() {
