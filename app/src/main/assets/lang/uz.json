@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Ekranni oʻchirganda yoki boshqa ilovaga oʻtganda toʻliq ekranli videolarni ijro etishda davom etish",
   "PlaybackBestQualityMedia": "Videolarni eng yuqori sifatda yuborish",
   "PlaybackBestQualityMediaDesc": "Qoʻlda pasaytirilmasa, yuboriladigan videolarni standart boʻyicha eng yuqori sifatda yuklash",
+  "PlaybackDefaultVideoSpeed": "Standart video ijro tezligi",
+  "PlaybackDefaultVideoSpeedHint": "Alohida tezligi saqlanmagan videolarni ochishda boshlang'ich ijro tezligini belgilang.",
   "PlaybackDesc": "Ovozli xabar nazorati, ovozsiz/fon videosi, ikki marta bosib o‘tkazish va HD video",
   "PlaybackDoubleTapSkip": "Ikki marta bosishda videoni o‘tkazish vaqti",
   "PlaybackDoubleTapSkipHint": "Videoning chap yoki o‘ng chetiga ikki marta bosganda necha soniya o‘tkazilishini tanlang.",

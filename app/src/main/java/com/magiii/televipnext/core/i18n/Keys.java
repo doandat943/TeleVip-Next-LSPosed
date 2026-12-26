@@ -1883,6 +1883,8 @@ public class Keys {
     public static final String PlaybackStartVideosMutedDesc = "PlaybackStartVideosMutedDesc";
     public static final String PlaybackDoubleTapSkip = "PlaybackDoubleTapSkip";
     public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
+    public static final String PlaybackDefaultVideoSpeed = "PlaybackDefaultVideoSpeed";
+    public static final String PlaybackDefaultVideoSpeedHint = "PlaybackDefaultVideoSpeedHint";
     public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
     public static final String PlaybackLyricsTitle = "PlaybackLyricsTitle";
     public static final String PlaybackLyricsLoading = "PlaybackLyricsLoading";

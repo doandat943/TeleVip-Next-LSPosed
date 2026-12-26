@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "息屏或切换应用后继续播放全屏视频",
   "PlaybackBestQualityMedia": "以最高画质发送视频",
   "PlaybackBestQualityMediaDesc": "发送视频时默认使用最高画质（除非手动调低）",
+  "PlaybackDefaultVideoSpeed": "默认视频播放倍速",
+  "PlaybackDefaultVideoSpeedHint": "设置打开未单独保存倍速的视频时的初始播放速度。",
   "PlaybackDesc": "语音播放控制、静音/后台播放视频、双击快进与高清视频发送",
   "PlaybackDoubleTapSkip": "双击视频快进/退时长",
   "PlaybackDoubleTapSkipHint": "选择双击视频左侧或右侧边缘时快退/快进的秒数。",

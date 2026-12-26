@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Ekranı söndürdükdə və ya tətbiq dəyişdirdikdə tam ekran videoları oxutmağa davam edin",
   "PlaybackBestQualityMedia": "Videoları ən yüksək keyfiyyətdə göndər",
   "PlaybackBestQualityMediaDesc": "Əl ilə azaldılmadıqca göndərilən videoları standart olaraq ən yüksək keyfiyyətə təyin edin",
+  "PlaybackDefaultVideoSpeed": "Standart video oxutma sürəti",
+  "PlaybackDefaultVideoSpeedHint": "Fərdi sürəti saxlanmamış videoları açarkən ilkin oxutma sürətini təyin edin.",
   "PlaybackDesc": "Səsli mesaj idarəsi, səssiz/arxa plan video, cüt toxunuşla ötürmə və HD video",
   "PlaybackDoubleTapSkip": "İkiqat toxunuşla video keçid müddəti",
   "PlaybackDoubleTapSkipHint": "Videonun sol və ya sağ kənarına iki dəfə toxunduqda neçə saniyə irəli/geri keçiləcəyini seçin.",

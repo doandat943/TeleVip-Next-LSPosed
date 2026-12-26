@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Ekranı kapattığınızda veya uygulama değiştirdiğinizde tam ekran videoları oynatmaya devam edin",
   "PlaybackBestQualityMedia": "Videoları en iyi kalitede gönder",
   "PlaybackBestQualityMediaDesc": "Elle düşürülmedikçe gönderilen videoları varsayılan olarak en yüksek kalitede ayarlayın",
+  "PlaybackDefaultVideoSpeed": "Varsayılan video oynatma hızı",
+  "PlaybackDefaultVideoSpeedHint": "Kayıtlı özel hızı olmayan videolar açılırken kullanılacak başlangıç hızını belirleyin.",
   "PlaybackDesc": "Sesli mesaj kontrolü, sessiz/arka plan video, çift dokunuşla atlama ve HD video gönderme",
   "PlaybackDoubleTapSkip": "Çift Dokunma Video Atlama Süresi",
   "PlaybackDoubleTapSkipHint": "Bir videonun sol veya sağ kenarına çift dokunulduğunda kaç saniye atlanacağını seçin.",

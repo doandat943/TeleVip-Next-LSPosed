@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Teljes képernyős videók lejátszásának folytatása képernyő kikapcsolásakor vagy alkalmazásváltáskor",
   "PlaybackBestQualityMedia": "Videók küldése legjobb minőségben",
   "PlaybackBestQualityMediaDesc": "A kimenő videók alapértelmezés szerint a legmagasabb minőségűek, hacsak kézzel nem csökkented",
+  "PlaybackDefaultVideoSpeed": "Alapértelmezett videólejátszási sebesség",
+  "PlaybackDefaultVideoSpeedHint": "Állítsa be a kezdő sebességet az egyéni mentett sebességgel nem rendelkező videókhoz.",
   "PlaybackDesc": "Hangüzenet-vezérlés, némított/háttér videó, duplakoppintásos ugrás és HD videó küldés",
   "PlaybackDoubleTapSkip": "Dupla koppintásos videóugrás időtartama",
   "PlaybackDoubleTapSkipHint": "Válaszd ki, hány másodpercet ugorjon a videó bal vagy jobb szélére történő dupla koppintás.",

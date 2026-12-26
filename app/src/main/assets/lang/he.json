@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "המשך לנגן סרטונים במסך מלא בעת כיבוי המסך או מעבר לאפליקציה אחרת",
   "PlaybackBestQualityMedia": "שלח סרטונים באיכות מיטבית",
   "PlaybackBestQualityMediaDesc": "הגדר סרטונים יוצאים לאיכות הגבוהה ביותר כברירת מחדל אלא אם הופחתה ידנית",
+  "PlaybackDefaultVideoSpeed": "מהירות ניגון וידאו ברירת מחדל",
+  "PlaybackDefaultVideoSpeedHint": "קבע את מהירות הניגון ההתחלתית בפתיחת סרטונים שאין להם מהירות שמורה.",
   "PlaybackDesc": "שליטה בהודעות קוליות, וידאו מושתק/ברקע, דילוג בלחיצה כפולה ושליחת HD",
   "PlaybackDoubleTapSkip": "משך דילוג בהקשה כפולה בווידאו",
   "PlaybackDoubleTapSkipHint": "בחר כמה שניות תדלג הקשה כפולה על הקצה השמאלי או הימני של הסרטון.",

@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Blijf video's op volledig scherm afspelen wanneer het scherm uitgaat of je van app wisselt",
   "PlaybackBestQualityMedia": "Video's in beste kwaliteit verzenden",
   "PlaybackBestQualityMediaDesc": "Stel uitgaande video's standaard in op de hoogste kwaliteit tenzij handmatig verlaagd",
+  "PlaybackDefaultVideoSpeed": "Standaard afspeelsnelheid voor video's",
+  "PlaybackDefaultVideoSpeedHint": "Stel de beginsnelheid in bij het openen van video's zonder opgeslagen eigen snelheid.",
   "PlaybackDesc": "Spraakbediening, gedempte/achtergrondvideo, dubbeltik-overslaan & HD-video verzenden",
   "PlaybackDoubleTapSkip": "Spoelduur bij dubbeltikken op video",
   "PlaybackDoubleTapSkipHint": "Kies hoeveel seconden vooruit of achteruit wordt gespoeld bij dubbeltikken op de linker- of rechterrand van een video.",

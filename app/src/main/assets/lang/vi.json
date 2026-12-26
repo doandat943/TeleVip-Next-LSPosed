@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Tiếp tục phát video toàn màn hình khi tắt màn hình hoặc chuyển ứng dụng",
   "PlaybackBestQualityMedia": "Gửi video chất lượng cao nhất",
   "PlaybackBestQualityMediaDesc": "Mặc định gửi video ở chất lượng cao nhất trừ khi bạn tự hạ xuống",
+  "PlaybackDefaultVideoSpeed": "Tốc độ phát video mặc định",
+  "PlaybackDefaultVideoSpeedHint": "Đặt tốc độ phát ban đầu khi mở video chưa có tốc độ tùy chỉnh riêng.",
   "PlaybackDesc": "Kiểm soát phát tin thoại, video tắt tiếng/trong nền, tua đúp và gửi video chất lượng cao",
   "PlaybackDoubleTapSkip": "Thời lượng tua khi chạm đúp video",
   "PlaybackDoubleTapSkipHint": "Chọn số giây tua tới/lui khi chạm đúp vào cạnh trái hoặc phải của video.",

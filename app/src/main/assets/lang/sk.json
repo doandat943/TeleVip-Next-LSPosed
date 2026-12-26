@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Pokračovať v prehrávaní videí na celú obrazovku pri vypnutí obrazovky alebo prepnutí aplikácií",
   "PlaybackBestQualityMedia": "Odosielať videá v najlepšej kvalite",
   "PlaybackBestQualityMediaDesc": "Predvolene odosielať videá v najvyššej kvalite, pokiaľ ju ručne neznížite",
+  "PlaybackDefaultVideoSpeed": "Predvolená rýchlosť prehrávania videa",
+  "PlaybackDefaultVideoSpeedHint": "Nastavte počiatočnú rýchlosť pri otváraní videí bez uloženej vlastnej rýchlosti.",
   "PlaybackDesc": "Ovládanie hlasoviek, stlmené/video na pozadí, preskakovanie a odosielanie HD videa",
   "PlaybackDoubleTapSkip": "Dĺžka preskočenia videa dvojitým klepnutím",
   "PlaybackDoubleTapSkipHint": "Vyberte, o koľko sekúnd posunie dvojité klepnutie na ľavý alebo pravý okraj videa.",

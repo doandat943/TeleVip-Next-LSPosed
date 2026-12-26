@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Keep playing full-screen videos when turning off the screen or switching apps",
   "PlaybackBestQualityMedia": "Send Videos in Best Quality",
   "PlaybackBestQualityMediaDesc": "Default outgoing videos to highest quality unless lowered manually",
+  "PlaybackDefaultVideoSpeed": "Default Video Playback Speed",
+  "PlaybackDefaultVideoSpeedHint": "Set the initial playback speed when opening videos that do not have a saved per-video speed.",
   "PlaybackDesc": "Voice playback controls, muted/background video, double-tap skip & HD video sending",
   "PlaybackDoubleTapSkip": "Double-Tap Video Skip Duration",
   "PlaybackDoubleTapSkipHint": "Choose how many seconds double-tapping the left or right edge of a video seeks.",

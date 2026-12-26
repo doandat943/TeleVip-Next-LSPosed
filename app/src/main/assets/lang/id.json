@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Tetap putar video layar penuh saat mematikan layar atau berpindah aplikasi",
   "PlaybackBestQualityMedia": "Kirim video dalam kualitas terbaik",
   "PlaybackBestQualityMediaDesc": "Atur video keluar bawaan ke kualitas tertinggi kecuali diturunkan secara manual",
+  "PlaybackDefaultVideoSpeed": "Kecepatan putar video bawaan",
+  "PlaybackDefaultVideoSpeedHint": "Atur kecepatan awal saat membuka video yang belum memiliki kecepatan khusus tersimpan.",
   "PlaybackDesc": "Kontrol pesan suara, video bisu/latar belakang, lewati ketuk ganda & kirim video HD",
   "PlaybackDoubleTapSkip": "Durasi Lompat Video Ketuk Dua Kali",
   "PlaybackDoubleTapSkipHint": "Pilih berapa detik lompatan saat mengetuk dua kali tepi kiri atau kanan video.",

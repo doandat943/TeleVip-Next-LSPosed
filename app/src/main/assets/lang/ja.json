@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "画面オフや他アプリへの切替後も全画面動画の再生を継続します",
   "PlaybackBestQualityMedia": "動画を最高画質で送信",
   "PlaybackBestQualityMediaDesc": "手動で下げない限り、送信する動画を既定で最高画質に設定します",
+  "PlaybackDefaultVideoSpeed": "デフォルトの動画再生速度",
+  "PlaybackDefaultVideoSpeedHint": "個別の再生速度が保存されていない動画を開く際の初期再生速度を設定します。",
   "PlaybackDesc": "ボイス再生制御、ミュート/バックグラウンド動画再生、ダブルタップ早送り、HD動画送信",
   "PlaybackDoubleTapSkip": "ダブルタップの動画スキップ秒数",
   "PlaybackDoubleTapSkipHint": "動画の左端または右端をダブルタップした際にスキップする秒数を選択します。",

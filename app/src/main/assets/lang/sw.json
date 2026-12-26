@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Endelea kucheza video za skrini nzima unapozima skrini au kubadilisha programu",
   "PlaybackBestQualityMedia": "Tuma video kwa ubora wa juu zaidi",
   "PlaybackBestQualityMediaDesc": "Weka video zinazotumwa kwa ubora wa juu zaidi kwa chaguomsingi isipokuwa ukipunguza kwa mkono",
+  "PlaybackDefaultVideoSpeed": "Kasi chaguomsingi ya kucheza video",
+  "PlaybackDefaultVideoSpeedHint": "Weka kasi ya awali unapofungua video zisizo na kasi binafsi iliyohifadhiwa.",
   "PlaybackDesc": "Udhibiti wa sauti, video bila sauti/nyuma, ruka kwa kugusa mara mbili na video HD",
   "PlaybackDoubleTapSkip": "Muda wa Kuruka Video kwa Kugusa Mara Mbili",
   "PlaybackDoubleTapSkipHint": "Chagua sekunde ngapi za kuruka unapogusa mara mbili upande wa kushoto au kulia wa video.",

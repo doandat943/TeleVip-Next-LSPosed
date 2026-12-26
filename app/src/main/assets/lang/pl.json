@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Odtwarzaj dalej filmy pełnoekranowe po wyłączeniu ekranu lub przełączeniu aplikacji",
   "PlaybackBestQualityMedia": "Wysyłaj filmy w najlepszej jakości",
   "PlaybackBestQualityMediaDesc": "Domyślnie wysyłaj filmy w najwyższej jakości, chyba że ręcznie ją obniżysz",
+  "PlaybackDefaultVideoSpeed": "Domyślna prędkość odtwarzania wideo",
+  "PlaybackDefaultVideoSpeedHint": "Ustaw początkową prędkość przy otwieraniu filmów bez zapisanej własnej prędkości.",
   "PlaybackDesc": "Kontrola głosówek, wyciszone/wideo w tle, przewijanie dwuklikiem i wysyłanie wideo HD",
   "PlaybackDoubleTapSkip": "Czas przewijania podwójnym stuknięciem",
   "PlaybackDoubleTapSkipHint": "Wybierz, o ile sekund przewija podwójne stuknięcie lewej lub prawej krawędzi filmu.",

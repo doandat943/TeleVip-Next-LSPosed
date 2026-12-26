@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Fortsätt spela upp helskärmsvideor när du stänger av skärmen eller byter app",
   "PlaybackBestQualityMedia": "Skicka videor i bästa kvalitet",
   "PlaybackBestQualityMediaDesc": "Använd högsta kvalitet som standard för utgående videor om du inte sänker manuellt",
+  "PlaybackDefaultVideoSpeed": "Standardhastighet för videouppspelning",
+  "PlaybackDefaultVideoSpeedHint": "Ställ in starthastigheten när du öppnar videor utan sparad individuell hastighet.",
   "PlaybackDesc": "Röststyrning, ljudlös/bakgrundsvideo, dubbeltryck-hopp och HD-videosändning",
   "PlaybackDoubleTapSkip": "Spolning vid dubbeltryck i video",
   "PlaybackDoubleTapSkipHint": "Välj hur många sekunder ett dubbeltryck på vänster eller höger sida av en video spolar.",

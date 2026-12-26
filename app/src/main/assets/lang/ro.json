@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Continuă redarea videoclipurilor pe ecran complet când oprești ecranul sau schimbi aplicația",
   "PlaybackBestQualityMedia": "Trimite videoclipuri la cea mai bună calitate",
   "PlaybackBestQualityMediaDesc": "Trimite implicit videoclipurile la cea mai înaltă calitate, dacă nu o reduci manual",
+  "PlaybackDefaultVideoSpeed": "Viteză implicită de redare video",
+  "PlaybackDefaultVideoSpeedHint": "Setează viteza inițială la deschiderea videoclipurilor fără o viteză individuală salvată.",
   "PlaybackDesc": "Control mesaje vocale, video mut/în fundal, derulare dublă atingere și video HD",
   "PlaybackDoubleTapSkip": "Durata saltului video la atingere dublă",
   "PlaybackDoubleTapSkipHint": "Alege cu câte secunde înainte sau înapoi sare atingerea dublă pe marginea stângă sau dreaptă a unui videoclip.",

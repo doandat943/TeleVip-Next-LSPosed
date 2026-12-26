@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Vollbildvideos beim Ausschalten des Bildschirms oder App-Wechsel weiter abspielen",
   "PlaybackBestQualityMedia": "Videos in bester Qualität senden",
   "PlaybackBestQualityMediaDesc": "Ausgehende Videos standardmäßig in höchster Qualität senden, sofern nicht manuell reduziert",
+  "PlaybackDefaultVideoSpeed": "Standard-Videogeschwindigkeit",
+  "PlaybackDefaultVideoSpeedHint": "Lege die anfängliche Wiedergabegeschwindigkeit für Videos ohne gespeicherte Einzelgeschwindigkeit fest.",
   "PlaybackDesc": "Sprachnachrichten-Steuerung, stummes/Hintergrund-Video, Doppeltipp-Sprung & HD-Video",
   "PlaybackDoubleTapSkip": "Doppeltipp-Sprungdauer für Videos",
   "PlaybackDoubleTapSkipHint": "Wähle, wie viele Sekunden beim Doppeltippen auf den linken oder rechten Videorand gesprungen werden.",

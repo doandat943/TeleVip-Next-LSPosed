@@ -61,6 +61,7 @@ public final class PlaybackHooks {
     private static final String PREF_ORIG_PHOTO_HD_DEFAULT = "televipnext_orig_photo_hd_default";
     private static final String EXTRA_SEQUENTIAL_FRAME = "televip_seq_frame";
     private static final String EXTRA_LAUNCH_PAUSE_INC = "televip_launch_pause_inc";
+    private static final String EXTRA_ON_PHOTO_SHOW_INC = "televip_on_photo_show_inc";
 
     private static volatile boolean initialized = false;
     private static volatile boolean downloadControlsInitialized = false;
@@ -68,6 +69,9 @@ public final class PlaybackHooks {
     private static final ThreadLocal<Set<Object>> ACTIVE_SEQUENTIAL_QUEUES =
             ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
+    private static final ThreadLocal<int[]> IN_ON_PHOTO_SHOW = ThreadLocal.withInitial(() -> new int[]{0});
+    private static final ThreadLocal<boolean[]> SPEED_APPLIED_IN_SHOW =
+            ThreadLocal.withInitial(() -> new boolean[]{false});
 
     private static final class SequentialFrame {
         final Object queue;
@@ -301,6 +305,9 @@ public final class PlaybackHooks {
         // 2. Custom Video Double-Tap Skip Duration
         hookNativeDoubleTapSeekDuration(pvCls);
 
+        // 3. Default Video Playback Speed (applied inside PhotoViewer#onPhotoShow before setMenuItemIcon/preparePlayer)
+        hookDefaultVideoSpeed(pvCls);
+
         String seekName = Obfuscate.getMethodName("PhotoViewer", "seekVideoOrWebTo");
         Method seekM = ReflectHelper.findMethodExactIfExists(pvCls, seekName, long.class);
         if (seekM == null && !"seekVideoOrWebTo".equals(seekName)) {
@@ -349,6 +356,153 @@ public final class PlaybackHooks {
                 });
             }
         }
+    }
+
+    static boolean isDefaultVideoSpeedActive(PlaybackConfig.State cfg) {
+        return cfg != null && cfg.enabled
+                && PlaybackConfig.sanitizeVideoSpeedPercent(cfg.defaultVideoSpeedPercent)
+                        != PlaybackConfig.DEFAULT_VIDEO_SPEED_PERCENT;
+    }
+
+    static boolean shouldApplyDefaultVideoSpeed(PlaybackConfig.State cfg, float currentSpeed) {
+        if (!isDefaultVideoSpeedActive(cfg)) return false;
+        // Telegram only persists non-1.0x per-video overrides in SharedPreferences("playback_speed"),
+        // deleting the key on 1.0x. So 1.0f here means no explicit per-video speed was saved.
+        return Math.abs(currentSpeed - 1.0f) < 0.001f;
+    }
+
+    private static void hookDefaultVideoSpeed(Class<?> pvCls) {
+        String speedFieldName = Obfuscate.getFieldName("PhotoViewer", "currentVideoSpeed");
+        Field speedF = ReflectHelper.findFieldIfExists(pvCls, speedFieldName);
+        if (speedF == null && !"currentVideoSpeed".equals(speedFieldName)) {
+            speedF = ReflectHelper.findFieldIfExists(pvCls, "currentVideoSpeed");
+        }
+        final Field currentSpeedField = (speedF != null && !Modifier.isStatic(speedF.getModifiers())
+                && speedF.getType() == float.class) ? speedF : null;
+        if (currentSpeedField == null) return;
+        currentSpeedField.setAccessible(true);
+
+        String iconName = Obfuscate.getMethodName("PhotoViewer", "setMenuItemIcon");
+        Method iconM = findPhotoViewerMenuIconMethod(pvCls, iconName);
+        if (iconM == null && !"setMenuItemIcon".equals(iconName)) {
+            iconM = findPhotoViewerMenuIconMethod(pvCls, "setMenuItemIcon");
+        }
+        final Method setMenuItemIconMethod = iconM;
+        if (setMenuItemIconMethod != null) {
+            setMenuItemIconMethod.setAccessible(true);
+            HMethod.hookMethod(setMenuItemIconMethod, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (IN_ON_PHOTO_SHOW.get()[0] <= 0 || param.thisObject == null) return;
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!isDefaultVideoSpeedActive(cfg)) return;
+                    try {
+                        float cur = currentSpeedField.getFloat(param.thisObject);
+                        if (shouldApplyDefaultVideoSpeed(cfg, cur)) {
+                            currentSpeedField.setFloat(
+                                    param.thisObject,
+                                    PlaybackConfig.videoSpeedFactor(cfg.defaultVideoSpeedPercent));
+                            SPEED_APPLIED_IN_SHOW.get()[0] = true;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+
+        Class<?> vpCls = ClassLoad.getClass(ClassNames.VIDEO_PLAYER, Utils.classLoader, false);
+        Method vpSetSpeedM = null;
+        if (vpCls != null) {
+            String vpSpeedName = Obfuscate.getMethodName("VideoPlayer", "setPlaybackSpeed");
+            vpSetSpeedM = ReflectHelper.findMethodExactIfExists(vpCls, vpSpeedName, float.class);
+            if (vpSetSpeedM == null && !"setPlaybackSpeed".equals(vpSpeedName)) {
+                vpSetSpeedM = ReflectHelper.findMethodExactIfExists(vpCls, "setPlaybackSpeed", float.class);
+            }
+            if (vpSetSpeedM != null && (Modifier.isStatic(vpSetSpeedM.getModifiers())
+                    || vpSetSpeedM.getReturnType() != void.class)) {
+                vpSetSpeedM = null;
+            }
+            if (vpSetSpeedM != null) vpSetSpeedM.setAccessible(true);
+        }
+        final Method vpSetPlaybackSpeedMethod = vpSetSpeedM;
+
+        String onShowName = Obfuscate.getMethodName("PhotoViewer", "onPhotoShow");
+        List<Method> onShowMethods = findPhotoViewerOnPhotoShowMethods(pvCls, onShowName);
+        if (onShowMethods.isEmpty() && !"onPhotoShow".equals(onShowName)) {
+            onShowMethods = findPhotoViewerOnPhotoShowMethods(pvCls, "onPhotoShow");
+        }
+        for (Method onShowM : onShowMethods) {
+            HMethod.hookMethod(onShowM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!isDefaultVideoSpeedActive(PlaybackConfig.load())) return;
+                    int[] depth = IN_ON_PHOTO_SHOW.get();
+                    if (depth[0] == 0) {
+                        SPEED_APPLIED_IN_SHOW.get()[0] = false;
+                    }
+                    depth[0]++;
+                    param.setObjectExtra(EXTRA_ON_PHOTO_SHOW_INC, Boolean.TRUE);
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!Boolean.TRUE.equals(param.getObjectExtra(EXTRA_ON_PHOTO_SHOW_INC))) {
+                        return;
+                    }
+                    int[] depth = IN_ON_PHOTO_SHOW.get();
+                    if (depth[0] > 0) depth[0]--;
+                    if (depth[0] > 0 || SPEED_APPLIED_IN_SHOW.get()[0] || param.thisObject == null) {
+                        return;
+                    }
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!isDefaultVideoSpeedActive(cfg)) return;
+                    try {
+                        float cur = currentSpeedField.getFloat(param.thisObject);
+                        if (!shouldApplyDefaultVideoSpeed(cfg, cur)) return;
+                        float target = PlaybackConfig.videoSpeedFactor(cfg.defaultVideoSpeedPercent);
+                        currentSpeedField.setFloat(param.thisObject, target);
+                        if (setMenuItemIconMethod != null) {
+                            if (setMenuItemIconMethod.getParameterTypes().length == 2) {
+                                setMenuItemIconMethod.invoke(param.thisObject, Boolean.FALSE, Boolean.TRUE);
+                            } else if (setMenuItemIconMethod.getParameterTypes().length == 1) {
+                                setMenuItemIconMethod.invoke(param.thisObject, Boolean.FALSE);
+                            }
+                        }
+                        if (vpSetPlaybackSpeedMethod != null) {
+                            Object vp = MappedReflect.getObject(param.thisObject, "PhotoViewer", "videoPlayer");
+                            if (vp != null) {
+                                vpSetPlaybackSpeedMethod.invoke(vp, target);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
+    private static Method findPhotoViewerMenuIconMethod(Class<?> pvCls, String name) {
+        if (pvCls == null || name == null || name.isEmpty()) return null;
+        Method m = ReflectHelper.findMethodExactIfExists(pvCls, name, boolean.class, boolean.class);
+        if (m == null) {
+            m = ReflectHelper.findMethodExactIfExists(pvCls, name, boolean.class);
+        }
+        if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+            return m;
+        }
+        return null;
+    }
+
+    private static List<Method> findPhotoViewerOnPhotoShowMethods(Class<?> pvCls, String name) {
+        List<Method> result = new ArrayList<>();
+        if (pvCls == null || name == null || name.isEmpty()) return result;
+        for (Method m : pvCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())
+                    && m.getName().equals(name)
+                    && m.getReturnType() == void.class
+                    && m.getParameterTypes().length >= 4) {
+                result.add(m);
+            }
+        }
+        return result;
     }
 
     static boolean shouldOverrideNativeDoubleTapDuration(PlaybackConfig.State cfg) {

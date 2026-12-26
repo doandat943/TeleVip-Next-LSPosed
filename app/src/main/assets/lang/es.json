@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Sigue reproduciendo videos en pantalla completa al apagar la pantalla o cambiar de app",
   "PlaybackBestQualityMedia": "Enviar videos en la mejor calidad",
   "PlaybackBestQualityMediaDesc": "Envía los videos en la máxima calidad de forma predeterminada salvo que la reduzcas manualmente",
+  "PlaybackDefaultVideoSpeed": "Velocidad predeterminada de vídeo",
+  "PlaybackDefaultVideoSpeedHint": "Establece la velocidad inicial al abrir vídeos sin una velocidad individual guardada.",
   "PlaybackDesc": "Control de audios, vídeo silenciado/en segundo plano, salto doble toque y vídeo HD",
   "PlaybackDoubleTapSkip": "Salto con doble toque en vídeo",
   "PlaybackDoubleTapSkipHint": "Elige cuántos segundos avanza o retrocede el doble toque en los bordes izquierdo o derecho de un vídeo.",

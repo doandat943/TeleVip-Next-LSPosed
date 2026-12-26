@@ -633,6 +633,48 @@ public final class UiSheetSchema<S> {
                 ToIntFunction<S> valueGetter,
                 ObjIntConsumer<S> valueSetter,
                 boolean withDivider) {
+            return intValue(
+                    optionId, titleKey, descKey, min, max, step, presets, showSlider,
+                    false, labelFormatter, null, null, valueGetter, valueSetter, withDivider);
+        }
+
+        public CardBuilder<S> intValue(
+                String optionId,
+                String titleKey,
+                String descKey,
+                int min,
+                int max,
+                int step,
+                int[] presets,
+                boolean showSlider,
+                boolean decimalKeyboard,
+                IntFunction<String> labelFormatter,
+                IntFunction<String> editTextFormatter,
+                UiValuePickerRow.DirectInputParser directParser,
+                ToIntFunction<S> valueGetter,
+                ObjIntConsumer<S> valueSetter) {
+            return intValue(
+                    optionId, titleKey, descKey, min, max, step, presets, showSlider,
+                    decimalKeyboard, labelFormatter, editTextFormatter, directParser,
+                    valueGetter, valueSetter, defaultDivider());
+        }
+
+        public CardBuilder<S> intValue(
+                String optionId,
+                String titleKey,
+                String descKey,
+                int min,
+                int max,
+                int step,
+                int[] presets,
+                boolean showSlider,
+                boolean decimalKeyboard,
+                IntFunction<String> labelFormatter,
+                IntFunction<String> editTextFormatter,
+                UiValuePickerRow.DirectInputParser directParser,
+                ToIntFunction<S> valueGetter,
+                ObjIntConsumer<S> valueSetter,
+                boolean withDivider) {
             final UiOptionSpec opt = UiOptionSpec.of(optionId, titleKey, descKey);
             final int[] presetsCopy = presets != null ? presets.clone() : null;
             items.add(new ItemSpec<S>() {
@@ -653,7 +695,7 @@ public final class UiSheetSchema<S> {
                     ui.sheet.enableKeyboardInsets();
                     String title = Translator.get(opt.titleKey);
                     String desc = opt.descKey != null ? Translator.get(opt.descKey) : null;
-                    UiValuePickerRow.Spec spec = UiValuePickerRow.Spec
+                    UiValuePickerRow.Spec.Builder specBuilder = UiValuePickerRow.Spec
                             .builder(title, min, max, valueGetter.applyAsInt(state))
                             .desc(desc)
                             .step(step)
@@ -661,6 +703,7 @@ public final class UiSheetSchema<S> {
                             .slider(showSlider)
                             .stepper(true)
                             .directEdit(true)
+                            .decimalKeyboard(decimalKeyboard)
                             .formatter(labelFormatter)
                             .onChanged((val, fromUser, finished) -> {
                                 if (!fromUser) return;
@@ -669,9 +712,14 @@ public final class UiSheetSchema<S> {
                                     ensureMasterEnabled.run();
                                     persist.run();
                                 }
-                            })
-                            .build();
-                    UiValuePickerRow.Handle handle = ui.valuePicker(card, opt, spec, withDivider);
+                            });
+                    if (editTextFormatter != null) {
+                        specBuilder.editTextFormatter(editTextFormatter);
+                    }
+                    if (directParser != null) {
+                        specBuilder.directParser(directParser);
+                    }
+                    UiValuePickerRow.Handle handle = ui.valuePicker(card, opt, specBuilder.build(), withDivider);
                     refreshHooks.add(() -> handle.setValue(valueGetter.applyAsInt(state)));
                 }
             });

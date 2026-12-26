@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Terus mainkan video skrin penuh apabila mematikan skrin atau bertukar aplikasi",
   "PlaybackBestQualityMedia": "Hantar video dalam kualiti terbaik",
   "PlaybackBestQualityMediaDesc": "Tetapkan video keluar secara lalai kepada kualiti tertinggi melainkan diturunkan secara manual",
+  "PlaybackDefaultVideoSpeed": "Kelajuan main balik video lalai",
+  "PlaybackDefaultVideoSpeedHint": "Tetapkan kelajuan main balik awal apabila membuka video tanpa kelajuan tersimpan.",
   "PlaybackDesc": "Kawalan mesej suara, video bisu/latar belakang, langkau ketik dua kali & video HD",
   "PlaybackDoubleTapSkip": "Tempoh Langkau Video Ketik Dua Kali",
   "PlaybackDoubleTapSkipHint": "Pilih berapa saat langkauan apabila mengetik dua kali tepi kiri atau kanan video.",

@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Jatka koko näytön videoiden toistoa, kun näyttö sammutetaan tai sovellusta vaihdetaan",
   "PlaybackBestQualityMedia": "Lähetä videot parhaalla laadulla",
   "PlaybackBestQualityMediaDesc": "Aseta lähtevät videot oletuksena korkeimmalle laadulle, ellei laatua lasketa käsin",
+  "PlaybackDefaultVideoSpeed": "Videon oletustoistonopeus",
+  "PlaybackDefaultVideoSpeedHint": "Aseta alkutoistonopeus videoille, joille ei ole tallennettu videokohtaista nopeutta.",
   "PlaybackDesc": "Ääniviestien ohjaus, mykistetty/taustavideo, kaksoisnapautus ja HD-videon lähetys",
   "PlaybackDoubleTapSkip": "Kaksoisnapautuksen hyppykesto videoissa",
   "PlaybackDoubleTapSkipHint": "Valitse, kuinka monta sekuntia videon vasemman tai oikean reunan kaksoisnapautus hyppää.",

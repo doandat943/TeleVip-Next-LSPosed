@@ -1794,6 +1794,8 @@
   "PlaybackBackgroundVideoDesc": "Patuloy na i-play ang mga full-screen na video kapag pinatay ang screen o lumipat ng app",
   "PlaybackBestQualityMedia": "Magpadala ng mga video sa pinakamataas na kalidad",
   "PlaybackBestQualityMediaDesc": "Itakda nang default ang mga ipinapadalang video sa pinakamataas na kalidad maliban kung ibinaba nang manu-mano",
+  "PlaybackDefaultVideoSpeed": "Default na bilis ng pag-play ng video",
+  "PlaybackDefaultVideoSpeedHint": "Itakda ang panimulang bilis ng pag-play para sa mga video na walang naka-save na sariling bilis.",
   "PlaybackDesc": "Kontrol sa voice, muted/background video, double-tap skip at pagpadala ng HD video",
   "PlaybackDoubleTapSkip": "Tagal ng Paglaktaw sa Double-Tap ng Video",
   "PlaybackDoubleTapSkipHint": "Piliin kung ilang segundo ang nilalaktawan kapag nag-double-tap sa kaliwa o kanang gilid ng video.",

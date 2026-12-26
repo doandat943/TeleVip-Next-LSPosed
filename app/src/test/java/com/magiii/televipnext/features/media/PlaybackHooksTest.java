@@ -42,6 +42,7 @@ public class PlaybackHooksTest {
         st.keepVoiceQuietWhileLocked = true;
         st.startVideosMuted = true;
         st.doubleTapSkipSeconds = 5;
+        st.defaultVideoSpeedPercent = 150;
         st.keepVideosMutedOnVolumeKeys = true;
         st.voiceInFullMusicPlayer = true;
         st.sendBestQualityMedia = true;
@@ -52,7 +53,8 @@ public class PlaybackHooksTest {
         assertTrue(parsed.keepVideosMutedOnVolumeKeys && parsed.voiceInFullMusicPlayer
                 && parsed.sendBestQualityMedia && parsed.sendHdPhotos && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (9)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals(150, parsed.defaultVideoSpeedPercent);
+        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
         assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
         parsed.backgroundVideoPlayback = false;
         assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
@@ -309,5 +311,49 @@ public class PlaybackHooksTest {
 
         cfg.enabled = false;
         assertFalse(PlaybackHooks.shouldSuppressVoiceAutoAdvanceCleanup(cfg, true, true));
+    }
+
+    @Test
+    public void defaultVideoSpeedFormattingParsingAndEligibilityGuards() {
+        assertEquals(100, PlaybackConfig.sanitizeVideoSpeedPercent(0));
+        assertEquals(100, PlaybackConfig.sanitizeVideoSpeedPercent(-50));
+        assertEquals(25, PlaybackConfig.sanitizeVideoSpeedPercent(10));
+        assertEquals(300, PlaybackConfig.sanitizeVideoSpeedPercent(999));
+        assertEquals(1.5f, PlaybackConfig.videoSpeedFactor(150), 0.0001f);
+
+        assertEquals("1x", PlaybackConfig.formatSpeedPercent(100));
+        assertEquals("2x", PlaybackConfig.formatSpeedPercent(200));
+        assertEquals("1.5x", PlaybackConfig.formatSpeedPercent(150));
+        assertEquals("1.25x", PlaybackConfig.formatSpeedPercent(125));
+        assertEquals("0.5x", PlaybackConfig.formatSpeedPercent(50));
+        assertEquals("1.25", PlaybackConfig.formatSpeedEditText(125));
+        assertEquals("1", PlaybackConfig.formatSpeedEditText(100));
+
+        assertEquals(Integer.valueOf(150), PlaybackConfig.parseSpeedInputToPercent("1.5"));
+        assertEquals(Integer.valueOf(150), PlaybackConfig.parseSpeedInputToPercent("1,5x"));
+        assertEquals(Integer.valueOf(175), PlaybackConfig.parseSpeedInputToPercent("1.75X"));
+        assertEquals(Integer.valueOf(125), PlaybackConfig.parseSpeedInputToPercent("125%"));
+        assertEquals(Integer.valueOf(300), PlaybackConfig.parseSpeedInputToPercent("5.0"));
+        assertEquals(Integer.valueOf(25), PlaybackConfig.parseSpeedInputToPercent("0.1"));
+        assertNull(PlaybackConfig.parseSpeedInputToPercent(""));
+        assertNull(PlaybackConfig.parseSpeedInputToPercent("0"));
+        assertNull(PlaybackConfig.parseSpeedInputToPercent("-1.5"));
+        assertNull(PlaybackConfig.parseSpeedInputToPercent("abc"));
+
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(null, 1.0f));
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 1.0f));
+
+        cfg.enabled = true;
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 1.0f));
+
+        cfg.defaultVideoSpeedPercent = 150;
+        assertTrue(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 1.0f));
+        // Respect explicit per-video speed saved by Telegram
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 2.0f));
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 0.75f));
+
+        cfg.enabled = false;
+        assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 1.0f));
     }
 }

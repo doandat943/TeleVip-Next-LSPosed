@@ -16,7 +16,7 @@ public final class PlaybackSheet {
 
     private static final UiSheetSchema<PlaybackConfig.State> SCHEMA = UiSheetSchema
             .<PlaybackConfig.State>row(Keys.Playback, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
-            .keywords("playback voice audio lock screen muted video background screen off pause double tap skip seek volume key hd photo image quality music player")
+            .keywords("playback voice audio lock screen muted video speed rate background screen off pause double tap skip seek volume key hd photo image quality music player")
             .sheetHeight(0.88f, 640)
             .state(PlaybackConfig::loadCopy, PlaybackConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -34,6 +34,15 @@ public final class PlaybackSheet {
                             s -> s.keepVideosMutedOnVolumeKeys, (s, v) -> s.keepVideosMutedOnVolumeKeys = v)
                     .toggle("BackgroundVideo", Keys.PlaybackBackgroundVideo, Keys.PlaybackBackgroundVideoDesc,
                             s -> s.backgroundVideoPlayback, (s, v) -> s.backgroundVideoPlayback = v)
+                    .intValue("DefaultVideoSpeed", Keys.PlaybackDefaultVideoSpeed, Keys.PlaybackDefaultVideoSpeedHint,
+                            PlaybackConfig.MIN_VIDEO_SPEED_PERCENT, PlaybackConfig.MAX_VIDEO_SPEED_PERCENT,
+                            PlaybackConfig.VIDEO_SPEED_STEP_PERCENT,
+                            PlaybackConfig.VIDEO_SPEED_PERCENT_OPTIONS, true, true,
+                            PlaybackConfig::formatSpeedPercent,
+                            PlaybackConfig::formatSpeedEditText,
+                            PlaybackConfig::parseSpeedInputToPercent,
+                            s -> PlaybackConfig.sanitizeVideoSpeedPercent(s.defaultVideoSpeedPercent),
+                            (s, v) -> s.defaultVideoSpeedPercent = v)
                     .intValue("DoubleTapSkip", Keys.PlaybackDoubleTapSkip, Keys.PlaybackDoubleTapSkipHint,
                             PlaybackConfig.MIN_SKIP_SECONDS, PlaybackConfig.MAX_SKIP_SECONDS, 1,
                             PlaybackConfig.SKIP_SECOND_OPTIONS, true,

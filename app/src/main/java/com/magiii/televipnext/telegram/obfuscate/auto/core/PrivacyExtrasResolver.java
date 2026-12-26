@@ -740,6 +740,7 @@ public final class PrivacyExtrasResolver {
             }
             resolvePhotoViewerVideoPositionAndDuration(ctx, scanner, photoViewerDesc, resolvedVpDesc);
             resolvePhotoViewerMute(ctx, scanner, photoViewerDesc, resolvedVpDesc, resolvedVpSetMute);
+            resolvePhotoViewerVideoSpeed(ctx, scanner, photoViewerDesc, resolvedVpDesc);
         }
 
         // 7. ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
@@ -1789,6 +1790,102 @@ public final class PrivacyExtrasResolver {
         }
         if (updMuteMethod != null) {
             ctx.addMethod("PhotoViewer", "updateMuteButton", updMuteMethod);
+        }
+    }
+
+    private static void resolvePhotoViewerVideoSpeed(
+            MappingContext ctx,
+            DexScanner scanner,
+            String photoViewerDesc,
+            String resolvedVpDesc) {
+        String speedField = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "currentVideoSpeed")
+                ? "currentVideoSpeed" : null;
+        String onPhotoShowMethod = null;
+        String setMenuItemIconMethod = MappingContext.hasMethodNamed(scanner, photoViewerDesc, "setMenuItemIcon")
+                ? "setMenuItemIcon" : null;
+        String vpSetSpeedMethod = resolvedVpDesc != null
+                && MappingContext.hasMethodNamed(scanner, resolvedVpDesc, "setPlaybackSpeed")
+                ? "setPlaybackSpeed" : null;
+
+        DexScanner.MethodInfo chooseSpeedM = null;
+        DexScanner.MethodInfo onPhotoShowM = null;
+        for (DexScanner.MethodInfo pm : scanner.getMethods(photoViewerDesc)) {
+            if (pm.isStatic || !"V".equals(pm.returnDesc) || pm.codeOff == 0) continue;
+            if (!pm.usesString("playback_speed")) continue;
+            boolean hasFloatParam = false;
+            for (String pd : pm.paramDescs) {
+                if ("F".equals(pd)) {
+                    hasFloatParam = true;
+                    break;
+                }
+            }
+            if (hasFloatParam && pm.paramDescs.length <= 3) {
+                chooseSpeedM = pm;
+            } else if (pm.paramDescs.length >= 4) {
+                onPhotoShowM = pm;
+            }
+        }
+
+        if (onPhotoShowM != null) {
+            onPhotoShowMethod = onPhotoShowM.name;
+        } else if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "onPhotoShow")) {
+            onPhotoShowMethod = "onPhotoShow";
+        }
+
+        if (speedField == null && onPhotoShowM != null) {
+            DexScanner.FieldInfo written = scanner.findInstanceFieldWrittenAfterString(
+                    photoViewerDesc, onPhotoShowM.name, onPhotoShowM.paramDescs,
+                    "playback_speed", photoViewerDesc, "F", 80, false);
+            if (written != null) {
+                speedField = written.name;
+            }
+        }
+        if (speedField == null && chooseSpeedM != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    photoViewerDesc, chooseSpeedM.name, chooseSpeedM.paramDescs, photoViewerDesc)) {
+                if ("F".equals(rf.typeDesc)) {
+                    speedField = rf.name;
+                    break;
+                }
+            }
+        }
+
+        if (chooseSpeedM != null) {
+            if (vpSetSpeedMethod == null && resolvedVpDesc != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        photoViewerDesc, chooseSpeedM.name, chooseSpeedM.paramDescs, resolvedVpDesc)) {
+                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 1
+                            && "F".equals(ref.paramDescs[0])) {
+                        vpSetSpeedMethod = ref.name;
+                        break;
+                    }
+                }
+            }
+            if (setMenuItemIconMethod == null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        photoViewerDesc, chooseSpeedM.name, chooseSpeedM.paramDescs, photoViewerDesc)) {
+                    if ("V".equals(ref.returnDesc)
+                            && ((ref.paramDescs.length == 2
+                                    && "Z".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1]))
+                                || (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])))) {
+                        setMenuItemIconMethod = ref.name;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (speedField != null) {
+            ctx.addField("PhotoViewer", "currentVideoSpeed", speedField);
+        }
+        if (onPhotoShowMethod != null) {
+            ctx.addMethod("PhotoViewer", "onPhotoShow", onPhotoShowMethod);
+        }
+        if (setMenuItemIconMethod != null) {
+            ctx.addMethod("PhotoViewer", "setMenuItemIcon", setMenuItemIconMethod);
+        }
+        if (vpSetSpeedMethod != null) {
+            ctx.addMethod("VideoPlayer", "setPlaybackSpeed", vpSetSpeedMethod);
         }
     }
 
