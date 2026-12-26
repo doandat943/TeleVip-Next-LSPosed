@@ -349,11 +349,9 @@ public final class WelcomeSetupPreset {
             }
             if (changed > 0) {
                 syncExpandableParents();
-                if (!ConfigManager.isTeleVipPaused()) {
-                    FeatureHookBootstrapper.syncToggleableFeatures();
-                    for (PresetOption opt : model.getOptions()) {
-                        FeatureHookBootstrapper.refreshLiveUiForKey(opt.key);
-                    }
+                FeatureHookBootstrapper.syncToggleableFeatures();
+                for (PresetOption opt : model.getOptions()) {
+                    FeatureHookBootstrapper.refreshLiveUiForKey(opt.key);
                 }
             }
             return new ApplyResult(SetupMode.FRESH, changed);
@@ -371,11 +369,9 @@ public final class WelcomeSetupPreset {
                 ConfigManager.reconcileMutualExclusion(context);
                 syncExpandableParents();
             }
-            if (!ConfigManager.isTeleVipPaused()) {
-                FeatureHookBootstrapper.syncToggleableFeatures();
-                for (PresetOption opt : selected) {
-                    FeatureHookBootstrapper.refreshLiveUiForKey(opt.key);
-                }
+            FeatureHookBootstrapper.syncToggleableFeatures();
+            for (PresetOption opt : selected) {
+                FeatureHookBootstrapper.refreshLiveUiForKey(opt.key);
             }
         }
         return new ApplyResult(SetupMode.RECOMMENDED, changed);

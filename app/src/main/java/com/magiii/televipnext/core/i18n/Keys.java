@@ -687,7 +687,6 @@ public class Keys {
     public static final String BugReportModuleLabel = "BugReportModuleLabel";
     public static final String BugReportFrameworkLabel = "BugReportFrameworkLabel";
     public static final String BugReportHooksLabel = "BugReportHooksLabel";
-    public static final String BugReportHooksSafeMode = "BugReportHooksSafeMode";
     public static final String BugReportHooksOkCount = "BugReportHooksOkCount";
     public static final String BugReportHooksFailedCount = "BugReportHooksFailedCount";
     public static final String BugReportHooksNotInit = "BugReportHooksNotInit";
@@ -1913,14 +1912,6 @@ public class Keys {
     public static final String HideModuleEntryConfirmMessage = "HideModuleEntryConfirmMessage";
     public static final String HideModuleEntryConfirmEnable = "HideModuleEntryConfirmEnable";
     public static final String ProxyPauseOnVpn = "ProxyPauseOnVpn";
-    public static final String PauseTeleVipHooks = "PauseTeleVipHooks";
-    public static final String SafeModeActiveTitle = "SafeModeActiveTitle";
-    public static final String SafeModeActiveDesc = "SafeModeActiveDesc";
-    public static final String SafeModeDisableRestartBtn = "SafeModeDisableRestartBtn";
-    public static final String SafeModeBadge = "SafeModeBadge";
-    public static final String SafeModeConfirmTitle = "SafeModeConfirmTitle";
-    public static final String SafeModeConfirmMessage = "SafeModeConfirmMessage";
-    public static final String SafeModeConfirmEnable = "SafeModeConfirmEnable";
 
     // Atmosphere, AMOLED Black & Premium Clutter
     public static final String DesignAtmosphereTitleHat = "DesignAtmosphereTitleHat";
@@ -2199,8 +2190,6 @@ public class Keys {
     public static final String LauncherSubtitle = "LauncherSubtitle";
     public static final String LauncherInstalledClients = "LauncherInstalledClients";
     public static final String LauncherOpenSettingsBtn = "LauncherOpenSettingsBtn";
-    public static final String LauncherSafeModeBtn = "LauncherSafeModeBtn";
-    public static final String LauncherNormalModeBtn = "LauncherNormalModeBtn";
     public static final String LauncherNoClientsTitle = "LauncherNoClientsTitle";
     public static final String LauncherNoClientsDesc = "LauncherNoClientsDesc";
     public static final String LauncherShowIconTitle = "LauncherShowIconTitle";
@@ -2209,8 +2198,6 @@ public class Keys {
     public static final String LauncherHideIconConfirmMsg = "LauncherHideIconConfirmMsg";
     public static final String LauncherLspTip = "LauncherLspTip";
     public static final String LauncherLaunchFailed = "LauncherLaunchFailed";
-    public static final String LauncherSafeModeEnabledToast = "LauncherSafeModeEnabledToast";
-    public static final String LauncherSafeModeDisabledToast = "LauncherSafeModeDisabledToast";
     public static final String ShowProfilePeerInfo = "ShowProfilePeerInfo";
     public static final String ShowProfilePeerInfoDesc = "ShowProfilePeerInfoDesc";
     public static final String ObservedLastSeen = "ObservedLastSeen";
@@ -2238,8 +2225,6 @@ public class Keys {
     public static final String BubbleTranslateDeepTitle = "BubbleTranslateDeepTitle";
     public static final String BubbleTranslateEnabledToast = "BubbleTranslateEnabledToast";
     public static final String BubbleTranslateDisabledToast = "BubbleTranslateDisabledToast";
-    public static final String LauncherReportBugSafeBtn = "LauncherReportBugSafeBtn";
-    public static final String LauncherReportBugOpeningToast = "LauncherReportBugOpeningToast";
     public static final String AiToolsDiscovered = "AiToolsDiscovered";
     public static final String AiToolsNoneReturned = "AiToolsNoneReturned";
     public static final String AiToolsDiscoveryFailed = "AiToolsDiscoveryFailed";

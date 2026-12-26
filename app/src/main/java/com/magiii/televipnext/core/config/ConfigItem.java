@@ -288,7 +288,6 @@ public class ConfigItem {
     }
 
     public void run() {
-        if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();
     }
 }

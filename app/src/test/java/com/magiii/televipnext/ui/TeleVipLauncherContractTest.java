@@ -15,25 +15,15 @@ public class TeleVipLauncherContractTest {
     public void parseActionAcceptsExactActionsAndRejectsInvalidInputs() {
         assertEquals(TeleVipLauncherContract.Action.OPEN_SETTINGS,
                 TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_OPEN_SETTINGS));
-        assertEquals(TeleVipLauncherContract.Action.ENABLE_SAFE_MODE,
-                TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_ENABLE_SAFE_MODE));
-        assertEquals(TeleVipLauncherContract.Action.DISABLE_SAFE_MODE,
-                TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_DISABLE_SAFE_MODE));
         assertEquals(TeleVipLauncherContract.Action.OPEN_BUG_REPORT,
                 TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_OPEN_BUG_REPORT));
 
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction(null));
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction(""));
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction("OPEN_SETTINGS"));
+        assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction("enable_safe_mode"));
+        assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction("disable_safe_mode"));
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction("factory_reset"));
-    }
-
-    @Test
-    public void requiresColdRestartReflectsProcessStartupPauseState() {
-        assertTrue(TeleVipLauncherContract.requiresColdRestartForSafeModeChange(false, true));
-        assertTrue(TeleVipLauncherContract.requiresColdRestartForSafeModeChange(true, false));
-        assertFalse(TeleVipLauncherContract.requiresColdRestartForSafeModeChange(true, true));
-        assertFalse(TeleVipLauncherContract.requiresColdRestartForSafeModeChange(false, false));
     }
 
     @Test

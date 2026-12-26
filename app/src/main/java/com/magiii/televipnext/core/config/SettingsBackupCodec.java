@@ -286,7 +286,6 @@ public final class SettingsBackupCodec {
         keys.add(Keys.HidePrompts);
         keys.add(Keys.LocalPremiumGroup);
         keys.add(Keys.HideModuleEntry);
-        keys.add(Keys.PauseTeleVipHooks);
         keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);
         keys.add(Keys.TranslatorOutgoingData);
         keys.add(Keys.MessageFilters);

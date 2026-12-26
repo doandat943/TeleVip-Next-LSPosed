@@ -328,8 +328,7 @@ public class BugReportDiagnosticsTest {
                 "LSPosed v1.10.2 · API 101",
                 "4m 10s",
                 "org.telegram.messenger",
-                true,
-                "Safe Mode ON (hooks paused)",
+                "48/49 OK (1 failed)",
                 Collections.singletonList("LiquidGlass"),
                 "Telegram",
                 "org.telegram.messenger",
@@ -368,7 +367,7 @@ public class BugReportDiagnosticsTest {
         assertTrue(txt.contains("Module    : v1.5.2-dev (22 · abc123)\n"));
         assertTrue(txt.contains("Framework : LSPosed v1.10.2 · API 101"));
         assertTrue(txt.contains("Uptime    : 4m 10s"));
-        assertTrue(txt.contains("SafeMode  : ON (hooks paused)"));
+        assertTrue(txt.contains("Hooks     : 48/49 OK (1 failed)"));
         assertTrue(txt.contains("Device    : Google Pixel 8"));
         assertTrue(txt.contains("Wallpaper : Chat=gradient"));
         assertTrue(txt.contains("AI        : Ready=true"));
@@ -378,7 +377,7 @@ public class BugReportDiagnosticsTest {
         String cap = DiagnosticReportBuilder.buildAttachmentCaption(full, meta, true, true);
         assertTrue(cap.contains("[TVN-1234ABCD]"));
         assertTrue(cap.contains("Device: Google Pixel 8"));
-        assertTrue(cap.contains("SAFE MODE ON"));
+        assertTrue(cap.contains("Hooks: 48/49 OK (1 failed)"));
     }
 
     @Test

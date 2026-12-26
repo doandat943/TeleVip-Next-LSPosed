@@ -572,9 +572,7 @@ public final class BugReportSheet {
             if (frameworkValueTv != null) frameworkValueTv.setText(frameworkValue);
             if (hooksValueTv != null) {
                 hooksValueTv.setText(hooksValue);
-                if (snap.safeModeActive) {
-                    hooksValueTv.setTextColor(p.tokens.warningOrange);
-                } else if (!snap.failedHooks.isEmpty()) {
+                if (!snap.failedHooks.isEmpty()) {
                     hooksValueTv.setTextColor(p.tokens.dangerRed);
                 } else {
                     hooksValueTv.setTextColor(p.textPrimary);
@@ -750,9 +748,6 @@ public final class BugReportSheet {
 
     private String formatHooksStatusUi(DiagnosticReportBuilder.EnvironmentSnapshot snap) {
         FeatureHookBootstrapper.HookHealthSnapshot health = FeatureHookBootstrapper.getHookHealthSnapshot();
-        if (snap.safeModeActive || health.safeModePaused) {
-            return Translator.get(Keys.BugReportHooksSafeMode);
-        }
         if (health.totalAttempted <= 0) {
             return snap.hooksSummary.isEmpty() ? Translator.get(Keys.BugReportHooksNotInit) : snap.hooksSummary;
         }

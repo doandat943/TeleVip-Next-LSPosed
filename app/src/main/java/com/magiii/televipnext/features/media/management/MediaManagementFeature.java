@@ -15,7 +15,6 @@ public final class MediaManagementFeature {
     private MediaManagementFeature() {}
 
     public static boolean isEnabled() {
-        if (ConfigManager.isTeleVipPaused()) return false;
         if (ConfigManager.mediaManagement != null) {
             return ConfigManager.mediaManagement.isEnable();
         }

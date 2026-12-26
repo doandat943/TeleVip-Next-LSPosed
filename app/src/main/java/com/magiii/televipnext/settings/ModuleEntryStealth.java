@@ -9,7 +9,6 @@ import android.view.ViewConfiguration;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.MainThread;
@@ -35,13 +34,8 @@ public final class ModuleEntryStealth {
 
     /**
      * Returns {@code true} when TeleVip Next menu entries should be concealed across Telegram UI.
-     * Always returns {@code false} while Safe Mode ({@code PauseTeleVipHooks}) is active so users
-     * (especially on standalone builds without a separate launcher app) can never lock themselves out.
      */
     public static boolean isHidden() {
-        if (FeatureHookBootstrapper.isTeleVipPaused()) {
-            return false;
-        }
         ConfigItem item = ConfigManager.hideModuleEntry;
         if (item != null) {
             return item.isEnable();

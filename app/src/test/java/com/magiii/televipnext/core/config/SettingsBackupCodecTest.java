@@ -418,7 +418,6 @@ public class SettingsBackupCodecTest {
         src.put(Keys.AutoForwardData, "{\"enabled\":true,\"rules\":[{\"id\":\"r1\",\"sourceDialogId\":-100111,\"sourceTitle\":\"Private Src\",\"targetDialogId\":-100222,\"targetTitle\":\"Private Dst\"}]}");
         src.put(Keys.ClearUrlsCustomRules, "{\"rules\":[\"utm_test\"]}");
         src.put(Keys.TranslatorOutgoingData, "{\"12345\":{\"auto\":true,\"lang\":\"es\"}}");
-        src.put(Keys.PauseTeleVipHooks, true);
         src.put(Keys.AutoReply, true);
         src.put(Keys.AutoReplyData, "{\"enabled\":true,\"replyText\":\"AFK\",\"excludedChats\":[{\"id\":999,\"title\":\"Boss\"}]}");
 
@@ -426,7 +425,6 @@ public class SettingsBackupCodecTest {
         SettingsBackupCodec.ExportOutcome safe = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
         assertFalse(safe.json.contains("deadbeef_secret_hash_1234"));
         assertFalse(safe.json.contains(Keys.TranslatorOutgoingData));
-        assertFalse(safe.json.contains(Keys.PauseTeleVipHooks));
         assertFalse(safe.json.contains("Private Src"));
         assertFalse(safe.json.contains("Boss"));
         SettingsBackupCodec.ParseResult parsedSafe = SettingsBackupCodec.parseFromJson(safe.json);
@@ -435,7 +433,6 @@ public class SettingsBackupCodecTest {
         assertEquals("{\"enabled\":true,\"rules\":[]}", parsedSafe.flatSettings.get(Keys.AutoForwardData));
         assertEquals("{\"rules\":[\"utm_test\"]}", parsedSafe.flatSettings.get(Keys.ClearUrlsCustomRules));
         assertNull(parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
-        assertNull(parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoReply));
 
         PrivacyShieldConfig.State exportedSafePs = GSON.fromJson(
@@ -471,7 +468,6 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoForwardData));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ClearUrlsCustomRules));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.TranslatorOutgoingData));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.PauseTeleVipHooks));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
     }
 

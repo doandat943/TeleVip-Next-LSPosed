@@ -1,6 +1,5 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -16,7 +15,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -26,69 +24,13 @@ import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.settings.SettingsScreenSchema;
-import com.magiii.televipnext.ui.RestartTrampolineActivity;
 
 /**
- * Unified schema-driven builder for all top-level Settings entry cards and the Safe Mode banner.
+ * Unified schema-driven builder for all top-level Settings entry cards.
  */
 final class SettingsEntryCardBuilder {
 
     private SettingsEntryCardBuilder() {}
-
-    static LinearLayout buildSafeModeWarningBanner(SettingsActivity host, UiDesign.Palette p) {
-        Typeface mediumTf = AndroidHelpers.mediumTypeface();
-        LinearLayout card = new LinearLayout(host.context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(14));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(host.dp(p.cardRadiusDp));
-        bg.setColor(p.restartBadgeBg);
-        bg.setStroke(Math.max(1, host.dp(1f)), p.restartBadgeBorder);
-        card.setBackground(bg);
-
-        TextView titleTv = new TextView(host.context);
-        titleTv.setText(Translator.get(Keys.SafeModeActiveTitle));
-        titleTv.setTextColor(p.restartBadgeText);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setTypeface(mediumTf);
-        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        card.addView(titleTv);
-
-        TextView descTv = new TextView(host.context);
-        descTv.setText(Translator.get(Keys.SafeModeActiveDesc));
-        descTv.setTextColor(p.textSecondary);
-        descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        descTv.setLineSpacing(host.dp(2f), 1.0f);
-        descTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        descLp.topMargin = host.dp(4);
-        card.addView(descTv, descLp);
-
-        TextView btn = new TextView(host.context);
-        btn.setText(Translator.get(Keys.SafeModeDisableRestartBtn));
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        btn.setTypeface(mediumTf);
-        btn.setGravity(Gravity.CENTER);
-        btn.setPadding(host.dp(14), host.dp(9), host.dp(14), host.dp(9));
-        int fillColor = ContrastGuard.ensureContrast(p.tokens.warningOrange, Color.WHITE, ContrastGuard.MIN_TEXT_CONTRAST);
-        btn.setTextColor(ContrastGuard.bestOnColor(fillColor));
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(fillColor);
-        btnBg.setCornerRadius(host.dp(12));
-        btn.setBackground(btnBg);
-        btn.setOnClickListener(v -> {
-            ConfigManager.setPauseTeleVipHooksEnabled(false);
-            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
-        });
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        btnLp.topMargin = host.dp(10);
-        card.addView(btn, btnLp);
-        return card;
-    }
 
     /**
      * Builds any schema-declared {@link SettingsScreenSchema.EntryCardBlock} through one shared

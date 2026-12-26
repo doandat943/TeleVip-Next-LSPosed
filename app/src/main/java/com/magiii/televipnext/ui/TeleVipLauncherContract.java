@@ -7,15 +7,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Pure-Java contract defining launcher intents, client sorting, and Safe Mode restart rules
- * shared between {@link TeleVipLauncherActivity} (module APK) and {@code HookEntry} (host process).
+ * Pure-Java contract defining launcher intents and client sorting shared between
+ * {@link TeleVipLauncherActivity} (module APK) and {@code HookEntry} (host process).
  */
 public final class TeleVipLauncherContract {
 
     public static final String EXTRA_ACTION = "com.magiii.televipnext.EXTRA_LAUNCHER_ACTION";
     public static final String ACTION_OPEN_SETTINGS = "open_settings";
-    public static final String ACTION_ENABLE_SAFE_MODE = "enable_safe_mode";
-    public static final String ACTION_DISABLE_SAFE_MODE = "disable_safe_mode";
     public static final String ACTION_OPEN_BUG_REPORT = "open_bug_report";
     public static final String LAUNCHER_ALIAS_CLASS = "com.magiii.televipnext.ui.TeleVipLauncherAlias";
     public static final int COMPONENT_STATE_ENABLED = 1;
@@ -23,8 +21,6 @@ public final class TeleVipLauncherContract {
     public enum Action {
         NONE,
         OPEN_SETTINGS,
-        ENABLE_SAFE_MODE,
-        DISABLE_SAFE_MODE,
         OPEN_BUG_REPORT
     }
 
@@ -55,20 +51,10 @@ public final class TeleVipLauncherContract {
         if (ACTION_OPEN_SETTINGS.equals(raw)) {
             return Action.OPEN_SETTINGS;
         }
-        if (ACTION_ENABLE_SAFE_MODE.equals(raw)) {
-            return Action.ENABLE_SAFE_MODE;
-        }
-        if (ACTION_DISABLE_SAFE_MODE.equals(raw)) {
-            return Action.DISABLE_SAFE_MODE;
-        }
         if (ACTION_OPEN_BUG_REPORT.equals(raw)) {
             return Action.OPEN_BUG_REPORT;
         }
         return Action.NONE;
-    }
-
-    public static boolean requiresColdRestartForSafeModeChange(boolean processStartedPaused, boolean targetPaused) {
-        return processStartedPaused != targetPaused;
     }
 
     public static boolean isLauncherAliasEnabled(int componentEnabledSetting) {

@@ -148,12 +148,9 @@ public final class SettingsBackupManager {
         safeRun(TranslatorConfig::reloadFromPrefs);
         safeRun(Translator::reloadFromPrefs);
 
-        // Rebuilds ConfigItems & invokes FeatureHookBootstrapper.readFeature() (which honors Safe Mode)
+        // Rebuilds ConfigItems & invokes FeatureHookBootstrapper.readFeature()
         safeRun(ConfigManager::load);
-
-        if (!ConfigManager.isTeleVipPaused()) {
-            safeRun(FeatureHookBootstrapper::refreshAllLiveUi);
-        }
+        safeRun(FeatureHookBootstrapper::refreshAllLiveUi);
     }
 
     private static void safeRun(Runnable r) {

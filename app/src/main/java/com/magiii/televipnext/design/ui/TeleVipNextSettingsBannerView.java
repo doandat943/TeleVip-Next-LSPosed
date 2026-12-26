@@ -145,8 +145,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         boolean rtl = LocaleController.isRTL() || Translator.isRtl();
         DesignConfig.State cfg = DesignConfig.getState();
         AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
-        boolean safeMode = ConfigPreferences.isInitialized()
-                && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
 
         UiDesign.Palette p = UiDesign.Palette.of(light);
         int cardBase = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(cfg, p.tokens, light);
@@ -154,7 +152,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         String sig = DesignConfig.getVersion()
                 + "|" + light
                 + "|" + rtl
-                + "|" + safeMode
                 + "|" + flatFullWidth
                 + "|" + activePack.id
                 + "|" + Translator.getCurrentLangCode()
@@ -259,22 +256,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         chevIv.setImageDrawable(UiVectorIcons.chevronRight(p.textSecondary, rtl));
         chevIv.setAlpha(0.38f);
 
-        TextView safePill = null;
-        if (safeMode) {
-            safePill = new TextView(ctx);
-            safePill.setText(Translator.get(Keys.SafeModeBadge));
-            safePill.setTextColor(p.restartBadgeText);
-            safePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            safePill.setTypeface(mediumTf);
-            safePill.setSingleLine(true);
-            safePill.setPadding(dp(8), dp(3), dp(8), dp(3));
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setColor(p.restartBadgeBg);
-            pillBg.setStroke(Math.max(1, dp(0.75f)), p.restartBadgeBorder);
-            pillBg.setCornerRadius(dp(99));
-            safePill.setBackground(pillBg);
-        }
-
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(15), dp(15));
@@ -283,12 +264,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             chevLp.rightMargin = dp(8);
             badgeLp.leftMargin = dp(16);
             infoRow.addView(chevIv, chevLp);
-            if (safePill != null) {
-                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                spLp.rightMargin = dp(6);
-                infoRow.addView(safePill, spLp);
-            }
             infoRow.addView(titleTv, textLp);
             infoRow.addView(emblemBadge, badgeLp);
         } else {
@@ -296,12 +271,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             chevLp.leftMargin = dp(8);
             infoRow.addView(emblemBadge, badgeLp);
             infoRow.addView(titleTv, textLp);
-            if (safePill != null) {
-                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                spLp.leftMargin = dp(8);
-                infoRow.addView(safePill, spLp);
-            }
             infoRow.addView(chevIv, chevLp);
         }
 

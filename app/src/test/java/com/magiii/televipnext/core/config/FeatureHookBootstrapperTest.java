@@ -19,14 +19,12 @@ import static org.junit.Assert.assertTrue;
 
 public class FeatureHookBootstrapperTest {
 
-    private ConfigItem savedPauseItem;
     private List<ConfigItem> savedItems;
     private ConfigItem savedHideSeen;
     private ConfigPreferencesTest.InMemorySharedPreferences prefs;
 
     @Before
     public void setUp() {
-        savedPauseItem = ConfigManager.pauseTeleVipHooks;
         savedItems = ConfigManager.getItems();
         savedHideSeen = ConfigManager.hideSeen;
         prefs = new ConfigPreferencesTest.InMemorySharedPreferences();
@@ -36,45 +34,10 @@ public class FeatureHookBootstrapperTest {
 
     @After
     public void tearDown() {
-        ConfigManager.pauseTeleVipHooks = savedPauseItem;
         ConfigManager.setItemsForTests(savedItems);
         ConfigManager.hideSeen = savedHideSeen;
         LocalHiddenMessagesStore.resetForTests();
         ConfigPreferences.setSharedPreferencesForTests(null);
-    }
-
-    @Test
-    public void isTeleVipPausedReadsItemOrPrefsFallback() {
-        ConfigManager.pauseTeleVipHooks = null;
-        prefs.data.put(Keys.PauseTeleVipHooks, false);
-        assertFalse(FeatureHookBootstrapper.isTeleVipPaused());
-
-        prefs.data.put(Keys.PauseTeleVipHooks, true);
-        assertTrue(FeatureHookBootstrapper.isTeleVipPaused());
-
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
-        assertFalse(FeatureHookBootstrapper.isTeleVipPaused());
-
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true, null);
-        assertTrue(FeatureHookBootstrapper.isTeleVipPaused());
-    }
-
-    @Test
-    public void safeModeSkipsReadFeatureAndSyncToggleableFeatures() {
-        AtomicInteger runs = new AtomicInteger(0);
-        ConfigItem switchItem = new ConfigItem(ConfigItem.SWITCH, "testFeature", true, runs::incrementAndGet);
-        ConfigManager.setItemsForTests(Collections.singletonList(switchItem));
-
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true, null);
-        FeatureHookBootstrapper.readFeature();
-        FeatureHookBootstrapper.syncToggleableFeatures();
-        switchItem.run();
-        assertEquals(0, runs.get());
-
-        // When Safe Mode is OFF, direct item execution works
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
-        switchItem.run();
-        assertEquals(1, runs.get());
     }
 
     @Test
@@ -104,7 +67,6 @@ public class FeatureHookBootstrapperTest {
         ConfigItem pk1 = new ConfigItem(ConfigItem.PICKER, "testPickerOn", false, pickerOn::incrementAndGet);
         ConfigItem pk2 = new ConfigItem(ConfigItem.PICKER, "testPickerOff", false, pickerOff::incrementAndGet);
 
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
         ConfigManager.setItemsForTests(Arrays.asList(sw1, sw2, exp, modOn, modOff, modNull, pk1, pk2));
 
         FeatureHookBootstrapper.syncToggleableFeatures();
@@ -129,7 +91,6 @@ public class FeatureHookBootstrapperTest {
 
     @Test
     public void syncToggleableFeaturesBootsLocalHiddenFeedHooksWithoutEnablingMessageFilters() {
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
         ConfigManager.setItemsForTests(Collections.emptyList());
         prefs.data.put(Keys.MessageFilters, false);
 

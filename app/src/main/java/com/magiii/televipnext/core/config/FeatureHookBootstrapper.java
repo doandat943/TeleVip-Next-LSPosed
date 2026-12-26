@@ -38,19 +38,17 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Bootstraps TeleVip Next feature hooks cleanly (honoring Safe Mode / {@code PauseTeleVipHooks})
- * and dispatches unified live-UI refreshes through {@link CoreFeatureCatalog} / {@link FeatureRegistry}.
+ * Bootstraps TeleVip Next feature hooks cleanly and dispatches unified live-UI refreshes through
+ * {@link CoreFeatureCatalog} / {@link FeatureRegistry}.
  */
 public final class FeatureHookBootstrapper {
 
     public static final class HookHealthSnapshot {
-        public final boolean safeModePaused;
         public final int totalAttempted;
         public final int succeededCount;
         public final List<String> failedTags;
 
-        public HookHealthSnapshot(boolean safeModePaused, int totalAttempted, int succeededCount, List<String> failedTags) {
-            this.safeModePaused = safeModePaused;
+        public HookHealthSnapshot(int totalAttempted, int succeededCount, List<String> failedTags) {
             this.totalAttempted = totalAttempted;
             this.succeededCount = succeededCount;
             this.failedTags = failedTags != null
@@ -59,9 +57,6 @@ public final class FeatureHookBootstrapper {
         }
 
         public String formatSummary() {
-            if (safeModePaused) {
-                return "Safe Mode ON (hooks paused)";
-            }
             if (totalAttempted <= 0) {
                 return "Not initialized";
             }
@@ -81,7 +76,6 @@ public final class FeatureHookBootstrapper {
     private FeatureHookBootstrapper() {}
 
     public static HookHealthSnapshot getHookHealthSnapshot() {
-        boolean paused = isTeleVipPaused();
         int total = HOOK_OUTCOMES.size();
         int ok = 0;
         List<String> failed = new ArrayList<>();
@@ -93,16 +87,7 @@ public final class FeatureHookBootstrapper {
             }
         }
         Collections.sort(failed);
-        return new HookHealthSnapshot(paused, total, ok, failed);
-    }
-
-    public static boolean isTeleVipPaused() {
-        ConfigItem pauseItem = ConfigManager.pauseTeleVipHooks;
-        if (pauseItem != null) {
-            return pauseItem.isEnable();
-        }
-        return ConfigPreferences.isInitialized()
-                && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
+        return new HookHealthSnapshot(total, ok, failed);
     }
 
     private static void ensureHooked(String tag, Runnable action) {
@@ -119,11 +104,6 @@ public final class FeatureHookBootstrapper {
     }
 
     public static void readFeature() {
-        if (isTeleVipPaused()) {
-            Logger.w("TeleVip Next: Safe Mode (PauseTeleVipHooks) is ON — skipping all feature hooks");
-            DiagnosticLogBuffer.recordBreadcrumbDefault("Hooks", "Safe Mode ON — skipped hooks");
-            return;
-        }
         if (!baseHooksInstalled) {
             baseHooksInstalled = true;
             ensureHooked("ActiveDialogsTracker", ActiveDialogsTracker::ensureInitialized);
@@ -160,7 +140,7 @@ public final class FeatureHookBootstrapper {
     }
 
     private static void syncAiHooks() {
-        if (aiHooksInstalled || isTeleVipPaused() || !AiConfig.isConfigured()) {
+        if (aiHooksInstalled || !AiConfig.isConfigured()) {
             return;
         }
         aiHooksInstalled = true;
@@ -171,9 +151,6 @@ public final class FeatureHookBootstrapper {
     }
 
     public static void syncToggleableFeatures() {
-        if (isTeleVipPaused()) {
-            return;
-        }
         for (ConfigItem item : ConfigManager.getItems()) {
             if (item == null) continue;
             if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {

@@ -17,23 +17,20 @@ public class ModuleEntryStealthTest {
     @Before
     public void setUp() {
         ModuleEntryStealth.resetTapStateForTests();
-        ConfigManager.pauseTeleVipHooks = null;
         ConfigManager.hideModuleEntry = null;
     }
 
     @After
     public void tearDown() {
-        ConfigManager.pauseTeleVipHooks = null;
         ConfigManager.hideModuleEntry = null;
     }
 
     @Test
-    public void safeModeForcesModuleEntryVisibleEvenWhenStealthEnabled() {
+    public void isHiddenReflectsHideModuleEntrySwitch() {
         ConfigManager.hideModuleEntry = new ConfigItem(ConfigItem.SWITCH, Keys.HideModuleEntry, true, null);
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
         assertTrue(ModuleEntryStealth.isHidden());
 
-        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true, null);
+        ConfigManager.hideModuleEntry = new ConfigItem(ConfigItem.SWITCH, Keys.HideModuleEntry, false, null);
         assertFalse(ModuleEntryStealth.isHidden());
     }
 

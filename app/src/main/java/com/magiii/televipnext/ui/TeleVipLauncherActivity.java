@@ -370,32 +370,10 @@ public class TeleVipLauncherActivity extends Activity {
         primaryBtn.setOnClickListener(v -> launchClient(entry, title, TeleVipLauncherContract.ACTION_OPEN_SETTINGS));
         card.addView(primaryBtn, marginLp(0, dp(12), 0, 0));
 
-        LinearLayout recoveryRow = new LinearLayout(this);
-        recoveryRow.setOrientation(LinearLayout.HORIZONTAL);
-
-        TextView safeBtn = UiSheetComponents.createActionButton(
-                this, palette, mediumTf,
-                Translator.get(Keys.LauncherSafeModeBtn),
-                UiSheetComponents.BUTTON_WARNING);
-        safeBtn.setOnClickListener(v -> launchClient(entry, title, TeleVipLauncherContract.ACTION_ENABLE_SAFE_MODE));
-
-        TextView exitSafeBtn = UiSheetComponents.createActionButton(
-                this, palette, mediumTf,
-                Translator.get(Keys.LauncherNormalModeBtn),
-                UiSheetComponents.BUTTON_SECONDARY);
-        exitSafeBtn.setOnClickListener(v -> launchClient(entry, title, TeleVipLauncherContract.ACTION_DISABLE_SAFE_MODE));
-
-        LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfLp1.setMarginEnd(dp(8));
-        LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        recoveryRow.addView(safeBtn, halfLp1);
-        recoveryRow.addView(exitSafeBtn, halfLp2);
-        card.addView(recoveryRow, marginLp(0, dp(8), 0, 0));
-
         TextView bugReportBtn = UiSheetComponents.createActionButton(
                 this, palette, mediumTf,
-                Translator.get(Keys.LauncherReportBugSafeBtn),
-                UiSheetComponents.BUTTON_WARNING);
+                Translator.get(Keys.BugReport),
+                UiSheetComponents.BUTTON_SECONDARY);
         bugReportBtn.setOnClickListener(v -> launchClient(entry, title, TeleVipLauncherContract.ACTION_OPEN_BUG_REPORT));
         card.addView(bugReportBtn, marginLp(0, dp(8), 0, 0));
 

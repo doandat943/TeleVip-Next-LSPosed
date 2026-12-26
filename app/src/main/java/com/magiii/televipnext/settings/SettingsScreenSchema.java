@@ -334,12 +334,7 @@ public final class SettingsScreenSchema {
                 section(Keys.SystemFixesSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.HidePrompts),
-                                RowSpec.toggle(Keys.FixTLError),
-                                RowSpec.toggle(Keys.PauseTeleVipHooks).confirmBeforeEnable(
-                                        Keys.SafeModeConfirmTitle,
-                                        Keys.SafeModeConfirmMessage,
-                                        Keys.SafeModeConfirmEnable,
-                                        true)
+                                RowSpec.toggle(Keys.FixTLError)
                         ))
         ));
 

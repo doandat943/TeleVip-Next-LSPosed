@@ -222,16 +222,6 @@ public class ConfigManager {
     public static volatile ConfigItem unlimitedPinnedChats;
 
     // Tab 3 — Tools: System & Fixes
-    public static volatile ConfigItem pauseTeleVipHooks;
-
-    public static void setPauseTeleVipHooksEnabled(boolean enabled) {
-        ConfigItem item = pauseTeleVipHooks;
-        if (item != null) {
-            item.setEnable(enabled);
-        } else if (ConfigPreferences.isInitialized()) {
-            ConfigPreferences.putBoolean(Keys.PauseTeleVipHooks, enabled);
-        }
-    }
     public static volatile ConfigItem hidePrompts;
     public static volatile ConfigItem hideUpdateApp;
     public static volatile ConfigItem suppressLanguagePopup;
@@ -660,10 +650,6 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
         built.add(fixTLError);
 
-        pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
-                ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
-        built.add(pauseTeleVipHooks);
-
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)
         if (!ConfigPreferences.contains(Keys.AutoUpdateCheck)) {
             ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, true);
@@ -788,10 +774,6 @@ public class ConfigManager {
                 indexConfigItem(map, child);
             }
         }
-    }
-
-    public static boolean isTeleVipPaused() {
-        return FeatureHookBootstrapper.isTeleVipPaused();
     }
 
     public static void readFeature() {

@@ -1305,12 +1305,6 @@ public class SettingsActivity {
         int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
         int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
 
-        if (FeatureHookBootstrapper.isTeleVipPaused()) {
-            pageCol.addView(
-                    SettingsEntryCardBuilder.buildSafeModeWarningBanner(this, p),
-                    marginLp(hMargin, 0, hMargin, bMargin));
-        }
-
         String tabTitle = getTabTitle(tabIndex);
         for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
             if (tab.tabIndex != tabIndex) continue;

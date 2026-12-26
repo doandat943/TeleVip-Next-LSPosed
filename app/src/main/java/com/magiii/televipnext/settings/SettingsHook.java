@@ -339,9 +339,6 @@ public class SettingsHook {
 
                                 Object uItem = null;
                                 try {
-                                    String safeSub = (ConfigPreferences.isInitialized()
-                                            && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks))
-                                            ? Translator.get(Keys.SafeModeBadge) : null;
                                     String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
                                     int iconArg = android.R.color.transparent;
                                     Method m7 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
@@ -349,7 +346,7 @@ public class SettingsHook {
                                             CharSequence.class, CharSequence.class, CharSequence.class);
                                     if (m7 != null) {
                                         uItem = m7.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                entryTitle, safeSub, null);
+                                                entryTitle, null, null);
                                     }
                                 } catch (Throwable t) {
                                     Logger.e(t);
@@ -1122,15 +1119,10 @@ public class SettingsHook {
                             int insertIdx = computeDrawerInsertIndex(items, itemIdField);
                             if (insertIdx < 0) return;
 
-                            boolean safeMode = ConfigPreferences.isInitialized()
-                                    && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
-                            String drawerLabel = safeMode
-                                    ? "TeleVip Next (" + Translator.get(Keys.SafeModeBadge) + ")"
-                                    : "TeleVip Next";
                             Object newItem = createDrawerItem(
                                     itemClass,
                                     TELEVIPNEXT_ITEM_ID,
-                                    formatEntryTitle(drawerLabel, LocaleController.isRTL()),
+                                    formatEntryTitle("TeleVip Next", LocaleController.isRTL()),
                                     TelegramDrawableResolver.getIconSettings(),
                                     itemIdField);
                             if (newItem == null) return;

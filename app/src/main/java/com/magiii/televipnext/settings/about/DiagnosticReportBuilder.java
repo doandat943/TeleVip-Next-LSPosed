@@ -135,7 +135,6 @@ public final class DiagnosticReportBuilder {
         public final String xposedBackend;
         public final String uptimeSummary;
         public final String processName;
-        public final boolean safeModeActive;
         public final String hooksSummary;
         public final List<String> failedHooks;
         public final String clientName;
@@ -213,7 +212,7 @@ public final class DiagnosticReportBuilder {
                 List<String> breadcrumbs,
                 List<String> recentLogs,
                 List<String> mappingMisses) {
-            this(moduleVersion, xposedBackend, uptimeSummary, "", false, "",
+            this(moduleVersion, xposedBackend, uptimeSummary, "", "",
                     Collections.emptyList(), clientName, clientPackage, clientVersion,
                     clientCompatSummary, mappingSummary, "", "", androidVersion, abi,
                     memorySummary, displaySummary, uiSummary, "", "", uiLanguage,
@@ -226,7 +225,6 @@ public final class DiagnosticReportBuilder {
                 String xposedBackend,
                 String uptimeSummary,
                 String processName,
-                boolean safeModeActive,
                 String hooksSummary,
                 List<String> failedHooks,
                 String clientName,
@@ -257,7 +255,6 @@ public final class DiagnosticReportBuilder {
             this.xposedBackend = safe(xposedBackend);
             this.uptimeSummary = safe(uptimeSummary);
             this.processName = safe(processName);
-            this.safeModeActive = safeModeActive;
             this.hooksSummary = safe(hooksSummary);
             this.failedHooks = unmodifiableCopy(failedHooks);
             this.clientName = safe(clientName);
@@ -315,7 +312,6 @@ public final class DiagnosticReportBuilder {
         String processName = resolveProcessName(pkg);
 
         FeatureHookBootstrapper.HookHealthSnapshot hookHealth = FeatureHookBootstrapper.getHookHealthSnapshot();
-        boolean safeModeActive = hookHealth.safeModePaused;
         String hooksSummary = hookHealth.formatSummary();
         List<String> failedHooks = hookHealth.failedTags;
 
@@ -368,7 +364,7 @@ public final class DiagnosticReportBuilder {
         List<String> mappingMisses = collectMappingMisses();
 
         return new EnvironmentSnapshot(
-                modVer, backend, uptime, processName, safeModeActive, hooksSummary, failedHooks,
+                modVer, backend, uptime, processName, hooksSummary, failedHooks,
                 clientName, pkg, clientVer, compatSummary,
                 mappingSummary, mappingSource,
                 deviceSummary, androidVer, abi, memorySummary, displaySummary,
@@ -418,7 +414,6 @@ public final class DiagnosticReportBuilder {
         if (!snap.uptimeSummary.isEmpty()) {
             appendAlignedLine(sb, "Uptime", snap.uptimeSummary);
         }
-        appendAlignedLine(sb, "SafeMode", snap.safeModeActive ? "ON (hooks paused)" : "OFF");
         if (!snap.hooksSummary.isEmpty()) {
             appendAlignedLine(sb, "Hooks", snap.hooksSummary);
         }
@@ -723,9 +718,7 @@ public final class DiagnosticReportBuilder {
         if (!snap.xposedBackend.isEmpty()) {
             sb.append("• Framework: ").append(snap.xposedBackend).append('\n');
         }
-        if (snap.safeModeActive) {
-            sb.append("• Mode: SAFE MODE ON (hooks paused)\n");
-        } else if (!snap.hooksSummary.isEmpty()) {
+        if (!snap.hooksSummary.isEmpty()) {
             sb.append("• Hooks: ").append(snap.hooksSummary).append('\n');
         }
         if (!snap.clientName.isEmpty()) {
