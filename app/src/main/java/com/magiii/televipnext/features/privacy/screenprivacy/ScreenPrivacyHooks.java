@@ -1017,6 +1017,9 @@ public final class ScreenPrivacyHooks {
                     protected void afterMethod(MethodHookParam param) {
                         if (param.thisObject == null) return;
                         ACTIVE_PROFILE_ACTIVITIES.add(param.thisObject);
+                        if (!ScreenPrivacyConfig.isActive() && PROFILE_NAME_APPLIED_SHIFT.isEmpty()) {
+                            return;
+                        }
                         Object raw = MappedReflect.getObject(param.thisObject, "ProfileActivity", "nameTextView");
                         registerEntityNameView(raw);
                         adjustProfileHeaderCentering(param.thisObject);
@@ -1028,9 +1031,12 @@ public final class ScreenPrivacyHooks {
 
     private static void adjustProfileHeaderCentering(Object profileActivity) {
         if (profileActivity == null) return;
+        boolean shouldCenter = ScreenPrivacyConfig.isActive() && ScreenPrivacyConfig.getState().hideNames;
+        if (!shouldCenter && PROFILE_NAME_APPLIED_SHIFT.isEmpty()) {
+            return;
+        }
         Object raw = MappedReflect.getObject(profileActivity, "ProfileActivity", "nameTextView");
         if (raw == null) return;
-        boolean shouldCenter = ScreenPrivacyConfig.isActive() && ScreenPrivacyConfig.getState().hideNames;
         int style = ScreenPrivacyConfig.getState().textStyle;
         if (raw instanceof View) {
             adjustSingleProfileNameView((View) raw, shouldCenter, style);

@@ -78,6 +78,7 @@ public final class ChatRemarksHooks {
     private static final int TYPE_USER_CELL = 3;
 
     private static volatile boolean initialized = false;
+    private static volatile boolean renderHooksInstalled = false;
     private static final AtomicInteger REMARKS_GEN = new AtomicInteger(1);
 
     private static final ThreadLocal<Boolean> IN_REMARK_APPLY =
@@ -181,10 +182,28 @@ public final class ChatRemarksHooks {
     }
 
     public static void init() {
-        if (initialized) return;
+        if (!initialized) {
+            synchronized (ChatRemarksHooks.class) {
+                if (!initialized) {
+                    initialized = true;
+                    try {
+                        hookDialogsActionMode();
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+            }
+        }
+        if (ChatRemarksConfig.countAll() > 0) {
+            ensureRenderHooksInstalled();
+        }
+    }
+
+    public static void ensureRenderHooksInstalled() {
+        if (renderHooksInstalled) return;
         synchronized (ChatRemarksHooks.class) {
-            if (initialized) return;
-            initialized = true;
+            if (renderHooksInstalled) return;
+            renderHooksInstalled = true;
         }
         try {
             tlUserClass = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
@@ -198,7 +217,6 @@ public final class ChatRemarksHooks {
             hookChatHeaderTracking();
             hookProfileActivity();
             hookDialogsSearchAdapter();
-            hookDialogsActionMode();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -252,13 +270,13 @@ public final class ChatRemarksHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 try {
+                    if (!ChatRemarksConfig.isActive()) return;
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
                     if (!Boolean.TRUE.equals(cell.getTag(TAG_DIALOG_CELL_REGISTERED))) {
                         cell.setTag(TAG_DIALOG_CELL_REGISTERED, Boolean.TRUE);
                         LIVE_DIALOG_CELLS.put(cell, Boolean.TRUE);
                     }
-                    if (!ChatRemarksConfig.isActive()) return;
 
                     int account = resolveDialogCellAccount(cell);
                     Object chatObj = dialogCellChatField != null ? dialogCellChatField.get(cell) : null;
@@ -377,14 +395,13 @@ public final class ChatRemarksHooks {
         HMethod.hookMethod(stvSetTextForceMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(IN_REMARK_APPLY.get())) return;
+                if (Boolean.TRUE.equals(IN_REMARK_APPLY.get()) || !ChatRemarksConfig.isActive()) return;
                 if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 1) {
                     return;
                 }
                 View stv = (View) param.thisObject;
                 TitleBinding binding = TRACKED_TITLE_VIEWS.get(stv);
                 if (binding == null) {
-                    if (!ChatRemarksConfig.isActive()) return;
                     binding = tryBindUserCellTitle(stv);
                     if (binding == null) return;
                 } else if (binding.type == TYPE_USER_CELL) {
@@ -396,7 +413,7 @@ public final class ChatRemarksHooks {
                 if (incoming != null && incoming.length() > 0) {
                     binding.lastRealText = incoming;
                 }
-                if (!ChatRemarksConfig.isEnabled() || binding.dialogId == 0L) return;
+                if (binding.dialogId == 0L) return;
 
                 String display = ChatRemarksConfig.formatDisplayName(
                         binding.account, binding.dialogId, binding.lastRealText);
@@ -483,7 +500,7 @@ public final class ChatRemarksHooks {
 
     private static void hookChatHeaderTracking() {
         ActiveChatTracker.registerCreateViewListener((chatFrag, account, dialogId) -> {
-            if (chatFrag == null || dialogId == 0L) return;
+            if (!ChatRemarksConfig.isActive() || chatFrag == null || dialogId == 0L) return;
             try {
                 if (new ChatActivity(chatFrag).getTopicId() != 0L) return;
                 bindChatHeader(chatFrag, account, dialogId, true);
@@ -620,11 +637,13 @@ public final class ChatRemarksHooks {
             HMethod.hookMethod(updDataM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (!ChatRemarksConfig.isActive()) return;
                     bindProfileHeader(param.thisObject, false);
                 }
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
+                    if (!ChatRemarksConfig.isActive()) return;
                     bindProfileHeader(param.thisObject, true);
                 }
             });
@@ -636,6 +655,7 @@ public final class ChatRemarksHooks {
             HMethod.hookMethod(createViewM, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
+                    if (!ChatRemarksConfig.isActive()) return;
                     bindProfileHeader(param.thisObject, false);
                 }
             });
@@ -701,6 +721,7 @@ public final class ChatRemarksHooks {
             HMethod.hookMethod(searchM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (!ChatRemarksConfig.isActive()) return;
                     if (param.thisObject == null || param.args == null || strIdx < 0 || strIdx >= param.args.length) {
                         return;
                     }
@@ -1020,6 +1041,12 @@ public final class ChatRemarksHooks {
 
     public static void refreshForDialog(int account, long dialogId) {
         REMARKS_GEN.incrementAndGet();
+        if (ChatRemarksConfig.countAll() > 0) {
+            ensureRenderHooksInstalled();
+        }
+        if (!renderHooksInstalled) {
+            return;
+        }
         Runnable task = () -> {
             // 1. Repaint attached DialogCells
             List<View> dialogCells;

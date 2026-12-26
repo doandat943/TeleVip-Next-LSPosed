@@ -330,6 +330,13 @@ public final class StoragePathHooks {
     // Mode B: Smart Save Folders (Chat Provenance + MediaStore ContentResolver)
     // -------------------------------------------------------------------------
 
+    private static final String EXTRA_SAVE_DEPTH_PUSHED = "tv_storage_save_depth_pushed";
+
+    private static boolean isSmartSaveActive() {
+        StoragePathConfig.State cfg = StoragePathConfig.load();
+        return cfg.enabled && cfg.smartSaveEnabled;
+    }
+
     private static void installProvenanceAndMediaSaveHooks() {
         // 1. Track FileLoader#getPathToMessage(TLRPC$Message) -> path -> dialogId LRU
         Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
@@ -368,7 +375,9 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveFromMsgsName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (!isSmartSaveActive()) return;
                     pushSaveDepth();
+                    param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     long did = 0L;
                     if (param.args != null && param.args.length >= 3 && param.args[2] instanceof List<?>) {
                         List<?> list = (List<?>) param.args[2];
@@ -382,7 +391,10 @@ public final class StoragePathHooks {
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    popSaveDepth();
+                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_SAVE_DEPTH_PUSHED))) {
+                        param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, null);
+                        popSaveDepth();
+                    }
                 }
             });
         }
@@ -392,7 +404,9 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveFileName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (!isSmartSaveActive()) return;
                     pushSaveDepth();
+                    param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     String path = (param.args != null && param.args.length >= 1 && param.args[0] instanceof String)
                             ? (String) param.args[0]
                             : null;
@@ -403,7 +417,10 @@ public final class StoragePathHooks {
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    popSaveDepth();
+                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_SAVE_DEPTH_PUSHED))) {
+                        param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, null);
+                        popSaveDepth();
+                    }
                 }
             });
         }
@@ -413,7 +430,9 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveInternalName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
+                    if (!isSmartSaveActive()) return;
                     pushSaveDepth();
+                    param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     long did = 0L;
                     String hintPath = null;
                     if (param.args != null) {
@@ -440,7 +459,10 @@ public final class StoragePathHooks {
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    popSaveDepth();
+                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_SAVE_DEPTH_PUSHED))) {
+                        param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, null);
+                        popSaveDepth();
+                    }
                 }
             });
         }

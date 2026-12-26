@@ -158,6 +158,7 @@ public class EditOnlineTextView {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (Boolean.TRUE.equals(IN_FORMAT.get())) return;
+                if (!GhostPolicy.shouldHideOnlineStatus()) return;
                 if (param.args == null || param.args.length < 4 || param.args[1] == null) return;
                 if (!(param.args[0] instanceof Integer)) return;
                 int account = (Integer) param.args[0];
@@ -167,7 +168,7 @@ public class EditOnlineTextView {
 
                 UserConfig uc = UserConfig.getInstance(account);
                 long selfId = uc != null ? uc.getClientUserId() : 0L;
-                if (uid != selfId || !GhostPolicy.shouldHideOnlineStatus()) return;
+                if (uid != selfId) return;
 
                 IN_FORMAT.set(Boolean.TRUE);
                 try {

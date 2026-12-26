@@ -72,6 +72,7 @@ final class SharedMediaCells {
             XposedCompat.hookMethod(access.setter, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam p) {
+                    if (!MediaManagementFeature.isEnabled()) return;
                     SharedMediaBinding binding = activeBinding;
                     SelectionChecker checker = activeChecker;
                     if (binding == null || checker == null

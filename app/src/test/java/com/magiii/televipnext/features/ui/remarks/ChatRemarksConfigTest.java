@@ -124,4 +124,19 @@ public class ChatRemarksConfigTest {
         assertEquals(1, parsed.remarks.size());
         assertEquals("Keep Me", parsed.remarks.get("0:-10099"));
     }
+
+    @Test
+    public void isActiveRemainsFalseWhenEnabledWithZeroRemarks() {
+        ChatRemarksConfig.setEnabled(true);
+        assertEquals(0, ChatRemarksConfig.countAll());
+        assertFalse(ChatRemarksConfig.isActive());
+
+        ChatRemarksConfig.setRemark(0, -100777L, "Dev Group");
+        assertEquals(1, ChatRemarksConfig.countAll());
+        assertTrue(ChatRemarksConfig.isActive());
+
+        ChatRemarksConfig.clearRemark(0, -100777L);
+        assertEquals(0, ChatRemarksConfig.countAll());
+        assertFalse(ChatRemarksConfig.isActive());
+    }
 }

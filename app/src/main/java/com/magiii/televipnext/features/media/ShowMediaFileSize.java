@@ -1241,6 +1241,13 @@ public class ShowMediaFileSize {
     }
 
     private static void patchPlayingDuration(Object cell, MediaFileSizeConfig.Config cfg) throws Throwable {
+        if (!cfg.enabled) {
+            boolean hasPatched;
+            synchronized (PATCHED_DURATIONS) {
+                hasPatched = !PATCHED_DURATIONS.isEmpty();
+            }
+            if (!hasPatched) return;
+        }
         ensureCellReflection(cell);
         if (durationLayoutField == null) return;
 
@@ -1249,15 +1256,18 @@ public class ShowMediaFileSize {
         CharSequence rawCs = currentLayout.getText();
         if (rawCs == null || rawCs.length() == 0) return;
 
-        Object msgObj = readMessageObject(cell);
-        if (msgObj == null) return;
-        CachedMediaInfo info = getOrResolveMediaInfo(msgObj, cell instanceof View ? (View) cell : null);
-        if (info == NONE || info == PENDING || !MediaFileSizeConfig.isInlineDurationKind(info.kind)) return;
-
         DurationPatch prevPatch;
         synchronized (PATCHED_DURATIONS) {
             prevPatch = PATCHED_DURATIONS.get(currentLayout);
         }
+        if (!cfg.enabled && prevPatch == null) {
+            return;
+        }
+
+        Object msgObj = readMessageObject(cell);
+        if (msgObj == null) return;
+        CachedMediaInfo info = getOrResolveMediaInfo(msgObj, cell instanceof View ? (View) cell : null);
+        if (info == NONE || info == PENDING || !MediaFileSizeConfig.isInlineDurationKind(info.kind)) return;
 
         String baseText;
         StaticLayout originalLayout = null;

@@ -865,6 +865,7 @@ public class ShowDeletedMessages {
                         new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
+                                if (!isAnyScopeEnabled()) return;
                                 if (param.args == null || param.args.length < 6 || !(param.args[0] instanceof ArrayList)) {
                                     return;
                                 }
@@ -1061,6 +1062,7 @@ public class ShowDeletedMessages {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                if (!isAnyScopeEnabled()) return;
                 if (param.args == null || param.args.length < 3
                         || !(param.args[0] instanceof Long)
                         || !(param.args[1] instanceof Integer)

@@ -1459,8 +1459,11 @@ public class LiquidGlass {
                 protected void afterMethod(MethodHookParam param) {
                     Object target = param.thisObject;
                     if (target == null) return;
+                    TuningSnapshot snap = getSnapshot();
+                    if (!snap.expandAll && snap.opacity == DEFAULT_OPACITY && !hasMutatedAnyBbd) {
+                        return;
+                    }
                     try {
-                        TuningSnapshot snap = getSnapshot();
                         if (syncBbdBackgroundColor(target, fBg, snap, getOrCreateBbdState(target))
                                 && fImplInvalidated != null) {
                             fImplInvalidated.setBoolean(target, true);

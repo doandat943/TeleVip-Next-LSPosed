@@ -295,7 +295,8 @@ public final class ChatScreenHooks {
         HMethod.hookMethod(createViewM, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (param.thisObject == null) return;
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!cfg.enabled || !cfg.disableDoubleTapReaction || param.thisObject == null) return;
                 attachConcreteDoubleTapGuard(param.thisObject);
             }
         });
