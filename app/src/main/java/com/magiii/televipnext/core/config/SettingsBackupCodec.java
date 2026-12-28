@@ -701,12 +701,11 @@ public final class SettingsBackupCodec {
         }
 
         if (resetFirst) {
-            removals.addAll(ALLOWLIST.keySet());
-            removals.add(Keys.LocalPremium);
-            removals.add(Keys.Translator);
-            removals.add(Keys.TranslatorData);
-            removals.add(Keys.AiSettings);
-            removals.add(Keys.AiSettingsData);
+            // Reset & Apply must clear the same portable key set as Factory Reset.
+            // Using only ALLOWLIST here left UI-time keys such as HideModuleEntry
+            // behind, which could hide the module entry after a supposed reset.
+            // Imported/preserved values below remove their keys from this set.
+            removals.addAll(getAllSettingsResetKeys());
         }
 
         int applied = 0;
@@ -780,6 +779,8 @@ public final class SettingsBackupCodec {
                     existingFilters, parsed.messageFilters, resetFirst);
             writes.put(Keys.MessageFilters, nextFilters.enabled);
             writes.put(Keys.MessageFiltersData, COMPACT_GSON.toJson(nextFilters));
+            removals.remove(Keys.MessageFilters);
+            removals.remove(Keys.MessageFiltersData);
             applied++;
         } else if (resetFirst) {
             // Reset app-wide filter options & global rules, while keeping account-scoped
@@ -796,10 +797,12 @@ public final class SettingsBackupCodec {
             }
             resetFilters.normalize();
             writes.put(Keys.MessageFilters, false);
+            removals.remove(Keys.MessageFilters);
             if (!resetFilters.shadowBans.isEmpty()
                     || !resetFilters.whitelistedChats.isEmpty()
                     || !resetFilters.rules.isEmpty()) {
                 writes.put(Keys.MessageFiltersData, COMPACT_GSON.toJson(resetFilters));
+                removals.remove(Keys.MessageFiltersData);
             } else {
                 removals.add(Keys.MessageFiltersData);
             }
