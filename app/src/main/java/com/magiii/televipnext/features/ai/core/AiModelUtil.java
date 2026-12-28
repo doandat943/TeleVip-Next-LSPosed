@@ -19,7 +19,6 @@ public final class AiModelUtil {
     private static final Pattern CODE_FENCE_RE = Pattern.compile("^```(?:[a-zA-Z0-9_-]+)?\\s*([\\s\\S]*?)\\s*```$");
     private static final Pattern LEAKED_NONCE_TAG_RE = Pattern.compile(
             "</?(?:msg_data_[0-9a-fA-F]{6,}|data-[0-9a-fA-F]{6,})>\\s*");
-    private static final Pattern PRIVATE_172_RE = Pattern.compile("^172\\.(?:1[6-9]|2\\d|3[01])\\..*");
 
     /** Keywords identifying non-text-generation models returned by /models endpoints. */
     private static final String[] NON_TEXT_MODEL_KEYWORDS = new String[]{
@@ -82,19 +81,43 @@ public final class AiModelUtil {
             if (h.startsWith("[") && h.endsWith("]")) {
                 h = h.substring(1, h.length() - 1);
             }
-            return "localhost".equals(h)
-                    || "::1".equals(h)
-                    || "0.0.0.0".equals(h)
-                    || h.startsWith("127.")
-                    || h.startsWith("10.")
-                    || h.startsWith("192.168.")
-                    || PRIVATE_172_RE.matcher(h).matches()
-                    || h.endsWith(".local")
+            if ("localhost".equals(h) || "::1".equals(h)) return true;
+            int[] ipv4 = parseIpv4Literal(h);
+            if (ipv4 != null) {
+                return (ipv4[0] == 0 && ipv4[1] == 0 && ipv4[2] == 0 && ipv4[3] == 0)
+                        || ipv4[0] == 10
+                        || ipv4[0] == 127
+                        || (ipv4[0] == 169 && ipv4[1] == 254)
+                        || (ipv4[0] == 172 && ipv4[1] >= 16 && ipv4[1] <= 31)
+                        || (ipv4[0] == 192 && ipv4[1] == 168);
+            }
+            // Hostnames are only local for the mDNS/LAN suffixes the UI already
+            // promises. A public name such as 127.attacker.com must not pass
+            // merely because it starts with a private-range prefix.
+            return h.endsWith(".local")
                     || h.endsWith(".lan")
                     || h.endsWith(".internal");
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /** Parses a dotted-quad IPv4 literal, or returns null for hostnames/other forms. */
+    private static int[] parseIpv4Literal(String host) {
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return null;
+        int[] octets = new int[4];
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || part.length() > 3) return null;
+            for (int j = 0; j < part.length(); j++) {
+                if (!Character.isDigit(part.charAt(j))) return null;
+            }
+            int value = Integer.parseInt(part);
+            if (value > 255) return null;
+            octets[i] = value;
+        }
+        return octets;
     }
 
     /**
