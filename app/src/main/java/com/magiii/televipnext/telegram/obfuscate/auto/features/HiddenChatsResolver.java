@@ -299,42 +299,123 @@ public final class HiddenChatsResolver {
             }
             String srFld = MappingContext.hasFieldNamed(scanner, searchAdapterDesc, "searchResult") ? "searchResult" : null;
             String srnFld = MappingContext.hasFieldNamed(scanner, searchAdapterDesc, "searchResultNames") ? "searchResultNames" : null;
-            if (srFld == null || srnFld == null) {
-                DexScanner.MethodInfo getItemM = null;
-                DexScanner.MethodInfo onBindM = null;
-                for (DexScanner.MethodInfo m : scanner.getMethods(searchAdapterDesc)) {
-                    if (m.isStatic) continue;
-                    if ("Ljava/lang/Object;".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
-                        if (getItemM == null || m.getInsnsSize() > getItemM.getInsnsSize()) getItemM = m;
-                    } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 2
-                            && m.paramDescs[0].startsWith("L") && "I".equals(m.paramDescs[1]) && m.getInsnsSize() >= 200) {
-                        if (onBindM == null || m.getInsnsSize() > onBindM.getInsnsSize()) onBindM = m;
+            DexScanner.MethodInfo getItemM = null;
+            DexScanner.MethodInfo onBindM = null;
+            DexScanner.MethodInfo searchDialogsM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(searchAdapterDesc)) {
+                if (m.isStatic) continue;
+                if ("Ljava/lang/Object;".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                    if (getItemM == null || m.getInsnsSize() > getItemM.getInsnsSize()) getItemM = m;
+                } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && m.paramDescs[0].startsWith("L") && "I".equals(m.paramDescs[1]) && m.getInsnsSize() >= 200) {
+                    if (onBindM == null || m.getInsnsSize() > onBindM.getInsnsSize()) onBindM = m;
+                } else if ("V".equals(m.returnDesc) && (m.paramDescs.length == 2 || m.paramDescs.length == 3)) {
+                    boolean hasStr = false;
+                    boolean hasInt = false;
+                    boolean allValid = true;
+                    for (String p : m.paramDescs) {
+                        if ("Ljava/lang/String;".equals(p)) {
+                            if (hasStr) allValid = false;
+                            hasStr = true;
+                        } else if ("I".equals(p)) {
+                            if (hasInt) allValid = false;
+                            hasInt = true;
+                        } else if (!"Z".equals(p)) {
+                            allValid = false;
+                        }
+                    }
+                    if (hasStr && hasInt && allValid) {
+                        boolean isNamed = "searchDialogs".equals(m.name);
+                        boolean prevNamed = searchDialogsM != null && "searchDialogs".equals(searchDialogsM.name);
+                        if (searchDialogsM == null
+                                || (isNamed && !prevNamed)
+                                || (isNamed == prevNamed && m.getInsnsSize() > searchDialogsM.getInsnsSize())) {
+                            searchDialogsM = m;
+                        }
                     }
                 }
-                if (getItemM != null && onBindM != null) {
-                    Set<String> inGetItem = new LinkedHashSet<>();
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                            searchAdapterDesc, getItemM.name, getItemM.paramDescs, searchAdapterDesc)) {
-                        if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) inGetItem.add(rf.name);
-                    }
-                    List<String> bindReads = new ArrayList<>();
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                            searchAdapterDesc, onBindM.name, onBindM.paramDescs, searchAdapterDesc)) {
-                        if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) bindReads.add(rf.name);
-                    }
-                    for (int i = 0; i + 1 < bindReads.size(); i++) {
-                        String a = bindReads.get(i);
-                        String b = bindReads.get(i + 1);
-                        if (inGetItem.contains(a) && !inGetItem.contains(b)) {
-                            if (srFld == null) srFld = a;
-                            if (srnFld == null) srnFld = b;
-                            break;
-                        }
+            }
+            if ((srFld == null || srnFld == null) && getItemM != null && onBindM != null) {
+                Set<String> inGetItem = new LinkedHashSet<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        searchAdapterDesc, getItemM.name, getItemM.paramDescs, searchAdapterDesc)) {
+                    if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) inGetItem.add(rf.name);
+                }
+                List<String> bindReads = new ArrayList<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        searchAdapterDesc, onBindM.name, onBindM.paramDescs, searchAdapterDesc)) {
+                    if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) bindReads.add(rf.name);
+                }
+                for (int i = 0; i + 1 < bindReads.size(); i++) {
+                    String a = bindReads.get(i);
+                    String b = bindReads.get(i + 1);
+                    if (inGetItem.contains(a) && !inGetItem.contains(b)) {
+                        if (srFld == null) srFld = a;
+                        if (srnFld == null) srnFld = b;
+                        break;
                     }
                 }
             }
             if (srFld != null) ctx.addField("DialogsSearchAdapter", "searchResult", srFld);
             if (srnFld != null) ctx.addField("DialogsSearchAdapter", "searchResultNames", srnFld);
+
+            if (searchDialogsM != null) {
+                ctx.addMethod("DialogsSearchAdapter", "searchDialogs", searchDialogsM.name);
+            }
+            String lastSearchFld = MappingContext.hasFieldNamed(scanner, searchAdapterDesc, "lastSearchText")
+                    ? "lastSearchText" : null;
+            if (lastSearchFld == null && searchDialogsM != null) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        searchAdapterDesc, searchDialogsM.name, searchDialogsM.paramDescs, searchAdapterDesc)) {
+                    if ("Ljava/lang/String;".equals(wf.typeDesc)) {
+                        lastSearchFld = wf.name;
+                        break;
+                    }
+                }
+            }
+            if (lastSearchFld != null) {
+                ctx.addField("DialogsSearchAdapter", "lastSearchText", lastSearchFld);
+            }
+
+            // ProfileSearchCell + setData(Object, EncryptedChat, CharSequence, CharSequence, boolean, boolean)
+            String profileSearchCellDesc = null;
+            String profileSearchSetData = null;
+            if (onBindM != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        searchAdapterDesc, onBindM.name, onBindM.paramDescs, null)) {
+                    if ("V".equals(ref.returnDesc)
+                            && ref.paramDescs.length == 6
+                            && "Ljava/lang/Object;".equals(ref.paramDescs[0])
+                            && "Ljava/lang/CharSequence;".equals(ref.paramDescs[2])
+                            && "Ljava/lang/CharSequence;".equals(ref.paramDescs[3])
+                            && "Z".equals(ref.paramDescs[4])
+                            && "Z".equals(ref.paramDescs[5])) {
+                        profileSearchCellDesc = ref.ownerDesc;
+                        profileSearchSetData = ref.name;
+                        break;
+                    }
+                }
+            }
+            if (profileSearchCellDesc == null
+                    && MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/ProfileSearchCell;")) {
+                profileSearchCellDesc = "Lorg/telegram/ui/Cells/ProfileSearchCell;";
+                for (DexScanner.MethodInfo m : scanner.getMethods(profileSearchCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 6
+                            && "Ljava/lang/Object;".equals(m.paramDescs[0])
+                            && "Ljava/lang/CharSequence;".equals(m.paramDescs[2])
+                            && "Ljava/lang/CharSequence;".equals(m.paramDescs[3])
+                            && "Z".equals(m.paramDescs[4]) && "Z".equals(m.paramDescs[5])) {
+                        profileSearchSetData = m.name;
+                        break;
+                    }
+                }
+            }
+            if (profileSearchCellDesc != null) {
+                ctx.addClass(ClassNames.PROFILE_SEARCH_CELL, profileSearchCellDesc);
+                if (profileSearchSetData != null) {
+                    ctx.addMethod("ProfileSearchCell", "setData", profileSearchSetData);
+                }
+            }
         }
 
         // 6. SearchAdapterHelper ("DELETE FROM hashtag_recent_v2 WHERE 1")

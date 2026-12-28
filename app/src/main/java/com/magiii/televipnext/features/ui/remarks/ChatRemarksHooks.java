@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.ui.remarks;
 
+import android.app.Activity;
 import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -7,6 +8,7 @@ import android.text.TextPaint;
 import android.text.style.StyleSpan;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.FrameLayout;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -27,6 +29,7 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
@@ -37,21 +40,32 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
+import com.magiii.televipnext.xposed.pipelines.FragmentLifecyclePipeline;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.LongFunction;
+import java.util.function.LongPredicate;
+import java.util.function.ToLongFunction;
 
 /**
  * UI-boundary hooks applying Local Chat Remarks without mutating persistent {@code TLRPC} models:
@@ -71,6 +85,7 @@ public final class ChatRemarksHooks {
     static final int ID_DIALOGS_SET_REMARK = -101;
     private static final int TAG_DIALOG_CELL_REGISTERED = 0x5456_5201;
     private static final int TAG_ACTION_MODE_REMARK_INJECTED = 0x5456_5202;
+    private static final int TAG_DIALOG_CELL_GEN = 0x5456_5203;
     private static final String EXTRA_DIALOG_SWAP_BACKUP = "tv_chat_remark_swap_backup";
 
     private static final int TYPE_CHAT_HEADER = 1;
@@ -94,9 +109,27 @@ public final class ChatRemarksHooks {
             Collections.synchronizedSet(new HashSet<>());
     private static final Map<Object, SearchState> SEARCH_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> LIVE_SEARCH_ADAPTERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Integer> FRAGMENT_REFRESH_GEN =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ConcurrentHashMap<String, Object> STORAGE_ENTITY_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Set<String> STORAGE_LOOKUP_IN_FLIGHT =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final ExecutorService STORAGE_LOOKUP_EXEC =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "tv-remark-lookup");
+                t.setDaemon(true);
+                return t;
+            });
 
     private static volatile Class<?> simpleTextViewClass;
     private static volatile Class<?> userCellClass;
+    private static volatile Class<?> dialogCellClass;
+    private static volatile Class<?> dialogsActivityClass;
+    private static volatile Class<?> chatActivityClass;
+    private static volatile Class<?> profileActivityClass;
     private static volatile Class<?> tlUserClass;
     private static volatile Class<?> tlChatClass;
 
@@ -109,12 +142,23 @@ public final class ChatRemarksHooks {
     private static volatile Field dialogCellChatField;
     private static volatile Field dialogCellUserField;
     private static volatile Field dialogCellAccountField;
+    private static volatile Field dialogCellUpdateHelperField;
+    private static volatile Field updateHelperLastDialogIdField;
+    private static volatile boolean updateHelperLastDialogIdScanned;
 
     private static volatile Field userCellCurrentObjectField;
     private static volatile boolean userCellObjectScanned;
     private static volatile Field searchResultField;
     private static volatile Field searchResultNamesField;
+    private static volatile Field searchLastQueryField;
     private static volatile Field searchAccountField;
+    private static volatile Method searchNotifyMethod;
+    private static volatile Field listModCountField;
+    private static volatile boolean listModCountChecked;
+    private static volatile Method storageGetChatSyncMethod;
+    private static volatile Method storageGetUserSyncMethod;
+    private static volatile boolean storageSyncScanned;
+    private static volatile String activeSearchQueryForProfileCell = "";
 
     private ChatRemarksHooks() {}
 
@@ -172,12 +216,13 @@ public final class ChatRemarksHooks {
         }
     }
 
-    private static final class SearchState {
+    static final class SearchState {
         String lastQuery = "";
+        String lastAppliedNormQuery = "";
         int lastGen = -1;
         int lastConfigVer = -1;
         Object lastSrRef;
-        int lastSrSize = -1;
+        int lastSrModToken = Integer.MIN_VALUE;
         final Set<Long> injectedIds = new LinkedHashSet<>();
     }
 
@@ -210,13 +255,18 @@ public final class ChatRemarksHooks {
             tlChatClass = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
             simpleTextViewClass = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
             userCellClass = ClassLoad.getClass(ClassNames.USER_CELL, Utils.classLoader, false);
+            dialogsActivityClass = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+            chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            profileActivityClass = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
 
             resolveSimpleTextViewAccessors();
             hookDialogCell();
             hookSimpleTextView();
             hookChatHeaderTracking();
             hookProfileActivity();
+            hookProfileSearchCell();
             hookDialogsSearchAdapter();
+            hookFragmentResumeRefresh();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -251,6 +301,7 @@ public final class ChatRemarksHooks {
     private static void hookDialogCell() {
         Class<?> dlgCls = ClassLoad.getClass(ClassNames.DIALOG_CELL, Utils.classLoader, false);
         if (dlgCls == null) return;
+        dialogCellClass = dlgCls;
 
         String buildName = Obfuscate.getMethodName("DialogCell", "buildLayout");
         Method buildM = ReflectHelper.findMethodExactIfExists(dlgCls, buildName);
@@ -270,13 +321,14 @@ public final class ChatRemarksHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 try {
-                    if (!ChatRemarksConfig.isActive()) return;
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
                     if (!Boolean.TRUE.equals(cell.getTag(TAG_DIALOG_CELL_REGISTERED))) {
                         cell.setTag(TAG_DIALOG_CELL_REGISTERED, Boolean.TRUE);
                         LIVE_DIALOG_CELLS.put(cell, Boolean.TRUE);
                     }
+                    cell.setTag(TAG_DIALOG_CELL_GEN, REMARKS_GEN.get());
+                    if (!ChatRemarksConfig.isActive()) return;
 
                     int account = resolveDialogCellAccount(cell);
                     Object chatObj = dialogCellChatField != null ? dialogCellChatField.get(cell) : null;
@@ -374,6 +426,7 @@ public final class ChatRemarksHooks {
         dialogCellChatField = foundChat;
         dialogCellUserField = foundUser;
         dialogCellAccountField = foundAcc;
+        dialogCellUpdateHelperField = MappedReflect.resolveField(dlgCls, "DialogCell", "updateHelper");
     }
 
     private static int resolveDialogCellAccount(View cell) {
@@ -704,8 +757,63 @@ public final class ChatRemarksHooks {
     }
 
     // =========================================================================
-    // 5. DialogsSearchAdapter — Rename Results + Local Search by Remark
+    // 5. ProfileSearchCell & DialogsSearchAdapter — Rename + Search by Remark
     // =========================================================================
+
+    private static void hookProfileSearchCell() {
+        Class<?> pscCls = ClassLoad.getClass(ClassNames.PROFILE_SEARCH_CELL, Utils.classLoader, false);
+        if (pscCls == null) return;
+
+        String mappedSetData = Obfuscate.getMethodName("ProfileSearchCell", "setData");
+        Method setDataM = findProfileSearchSetDataMethod(pscCls, mappedSetData);
+        if (setDataM == null) return;
+
+        HMethod.hookMethod(setDataM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                try {
+                    if (!ChatRemarksConfig.isActive() || param.args == null || param.args.length < 4) return;
+                    Object entity = param.args[0];
+                    long did = extractEntityDialogId(entity);
+                    if (did == 0L) return;
+                    if (did > 0L && MappedReflect.getBoolean(entity, "TLRPC$User", "self", false)) {
+                        return;
+                    }
+                    int account = resolveAccountFromObj(param.thisObject);
+                    String origTitle = resolveEntityOriginalTitle(entity);
+                    String display = ChatRemarksConfig.formatDisplayName(account, did, origTitle);
+                    if (display == null) return;
+
+                    CharSequence existing = param.args[2] instanceof CharSequence ? (CharSequence) param.args[2] : null;
+                    if (existing != null && display.equals(existing.toString())) {
+                        return;
+                    }
+                    param.args[2] = buildHighlightedRemark(display, activeSearchQueryForProfileCell);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static Method findProfileSearchSetDataMethod(Class<?> pscCls, String mappedName) {
+        if (pscCls == null) return null;
+        Method fallback = null;
+        for (Method m : pscCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 6
+                    && pt[0] == Object.class
+                    && pt[2] == CharSequence.class
+                    && pt[3] == CharSequence.class
+                    && pt[4] == boolean.class
+                    && pt[5] == boolean.class) {
+                if ((mappedName != null && mappedName.equals(m.getName())) || "setData".equals(m.getName())) {
+                    return m;
+                }
+                if (fallback == null) fallback = m;
+            }
+        }
+        return fallback;
+    }
 
     private static void hookDialogsSearchAdapter() {
         Class<?> searchCls = ClassLoad.getClass(ClassNames.DIALOGS_SEARCH_ADAPTER, Utils.classLoader, false);
@@ -713,7 +821,9 @@ public final class ChatRemarksHooks {
 
         searchResultField = MappedReflect.resolveField(searchCls, "DialogsSearchAdapter", "searchResult");
         searchResultNamesField = MappedReflect.resolveField(searchCls, "DialogsSearchAdapter", "searchResultNames");
+        searchLastQueryField = MappedReflect.resolveField(searchCls, "DialogsSearchAdapter", "lastSearchText");
         searchAccountField = findIntFieldNamed(searchCls, "currentAccount");
+        searchNotifyMethod = resolveNotifyDataSetChangedMethod(searchCls);
 
         Method searchM = findSearchDialogsMethod(searchCls);
         if (searchM != null) {
@@ -721,13 +831,15 @@ public final class ChatRemarksHooks {
             HMethod.hookMethod(searchM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!ChatRemarksConfig.isActive()) return;
                     if (param.thisObject == null || param.args == null || strIdx < 0 || strIdx >= param.args.length) {
                         return;
                     }
-                    String q = param.args[strIdx] instanceof String ? (String) param.args[strIdx] : "";
+                    String q = param.args[strIdx] instanceof String ? ((String) param.args[strIdx]).trim() : "";
+                    activeSearchQueryForProfileCell = q;
+                    LIVE_SEARCH_ADAPTERS.put(param.thisObject, Boolean.TRUE);
+                    if (!ChatRemarksConfig.isActive()) return;
                     SearchState st = SEARCH_STATES.computeIfAbsent(param.thisObject, k -> new SearchState());
-                    st.lastQuery = q != null ? q.trim() : "";
+                    st.lastQuery = q;
                     st.lastGen = -1;
                 }
             });
@@ -742,7 +854,9 @@ public final class ChatRemarksHooks {
             HMethod.hookMethod(getCountM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!ChatRemarksConfig.isActive() || param.thisObject == null) return;
+                    if (param.thisObject == null) return;
+                    LIVE_SEARCH_ADAPTERS.put(param.thisObject, Boolean.TRUE);
+                    if (!ChatRemarksConfig.isActive()) return;
                     applyRemarksToSearchAdapter(param.thisObject);
                 }
             });
@@ -759,80 +873,261 @@ public final class ChatRemarksHooks {
             List<Object> srnList = (List<Object>) rawSrn;
 
             SearchState st = SEARCH_STATES.computeIfAbsent(adapterObj, k -> new SearchState());
-            int curGen = REMARKS_GEN.get();
-            int curVer = ChatRemarksConfig.getVersion();
-            if (st.lastGen == curGen && st.lastConfigVer == curVer
-                    && st.lastSrRef == srList && st.lastSrSize == srList.size()) {
-                return;
-            }
+            String liveQuery = readSearchAdapterLiveQuery(adapterObj);
+            String query = liveQuery != null ? liveQuery : (st.lastQuery != null ? st.lastQuery : "");
+            st.lastQuery = query;
+            activeSearchQueryForProfileCell = query;
 
-            int account = resolveSearchAdapterAccount(adapterObj);
-            String query = st.lastQuery != null ? st.lastQuery : "";
-            String normQuery = ChatRemarksConfig.normalizeForSearch(query);
+            final int account = resolveSearchAdapterAccount(adapterObj);
+            final MessagesController mc = MessagesController.getInstance(account);
+            final WeakReference<Object> adapterRef = new WeakReference<>(adapterObj);
 
-            // 1. Prune stale injected items if query cleared/changed or remark removed
-            if (!st.injectedIds.isEmpty() && !srList.isEmpty()) {
+            applyRemarksToSearchLists(
+                    account,
+                    query,
+                    REMARKS_GEN.get(),
+                    ChatRemarksConfig.getVersion(),
+                    srList,
+                    srnList,
+                    st,
+                    ChatRemarksHooks::extractEntityDialogId,
+                    ChatRemarksHooks::resolveEntityOriginalTitle,
+                    did -> resolveSearchEntityWithStorageFallback(mc, account, did, adapterRef),
+                    did -> HiddenChatsConfig.isHidden(account, did),
+                    ChatRemarksHooks::buildHighlightedRemark);
+        } catch (Throwable ignored) {}
+    }
+
+    static boolean applyRemarksToSearchLists(
+            int account,
+            String rawQuery,
+            int curGen,
+            int curConfigVer,
+            List<Object> srList,
+            List<Object> srnList,
+            SearchState st,
+            ToLongFunction<Object> idExtractor,
+            Function<Object, String> titleExtractor,
+            LongFunction<Object> entityResolver,
+            LongPredicate hiddenChecker,
+            BiFunction<String, String, CharSequence> highlighter) {
+        if (srList == null || srnList == null || st == null) return false;
+
+        String query = rawQuery != null ? rawQuery.trim() : "";
+        String normQuery = ChatRemarksConfig.normalizeForSearch(query);
+        int srModToken = readListModToken(srList);
+        if (st.lastGen == curGen
+                && st.lastConfigVer == curConfigVer
+                && st.lastSrRef == srList
+                && st.lastSrModToken == srModToken
+                && normQuery.equals(st.lastAppliedNormQuery)) {
+            return false;
+        }
+
+        boolean mutated = false;
+
+        // 1. Prune stale injected items if query cleared/changed or remark removed
+        if (!st.injectedIds.isEmpty()) {
+            if (srList.isEmpty()) {
+                st.injectedIds.clear();
+            } else {
                 for (int i = srList.size() - 1; i >= 0; i--) {
-                    long did = extractEntityDialogId(srList.get(i));
+                    long did = idExtractor.applyAsLong(srList.get(i));
                     if (did == 0L || !st.injectedIds.contains(did)) continue;
                     String rem = ChatRemarksConfig.getRemark(account, did);
                     boolean stillMatches = rem != null && !normQuery.isEmpty()
                             && ChatRemarksConfig.normalizeForSearch(rem).contains(normQuery)
-                            && !HiddenChatsConfig.isHidden(account, did);
+                            && !hiddenChecker.test(did);
                     if (!stillMatches) {
                         srList.remove(i);
                         if (i < srnList.size()) srnList.remove(i);
                         st.injectedIds.remove(did);
+                        mutated = true;
                     }
                 }
             }
+        }
 
-            // 2. Rename existing search matches with active remarks
-            Set<Long> presentIds = new HashSet<>();
-            int commonSize = Math.min(srList.size(), srnList.size());
-            for (int i = 0; i < commonSize; i++) {
-                Object ent = srList.get(i);
-                long did = extractEntityDialogId(ent);
-                if (did == 0L) continue;
-                presentIds.add(did);
-                String origTitle = resolveEntityOriginalTitle(ent);
+        // Keep srnList index-aligned with srList before modifying/appending
+        while (srnList.size() < srList.size()) {
+            srnList.add(null);
+        }
+
+        // 2. Rename existing search matches with active remarks
+        Set<Long> presentIds = new HashSet<>();
+        for (int i = 0; i < srList.size(); i++) {
+            Object ent = srList.get(i);
+            long did = idExtractor.applyAsLong(ent);
+            if (did == 0L) continue;
+            presentIds.add(did);
+            String origTitle = titleExtractor.apply(ent);
+            String display = ChatRemarksConfig.formatDisplayName(account, did, origTitle);
+            if (display != null) {
+                CharSequence formatted = highlighter.apply(display, query);
+                Object prev = srnList.get(i);
+                if (prev == null || !formatted.toString().equals(prev.toString())) {
+                    srnList.set(i, formatted);
+                    mutated = true;
+                }
+            }
+        }
+
+        // 3. Inject local dialogs whose remark matches the active search query
+        if (!normQuery.isEmpty()) {
+            List<Long> matchedIds = ChatRemarksConfig.findMatchingDialogIds(account, query);
+            for (Long didObj : matchedIds) {
+                if (didObj == null) continue;
+                long did = didObj;
+                if (did == 0L || presentIds.contains(did) || hiddenChecker.test(did)) {
+                    continue;
+                }
+                Object entity = entityResolver.apply(did);
+                if (entity == null) continue;
+                String origTitle = titleExtractor.apply(entity);
                 String display = ChatRemarksConfig.formatDisplayName(account, did, origTitle);
-                if (display != null) {
-                    srnList.set(i, buildHighlightedRemark(display, query));
-                }
+                if (display == null) continue;
+                srList.add(entity);
+                srnList.add(highlighter.apply(display, query));
+                presentIds.add(did);
+                st.injectedIds.add(did);
+                mutated = true;
             }
+        }
 
-            // 3. Inject local dialogs whose remark matches the active search query
-            if (!normQuery.isEmpty()) {
-                List<Long> matchedIds = ChatRemarksConfig.findMatchingDialogIds(account, query);
-                if (!matchedIds.isEmpty()) {
-                    MessagesController mc = MessagesController.getInstance(account);
-                    if (mc != null) {
-                        for (Long didObj : matchedIds) {
-                            if (didObj == null) continue;
-                            long did = didObj;
-                            if (did == 0L || presentIds.contains(did) || HiddenChatsConfig.isHidden(account, did)) {
-                                continue;
-                            }
-                            Object entity = did > 0L ? mc.getUser(did) : mc.getChat(-did);
-                            if (entity == null) continue;
-                            String origTitle = resolveEntityOriginalTitle(entity);
-                            String display = ChatRemarksConfig.formatDisplayName(account, did, origTitle);
-                            if (display == null) continue;
-                            srList.add(entity);
-                            srnList.add(buildHighlightedRemark(display, query));
-                            presentIds.add(did);
-                            st.injectedIds.add(did);
+        st.lastGen = curGen;
+        st.lastConfigVer = curConfigVer;
+        st.lastAppliedNormQuery = normQuery;
+        st.lastSrRef = srList;
+        st.lastSrModToken = readListModToken(srList);
+        return mutated;
+    }
+
+    private static Object resolveSearchEntityWithStorageFallback(
+            MessagesController mc, int account, long did, WeakReference<Object> adapterRef) {
+        if (did == 0L) return null;
+        if (mc != null) {
+            Object cached = did > 0L ? mc.getUser(did) : mc.getChat(-did);
+            if (cached != null) return cached;
+        }
+        String cacheKey = account + ":" + did;
+        Object fromStorageCache = STORAGE_ENTITY_CACHE.get(cacheKey);
+        if (fromStorageCache != null) {
+            return fromStorageCache;
+        }
+        if (STORAGE_LOOKUP_IN_FLIGHT.add(cacheKey)) {
+            STORAGE_LOOKUP_EXEC.execute(() -> {
+                try {
+                    Object loaded = loadEntityFromMessagesStorage(mc, did);
+                    if (loaded != null) {
+                        if (STORAGE_ENTITY_CACHE.size() > 256) {
+                            STORAGE_ENTITY_CACHE.clear();
                         }
+                        STORAGE_ENTITY_CACHE.put(cacheKey, loaded);
+                        REMARKS_GEN.incrementAndGet();
+                        MainThread.post(() -> {
+                            Object adapter = adapterRef != null ? adapterRef.get() : null;
+                            if (adapter != null) {
+                                notifySearchAdapterChanged(adapter);
+                            }
+                        });
                     }
+                } catch (Throwable ignored) {
+                } finally {
+                    STORAGE_LOOKUP_IN_FLIGHT.remove(cacheKey);
+                }
+            });
+        }
+        return null;
+    }
+
+    private static Object loadEntityFromMessagesStorage(MessagesController mc, long did) {
+        if (mc == null || did == 0L) return null;
+        MessagesStorage ms = mc.getMessagesStorage();
+        Object msObj = ms != null ? ms.getMessagesStorageObject() : null;
+        if (msObj == null) return null;
+        ensureStorageSyncMethods(msObj.getClass());
+        Method m = did > 0L ? storageGetUserSyncMethod : storageGetChatSyncMethod;
+        if (m == null) return null;
+        try {
+            return m.invoke(msObj, did > 0L ? did : -did);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void ensureStorageSyncMethods(Class<?> msCls) {
+        if (storageSyncScanned || msCls == null) return;
+        storageSyncScanned = true;
+        Method namedChat = ReflectHelper.findMethodExactIfExists(msCls, "getChatSync", long.class);
+        Method namedUser = ReflectHelper.findMethodExactIfExists(msCls, "getUserSync", long.class);
+        if (namedChat != null && tlChatClass != null && tlChatClass.isAssignableFrom(namedChat.getReturnType())) {
+            namedChat.setAccessible(true);
+            storageGetChatSyncMethod = namedChat;
+        }
+        if (namedUser != null && tlUserClass != null && tlUserClass.isAssignableFrom(namedUser.getReturnType())) {
+            namedUser.setAccessible(true);
+            storageGetUserSyncMethod = namedUser;
+        }
+        if (storageGetChatSyncMethod == null && tlChatClass != null) {
+            Method unique = null;
+            int count = 0;
+            for (Method m : msCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == tlChatClass
+                        && m.getParameterCount() == 1 && m.getParameterTypes()[0] == long.class) {
+                    unique = m;
+                    count++;
                 }
             }
+            if (count == 1 && unique != null) {
+                unique.setAccessible(true);
+                storageGetChatSyncMethod = unique;
+            }
+        }
+        if (storageGetUserSyncMethod == null && tlUserClass != null) {
+            Method unique = null;
+            int count = 0;
+            for (Method m : msCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == tlUserClass
+                        && m.getParameterCount() == 1 && m.getParameterTypes()[0] == long.class) {
+                    unique = m;
+                    count++;
+                }
+            }
+            if (count == 1 && unique != null) {
+                unique.setAccessible(true);
+                storageGetUserSyncMethod = unique;
+            }
+        }
+    }
 
-            st.lastGen = curGen;
-            st.lastConfigVer = curVer;
-            st.lastSrRef = srList;
-            st.lastSrSize = srList.size();
-        } catch (Throwable ignored) {}
+    private static String readSearchAdapterLiveQuery(Object adapterObj) {
+        Field f = searchLastQueryField;
+        if (f == null || adapterObj == null) return null;
+        try {
+            Object val = f.get(adapterObj);
+            return val instanceof String ? ((String) val).trim() : "";
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static int readListModToken(List<?> list) {
+        if (list == null) return 0;
+        if (!listModCountChecked) {
+            listModCountChecked = true;
+            try {
+                Field f = AbstractList.class.getDeclaredField("modCount");
+                f.setAccessible(true);
+                listModCountField = f;
+            } catch (Throwable ignored) {}
+        }
+        Field f = listModCountField;
+        if (f != null && list instanceof AbstractList<?>) {
+            try {
+                return f.getInt(list) ^ (list.size() << 16);
+            } catch (Throwable ignored) {}
+        }
+        return list.size();
     }
 
     static CharSequence buildHighlightedRemark(String displayText, String rawQuery) {
@@ -848,33 +1143,84 @@ public final class ChatRemarksHooks {
     }
 
     private static Method findSearchDialogsMethod(Class<?> searchCls) {
-        Method exact = ReflectHelper.findMethodInHierarchy(
-                searchCls, "searchDialogs", String.class, int.class, boolean.class);
-        if (exact != null) return exact;
-        exact = ReflectHelper.findMethodInHierarchy(searchCls, "searchDialogs", String.class, int.class);
+        String mapped = Obfuscate.getMethodName("DialogsSearchAdapter", "searchDialogs");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method mappedMatch = findSearchDialogsMethodByName(searchCls, mapped);
+            if (mappedMatch != null) return mappedMatch;
+        }
+        Method exact = findSearchDialogsMethodByName(searchCls, "searchDialogs");
         if (exact != null) return exact;
         Method best = null;
         int bestScore = -1;
         for (Method m : searchCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            if (pt.length < 2 || pt.length > 3) continue;
-            boolean hasStr = false;
-            boolean hasInt = false;
-            boolean allValid = true;
-            for (Class<?> p : pt) {
-                if (p == String.class) hasStr = true;
-                else if (p == int.class) hasInt = true;
-                else if (p != boolean.class) allValid = false;
-            }
-            if (!hasStr || !hasInt || !allValid) continue;
-            int score = pt.length == 3 ? 10 : 5;
+            if (!isSearchDialogsSignature(m)) continue;
+            int score = m.getParameterCount() == 3 ? 10 : 5;
             if (score > bestScore) {
                 bestScore = score;
                 best = m;
             }
         }
         return best;
+    }
+
+    private static Method findSearchDialogsMethodByName(Class<?> searchCls, String name) {
+        Method best = null;
+        for (Class<?> c = searchCls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!name.equals(m.getName()) || !isSearchDialogsSignature(m)) continue;
+                if (best == null || m.getParameterCount() > best.getParameterCount()) {
+                    best = m;
+                }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    private static boolean isSearchDialogsSignature(Method m) {
+        if (m == null || Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) {
+            return false;
+        }
+        Class<?>[] pt = m.getParameterTypes();
+        if (pt.length < 2 || pt.length > 3) return false;
+        boolean hasStr = false;
+        boolean hasInt = false;
+        for (Class<?> p : pt) {
+            if (p == String.class) {
+                if (hasStr) return false;
+                hasStr = true;
+            } else if (p == int.class) {
+                if (hasInt) return false;
+                hasInt = true;
+            } else if (p != boolean.class) {
+                return false;
+            }
+        }
+        return hasStr && hasInt;
+    }
+
+    private static Method resolveNotifyDataSetChangedMethod(Class<?> adapterCls) {
+        if (adapterCls == null) return null;
+        String mapped = Obfuscate.getMethodName("RecyclerView$Adapter", "notifyDataSetChanged");
+        Method m = mapped != null && !mapped.isEmpty()
+                ? ReflectHelper.findMethodInHierarchy(adapterCls, mapped)
+                : null;
+        if (m == null && !"notifyDataSetChanged".equals(mapped)) {
+            m = ReflectHelper.findMethodInHierarchy(adapterCls, "notifyDataSetChanged");
+        }
+        if (m != null && m.getParameterCount() == 0 && m.getReturnType() == void.class) {
+            m.setAccessible(true);
+            return m;
+        }
+        return null;
+    }
+
+    private static void notifySearchAdapterChanged(Object adapter) {
+        Method m = searchNotifyMethod;
+        if (adapter == null || m == null) return;
+        try {
+            m.invoke(adapter);
+        } catch (Throwable ignored) {}
     }
 
     private static int findStringParamIndex(Method m) {
@@ -1032,15 +1378,61 @@ public final class ChatRemarksHooks {
     }
 
     // =========================================================================
-    // 7. Instant Live UI Refresh Across All Open Surfaces
+    // 7. Instant Live UI Refresh Across All Open Surfaces (Attached & Detached)
     // =========================================================================
+
+    private static void hookFragmentResumeRefresh() {
+        FragmentLifecyclePipeline.registerOnResumeAfter(frag -> {
+            if (frag == null || !renderHooksInstalled) return;
+            int gen = REMARKS_GEN.get();
+            Integer seen = FRAGMENT_REFRESH_GEN.get(frag);
+            if (seen != null && seen == gen) return;
+            FRAGMENT_REFRESH_GEN.put(frag, gen);
+
+            if (dialogsActivityClass != null && dialogsActivityClass.isInstance(frag)) {
+                Object fv = MappedReflect.getObject(frag, "BaseFragment", "fragmentView");
+                if (fv instanceof View) {
+                    IdentityHashMap<View, Boolean> cells = new IdentityHashMap<>();
+                    collectDialogCellsRecursive((View) fv, cells, 0);
+                    for (View cell : cells.keySet()) {
+                        registerDialogCell(cell);
+                        Object cellGen = cell.getTag(TAG_DIALOG_CELL_GEN);
+                        if (!(cellGen instanceof Integer) || ((Integer) cellGen) != gen) {
+                            rebuildDialogCellIfLaidOut(cell, gen);
+                        }
+                    }
+                }
+            } else if (chatActivityClass != null && chatActivityClass.isInstance(frag)) {
+                try {
+                    ChatActivity ca = new ChatActivity(frag);
+                    long did = ca.getDialogId();
+                    if (ca.getTopicId() == 0L && did != 0L) {
+                        int acc = ca.getCurrentAccount();
+                        bindChatHeader(frag, acc, did, false);
+                        refreshTrackedTitlesFor(acc, did);
+                    }
+                } catch (Throwable ignored) {}
+            } else if (profileActivityClass != null && profileActivityClass.isInstance(frag)) {
+                bindProfileHeader(frag, false);
+                try {
+                    ProfileActivity pa = new ProfileActivity(frag);
+                    long uid = pa.getUserId();
+                    long cid = pa.getChatId();
+                    long did = uid > 0L ? uid : (cid != 0L ? -Math.abs(cid) : 0L);
+                    if (did != 0L) {
+                        refreshTrackedTitlesFor(pa.getCurrentAccount(), did);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
 
     public static void refreshLiveViews() {
         refreshForDialog(UserConfig.getSelectedAccount(), 0L);
     }
 
     public static void refreshForDialog(int account, long dialogId) {
-        REMARKS_GEN.incrementAndGet();
+        final int gen = REMARKS_GEN.incrementAndGet();
         if (ChatRemarksConfig.countAll() > 0) {
             ensureRenderHooksInstalled();
         }
@@ -1048,29 +1440,57 @@ public final class ChatRemarksHooks {
             return;
         }
         Runnable task = () -> {
-            // 1. Repaint attached DialogCells
-            List<View> dialogCells;
+            // 1. Discover & rebuild ALL DialogCells (tracked, cold first-remark, detached under Chat/Settings, off-screen folder tabs)
+            IdentityHashMap<View, Boolean> allDialogCells = new IdentityHashMap<>();
             synchronized (LIVE_DIALOG_CELLS) {
-                dialogCells = new ArrayList<>(LIVE_DIALOG_CELLS.keySet());
+                for (View cell : LIVE_DIALOG_CELLS.keySet()) {
+                    if (cell != null) allDialogCells.put(cell, Boolean.TRUE);
+                }
             }
-            for (View cell : dialogCells) {
-                if (cell == null || !cell.isAttachedToWindow()) continue;
-                try {
-                    if (dialogCellBuildLayoutMethod != null) {
-                        if (dialogCellBuildLayoutMethod.getParameterTypes().length == 0) {
-                            dialogCellBuildLayoutMethod.invoke(cell);
-                        } else {
-                            dialogCellBuildLayoutMethod.invoke(cell, Boolean.FALSE);
-                        }
+            for (Map.Entry<Object, ViewGroup> entry : ActiveDialogsTracker.getLiveDialogsWithViews()) {
+                ViewGroup root = entry.getValue();
+                if (root == null && entry.getKey() != null) {
+                    Object fv = MappedReflect.getObject(entry.getKey(), "BaseFragment", "fragmentView");
+                    if (fv instanceof ViewGroup) root = (ViewGroup) fv;
+                }
+                if (root != null) {
+                    collectDialogCellsRecursive(root, allDialogCells, 0);
+                }
+            }
+            Activity act = Utils.getCurrentActivity();
+            if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                Window win = act.getWindow();
+                if (win != null && win.getDecorView() != null) {
+                    collectDialogCellsRecursive(win.getDecorView(), allDialogCells, 0);
+                }
+            }
+            for (View cell : allDialogCells.keySet()) {
+                registerDialogCell(cell);
+                if (dialogId != 0L) {
+                    long cellDid = extractDialogCellDialogId(cell);
+                    if (cellDid != 0L && cellDid != dialogId) {
+                        cell.setTag(TAG_DIALOG_CELL_GEN, gen);
+                        continue;
                     }
-                    cell.invalidate();
-                } catch (Throwable ignored) {}
+                }
+                rebuildDialogCellIfLaidOut(cell, gen);
             }
             try {
                 NotificationCenter.postDialogsNeedReload(account);
             } catch (Throwable ignored) {}
 
-            // 2. Ensure active ChatActivity headers are bound even if opened before first remark
+            // 2. Refresh any live search adapters so search results reflect edits immediately
+            List<Object> adapters;
+            synchronized (LIVE_SEARCH_ADAPTERS) {
+                adapters = new ArrayList<>(LIVE_SEARCH_ADAPTERS.keySet());
+            }
+            for (Object adapter : adapters) {
+                if (adapter != null) {
+                    notifySearchAdapterChanged(adapter);
+                }
+            }
+
+            // 3. Ensure active ChatActivity headers are bound even if opened before first remark
             if (dialogId != 0L) {
                 Object activeChat = ActiveChatTracker.getChatFragment(account, dialogId);
                 if (activeChat != null) {
@@ -1081,66 +1501,29 @@ public final class ChatRemarksHooks {
                     } catch (Throwable ignored) {}
                     ChatMenuHubHooks.refreshLiveMenuForChat(activeChat);
                 }
-            } else {
-                for (Object chatObj : ActiveDialogsTracker.getLiveChats()) {
-                    if (chatObj == null) continue;
-                    try {
-                        ChatActivity ca = new ChatActivity(chatObj);
-                        if (ca.getTopicId() == 0L && ca.getDialogId() != 0L) {
-                            bindChatHeader(chatObj, ca.getCurrentAccount(), ca.getDialogId(), false);
-                        }
-                    } catch (Throwable ignored) {}
-                    ChatMenuHubHooks.refreshLiveMenuForChat(chatObj);
-                }
+            }
+            for (Object chatObj : ActiveDialogsTracker.getLiveChats()) {
+                if (chatObj == null) continue;
+                try {
+                    ChatActivity ca = new ChatActivity(chatObj);
+                    long cDid = ca.getDialogId();
+                    if (ca.getTopicId() == 0L && cDid != 0L
+                            && (dialogId == 0L || (cDid == dialogId && ca.getCurrentAccount() == account))) {
+                        bindChatHeader(chatObj, ca.getCurrentAccount(), cDid, false);
+                    }
+                } catch (Throwable ignored) {}
+                ChatMenuHubHooks.refreshLiveMenuForChat(chatObj);
             }
 
-            // 3. Ensure live ProfileActivity headers are bound
+            // 4. Ensure live ProfileActivity headers are bound
             for (Object profObj : ActiveDialogsTracker.getLiveProfiles()) {
                 if (profObj != null) {
                     bindProfileHeader(profObj, false);
                 }
             }
 
-            // 4. Re-apply text to every tracked SimpleTextView (Chat header, Profile header, UserCell)
-            List<Map.Entry<View, TitleBinding>> entries;
-            synchronized (TRACKED_TITLE_VIEWS) {
-                entries = new ArrayList<>(TRACKED_TITLE_VIEWS.entrySet());
-            }
-            Set<Object> profilesToRelayout = new HashSet<>();
-            for (Map.Entry<View, TitleBinding> e : entries) {
-                View v = e.getKey();
-                TitleBinding b = e.getValue();
-                if (v == null || b == null || !v.isAttachedToWindow() || !b.matches(account, dialogId)) {
-                    continue;
-                }
-                CharSequence orig = b.lastRealText;
-                if (orig == null || orig.length() == 0) {
-                    String resolved = LocalDialogCatalog.resolvePeerTitle(b.account, b.dialogId);
-                    if (resolved != null && !resolved.isEmpty()) {
-                        orig = resolved;
-                        b.lastRealText = resolved;
-                    }
-                }
-                String display = ChatRemarksConfig.formatDisplayName(b.account, b.dialogId, orig);
-                CharSequence targetText = display != null ? display : orig;
-                if (targetText != null && targetText.length() > 0) {
-                    applyTextToSimpleTextView(v, targetText);
-                    if (v.getParent() instanceof View) {
-                        ((View) v.getParent()).requestLayout();
-                        ((View) v.getParent()).invalidate();
-                    }
-                }
-                if (b.type == TYPE_PROFILE_HEADER && b.ownerRef != null) {
-                    Object prof = b.ownerRef.get();
-                    if (prof != null) profilesToRelayout.add(prof);
-                }
-            }
-
-            for (Object prof : profilesToRelayout) {
-                try {
-                    new ProfileActivity(prof).needLayout(false);
-                } catch (Throwable ignored) {}
-            }
+            // 5. Re-apply text to every tracked SimpleTextView (attached OR detached under Settings/Profile)
+            refreshTrackedTitlesFor(account, dialogId);
         };
 
         if (MainThread.isMainThread()) {
@@ -1148,6 +1531,128 @@ public final class ChatRemarksHooks {
         } else {
             MainThread.post(task);
         }
+    }
+
+    private static void refreshTrackedTitlesFor(int account, long dialogId) {
+        List<Map.Entry<View, TitleBinding>> entries;
+        synchronized (TRACKED_TITLE_VIEWS) {
+            entries = new ArrayList<>(TRACKED_TITLE_VIEWS.entrySet());
+        }
+        Set<Object> profilesToRelayout = new HashSet<>();
+        for (Map.Entry<View, TitleBinding> e : entries) {
+            View v = e.getKey();
+            TitleBinding b = e.getValue();
+            if (v == null || b == null || !b.matches(account, dialogId)) {
+                continue;
+            }
+            CharSequence orig = b.lastRealText;
+            if (orig == null || orig.length() == 0) {
+                String resolved = LocalDialogCatalog.resolvePeerTitle(b.account, b.dialogId);
+                if (resolved != null && !resolved.isEmpty()) {
+                    orig = resolved;
+                    b.lastRealText = resolved;
+                }
+            }
+            String display = ChatRemarksConfig.formatDisplayName(b.account, b.dialogId, orig);
+            CharSequence targetText = display != null ? display : orig;
+            if (targetText != null && targetText.length() > 0) {
+                applyTextToSimpleTextView(v, targetText);
+                if (v.getParent() instanceof View) {
+                    ((View) v.getParent()).requestLayout();
+                    ((View) v.getParent()).invalidate();
+                }
+            }
+            if (b.type == TYPE_PROFILE_HEADER && b.ownerRef != null) {
+                Object prof = b.ownerRef.get();
+                if (prof != null) profilesToRelayout.add(prof);
+            }
+        }
+
+        for (Object prof : profilesToRelayout) {
+            try {
+                new ProfileActivity(prof).needLayout(false);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void registerDialogCell(View cell) {
+        if (cell == null) return;
+        if (!Boolean.TRUE.equals(cell.getTag(TAG_DIALOG_CELL_REGISTERED))) {
+            cell.setTag(TAG_DIALOG_CELL_REGISTERED, Boolean.TRUE);
+            LIVE_DIALOG_CELLS.put(cell, Boolean.TRUE);
+        }
+    }
+
+    private static void collectDialogCellsRecursive(View view, IdentityHashMap<View, Boolean> out, int depth) {
+        if (view == null || depth > 20 || dialogCellClass == null) return;
+        if (dialogCellClass.isInstance(view)) {
+            out.put(view, Boolean.TRUE);
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                collectDialogCellsRecursive(vg.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static long extractDialogCellDialogId(View cell) {
+        if (cell == null) return 0L;
+        try {
+            if (dialogCellChatField != null) {
+                Object chatObj = dialogCellChatField.get(cell);
+                if (chatObj != null) {
+                    long chatId = MappedReflect.getLong(chatObj, "TLRPC$Chat", "id", 0L);
+                    if (chatId != 0L) return -Math.abs(chatId);
+                }
+            }
+            if (dialogCellUserField != null) {
+                Object userObj = dialogCellUserField.get(cell);
+                if (userObj != null) {
+                    long uid = MappedReflect.getLong(userObj, "TLRPC$User", "id", 0L);
+                    if (uid > 0L) return uid;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    private static void invalidateDialogUpdateHelper(View cell) {
+        Field helperFld = dialogCellUpdateHelperField;
+        if (cell == null || helperFld == null) return;
+        try {
+            Object helper = helperFld.get(cell);
+            if (helper == null) return;
+            if (!updateHelperLastDialogIdScanned) {
+                updateHelperLastDialogIdScanned = true;
+                Field f = MappedReflect.resolveField(helper.getClass(), "DialogUpdateHelper", "lastDrawnDialogId");
+                if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == long.class) {
+                    f.setAccessible(true);
+                    updateHelperLastDialogIdField = f;
+                }
+            }
+            Field didFld = updateHelperLastDialogIdField;
+            if (didFld != null) {
+                didFld.setLong(helper, 0L);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void rebuildDialogCellIfLaidOut(View cell, int gen) {
+        if (cell == null || dialogCellBuildLayoutMethod == null) return;
+        if (cell.getWidth() <= 0 && cell.getMeasuredWidth() <= 0) return;
+        try {
+            invalidateDialogUpdateHelper(cell);
+            if (dialogCellBuildLayoutMethod.getParameterTypes().length == 0) {
+                dialogCellBuildLayoutMethod.invoke(cell);
+            } else {
+                dialogCellBuildLayoutMethod.invoke(cell, Boolean.FALSE);
+            }
+            cell.setTag(TAG_DIALOG_CELL_GEN, gen);
+            cell.invalidate();
+        } catch (Throwable ignored) {}
     }
 
     // =========================================================================

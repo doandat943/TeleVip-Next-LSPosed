@@ -182,6 +182,82 @@ public final class ChatCellResolver {
         if (fadePaintField != null) {
             ctx.addField("DialogCell", "fadePaint", fadePaintField);
         }
+
+        // DialogCell#updateHelper + DialogUpdateHelper#lastDrawnDialogId (needed to force buildLayout rebuild)
+        String updateHelperField = null;
+        String updateHelperDesc = null;
+        List<DexScanner.FieldInfo> dcFields = scanner.getFields(dialogCellDesc);
+        for (DexScanner.FieldInfo f : dcFields) {
+            if (!f.isStatic && "updateHelper".equals(f.name) && f.typeDesc.startsWith("L")) {
+                updateHelperField = f.name;
+                updateHelperDesc = f.typeDesc;
+                break;
+            }
+        }
+        if (updateHelperField == null) {
+            for (DexScanner.FieldInfo f : dcFields) {
+                if (f.isStatic || !f.typeDesc.startsWith("L")
+                        || f.typeDesc.startsWith("Ljava/")
+                        || f.typeDesc.startsWith("Landroid/")
+                        || f.typeDesc.startsWith("Landroidx/")) {
+                    continue;
+                }
+                if (!"Ljava/lang/Object;".equals(scanner.getSuperClass(f.typeDesc))) {
+                    continue;
+                }
+                List<DexScanner.FieldInfo> hfList = scanner.getFields(f.typeDesc);
+                if (hfList.size() < 6 || hfList.size() > 35) continue;
+                boolean hasOuterRef = false;
+                int longCount = 0;
+                for (DexScanner.FieldInfo hf : hfList) {
+                    if (hf.isStatic) continue;
+                    if (dialogCellDesc.equals(hf.typeDesc)) hasOuterRef = true;
+                    else if ("J".equals(hf.typeDesc)) longCount++;
+                }
+                if (!hasOuterRef || longCount < 3) continue;
+                boolean hasUpdateBool = false;
+                for (DexScanner.MethodInfo hm : scanner.getMethods(f.typeDesc)) {
+                    if (!hm.isStatic && "Z".equals(hm.returnDesc) && hm.paramDescs.length == 0
+                            && hm.getInsnsSize() >= 200) {
+                        hasUpdateBool = true;
+                        break;
+                    }
+                }
+                if (hasUpdateBool) {
+                    updateHelperField = f.name;
+                    updateHelperDesc = f.typeDesc;
+                    break;
+                }
+            }
+        }
+        if (updateHelperField != null && updateHelperDesc != null) {
+            ctx.addField("DialogCell", "updateHelper", updateHelperField);
+            String lastDrawnDidFld = MappingContext.hasFieldNamed(scanner, updateHelperDesc, "lastDrawnDialogId")
+                    ? "lastDrawnDialogId" : null;
+            if (lastDrawnDidFld == null) {
+                DexScanner.MethodInfo updateM = null;
+                for (DexScanner.MethodInfo hm : scanner.getMethods(updateHelperDesc)) {
+                    if (!hm.isStatic && "Z".equals(hm.returnDesc) && hm.paramDescs.length == 0
+                            && hm.getInsnsSize() >= 200) {
+                        if (updateM == null || hm.getInsnsSize() > updateM.getInsnsSize()) {
+                            updateM = hm;
+                        }
+                    }
+                }
+                if (updateM != null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            updateHelperDesc, updateM.name, updateM.paramDescs, updateHelperDesc)) {
+                        if ("J".equals(rf.typeDesc)) {
+                            lastDrawnDidFld = rf.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (lastDrawnDidFld != null) {
+                ctx.addField("DialogUpdateHelper", "lastDrawnDialogId", lastDrawnDidFld);
+            }
+        }
     }
 
     public static void resolveChatMessageCellGroup(

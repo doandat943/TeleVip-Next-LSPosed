@@ -139,4 +139,117 @@ public class ChatRemarksConfigTest {
         assertEquals(0, ChatRemarksConfig.countAll());
         assertFalse(ChatRemarksConfig.isActive());
     }
+
+    @Test
+    public void searchListMutationInjectsRemarkedGroupsRenamesMatchesAndPrunesOnClearOrChange() {
+        ChatRemarksConfig.setRemark(0, -1001L, "学习交流群");
+        ChatRemarksConfig.setRemark(0, -1002L, "Nhóm Dự Án");
+        ChatRemarksConfig.setRemark(0, 500L, "Boss Ali");
+
+        java.util.Map<Long, String> fakeDb = new java.util.HashMap<>();
+        fakeDb.put(-1001L, "Original Tech Group");
+        fakeDb.put(-1002L, "Project Chat");
+        fakeDb.put(500L, "Ali Khan");
+        fakeDb.put(-1003L, "Unremarked Group");
+
+        java.util.ArrayList<Object> srList = new java.util.ArrayList<>();
+        java.util.ArrayList<Object> srnList = new java.util.ArrayList<>();
+        ChatRemarksHooks.SearchState st = new ChatRemarksHooks.SearchState();
+
+        // 1. Native search returned 0 hits for Chinese remark -> remarked group MUST be injected
+        boolean mutated = ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "学习", 1, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display);
+        assertTrue(mutated);
+        assertEquals(Collections.singletonList(-1001L), srList);
+        assertEquals(Collections.singletonList("学习交流群"), srnList);
+
+        // 2. Repeated call with identical state is a no-op
+        assertFalse(ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "学习", 1, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display));
+
+        // 3. In-place clear() on the same ArrayList reference invalidates cache via modCount
+        srList.clear();
+        srnList.clear();
+        boolean reInjected = ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "学习", 1, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display);
+        assertTrue(reInjected);
+        assertEquals(Collections.singletonList(-1001L), srList);
+
+        // 4. Changing query prunes old injected group and injects new diacritic-insensitive match
+        boolean switched = ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "du an", 1, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display);
+        assertTrue(switched);
+        assertEquals(Collections.singletonList(-1002L), srList);
+        assertEquals(Collections.singletonList("Nhóm Dự Án"), srnList);
+
+        // 5. Existing native match gets renamed without duplicating, even if srnList was initially shorter
+        srList.clear();
+        srnList.clear();
+        srList.add(-1001L);
+        srList.add(-1003L);
+        boolean renamed = ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "学习", 2, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display);
+        assertTrue(renamed);
+        assertEquals(Arrays.asList(-1001L, -1003L), srList);
+        assertEquals("学习交流群", srnList.get(0));
+        assertNull(srnList.get(1));
+
+        // 6. Hidden chats are never injected
+        srList.clear();
+        srnList.clear();
+        ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "boss", 3, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> did == 500L,
+                (display, q) -> display);
+        assertTrue(srList.isEmpty());
+
+        // 7. Clearing query prunes all previously injected entries
+        srList.add(-1001L);
+        srnList.add("学习交流群");
+        st.injectedIds.add(-1001L);
+        ChatRemarksHooks.applyRemarksToSearchLists(
+                0, "", 4, ChatRemarksConfig.getVersion(),
+                srList, srnList, st,
+                obj -> (Long) obj,
+                obj -> fakeDb.getOrDefault((Long) obj, ""),
+                did -> fakeDb.containsKey(did) ? did : null,
+                did -> false,
+                (display, q) -> display);
+        assertTrue(srList.isEmpty());
+        assertTrue(srnList.isEmpty());
+    }
 }

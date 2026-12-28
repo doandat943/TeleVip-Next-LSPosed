@@ -121,6 +121,7 @@ public class ClassNames {
     public static final String TLRPC_DIALOG = "org.telegram.tgnet.TLRPC$Dialog";
     public static final String DIALOGS_ADAPTER = "org.telegram.ui.Adapters.DialogsAdapter";
     public static final String DIALOGS_SEARCH_ADAPTER = "org.telegram.ui.Adapters.DialogsSearchAdapter";
+    public static final String PROFILE_SEARCH_CELL = "org.telegram.ui.Cells.ProfileSearchCell";
     public static final String SEARCH_ADAPTER_HELPER = "org.telegram.ui.Adapters.SearchAdapterHelper";
     public static final String SHARE_ALERT = "org.telegram.ui.Components.ShareAlert";
     public static final String SHARE_DIALOGS_ADAPTER = "org.telegram.ui.Components.ShareAlert$ShareDialogsAdapter";
