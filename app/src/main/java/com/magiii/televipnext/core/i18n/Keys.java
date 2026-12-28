@@ -1688,6 +1688,8 @@ public class Keys {
     public static final String CallRecordRespectMuteDesc = "CallRecordRespectMuteDesc";
     public static final String CallRecordShowSavedToast = "CallRecordShowSavedToast";
     public static final String CallRecordShowSavedToastDesc = "CallRecordShowSavedToastDesc";
+    public static final String CallRecordSaveToSavedMessages = "CallRecordSaveToSavedMessages";
+    public static final String CallRecordSaveToSavedMessagesDesc = "CallRecordSaveToSavedMessagesDesc";
     public static final String CallRecordSaveFolderHint = "CallRecordSaveFolderHint";
     public static final String CallRecordSummaryAuto = "CallRecordSummaryAuto";
     public static final String CallRecordSummaryManual = "CallRecordSummaryManual";

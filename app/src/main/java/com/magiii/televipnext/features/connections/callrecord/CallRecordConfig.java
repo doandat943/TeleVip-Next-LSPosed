@@ -28,6 +28,7 @@ public final class CallRecordConfig {
         public boolean showInCallButton = true;
         public boolean respectMicMute = true;
         public boolean showSavedToast = true;
+        public boolean saveToSavedMessages = false;
 
         public State copy() {
             State c = new State();
@@ -38,6 +39,7 @@ public final class CallRecordConfig {
             c.showInCallButton = showInCallButton;
             c.respectMicMute = respectMicMute;
             c.showSavedToast = showSavedToast;
+            c.saveToSavedMessages = saveToSavedMessages;
             return c;
         }
 
@@ -126,6 +128,7 @@ public final class CallRecordConfig {
         st.showInCallButton = JsonConfigStore.optBool(o, "showInCallButton", true);
         st.respectMicMute = JsonConfigStore.optBool(o, "respectMicMute", true);
         st.showSavedToast = JsonConfigStore.optBool(o, "showSavedToast", true);
+        st.saveToSavedMessages = JsonConfigStore.optBool(o, "saveToSavedMessages", false);
         return st;
     }
 
@@ -139,6 +142,7 @@ public final class CallRecordConfig {
         o.addProperty("showInCallButton", st.showInCallButton);
         o.addProperty("respectMicMute", st.respectMicMute);
         o.addProperty("showSavedToast", st.showSavedToast);
+        o.addProperty("saveToSavedMessages", st.saveToSavedMessages);
         return o.toString();
     }
 }

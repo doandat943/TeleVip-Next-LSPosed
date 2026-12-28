@@ -41,6 +41,7 @@ public class CallRecordConfigTest {
         assertTrue(st.showInCallButton);
         assertTrue(st.respectMicMute);
         assertTrue(st.showSavedToast);
+        assertFalse(st.saveToSavedMessages);
 
         assertEquals(CallRecordConfig.AUTO_OFF, CallRecordConfig.sanitizeAutoMode(-1));
         assertEquals(CallRecordConfig.AUTO_OFF, CallRecordConfig.sanitizeAutoMode(99));
@@ -87,7 +88,11 @@ public class CallRecordConfigTest {
         st.showInCallButton = false;
         st.respectMicMute = false;
         st.showSavedToast = false;
+        st.saveToSavedMessages = true;
         assertEquals("Auto \u00B7 OPUS", CallRecordConfig.formatSummaryLabel(st, "Off", "Auto", "Manual"));
+
+        CallRecordConfig.State copied = st.copy();
+        assertTrue(copied.saveToSavedMessages);
 
         CallRecordConfig.State roundTrip = CallRecordConfig.deserialize(CallRecordConfig.serialize(st));
         assertTrue(roundTrip.enabled);
@@ -97,7 +102,10 @@ public class CallRecordConfigTest {
         assertFalse(roundTrip.showInCallButton);
         assertFalse(roundTrip.respectMicMute);
         assertFalse(roundTrip.showSavedToast);
+        assertTrue(roundTrip.saveToSavedMessages);
+        assertFalse(CallRecordConfig.deserialize("{}").saveToSavedMessages);
         assertFalse(CallRecordConfig.deserialize("not-json").enabled);
+        assertFalse(CallRecordConfig.deserialize("not-json").saveToSavedMessages);
 
         Map<String, Object> prefs = new LinkedHashMap<>();
         prefs.put(Keys.CallRecording, true);
@@ -145,5 +153,24 @@ public class CallRecordConfigTest {
 
         assertTrue(CallRecordingHooks.findVoipEndMethods(null).isEmpty());
         assertTrue(CallRecordingHooks.findVoipShowNotificationMethods(null).isEmpty());
+    }
+
+    @SuppressWarnings("unused")
+    private static class VoipServiceWithMethod {
+        public int getAccount() {
+            return 2;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static class VoipServiceWithField {
+        protected int currentAccount = 3;
+    }
+
+    @Test
+    public void resolveAccountFromServicePrefersMethodThenFieldThenFallback() {
+        assertEquals(2, CallRecorderEngine.resolveAccountFromService(new VoipServiceWithMethod()));
+        assertEquals(3, CallRecorderEngine.resolveAccountFromService(new VoipServiceWithField()));
+        assertEquals(0, CallRecorderEngine.resolveAccountFromService(null));
     }
 }

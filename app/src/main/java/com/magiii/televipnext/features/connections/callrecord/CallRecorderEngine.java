@@ -14,6 +14,8 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.messages.forward.ForwardSendBridge;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -409,6 +411,8 @@ public final class CallRecorderEngine {
         final File tempFile;
         final String displayName;
         final String mimeType;
+        final PeerMeta peerMeta;
+        final int account;
         long lastAudioMs;
 
         private SessionWriter(
@@ -416,12 +420,16 @@ public final class CallRecorderEngine {
                 CallAudioMixer mixer,
                 File tempFile,
                 String displayName,
-                String mimeType) {
+                String mimeType,
+                PeerMeta peerMeta,
+                int account) {
             this.encoder = encoder;
             this.mixer = mixer;
             this.tempFile = tempFile;
             this.displayName = displayName;
             this.mimeType = mimeType;
+            this.peerMeta = peerMeta;
+            this.account = account;
             this.lastAudioMs = SystemClock.elapsedRealtime();
         }
 
@@ -436,6 +444,7 @@ public final class CallRecorderEngine {
             String mime = effFormat == CallRecordConfig.FORMAT_OPUS ? "audio/ogg" : "audio/mp4";
 
             PeerMeta safePeer = peerMeta != null ? peerMeta : new PeerMeta(false, 0L, null, false);
+            int resolvedAccount = resolveAccountFromService(activeVoipService.get());
             String filename = CallRecordingStorage.buildFilename(
                     safePeer.peerName, safePeer.peerId, safePeer.isGroup, System.currentTimeMillis(), ext);
 
@@ -448,7 +457,7 @@ public final class CallRecorderEngine {
             try {
                 CallAudioEncoder enc = new CallAudioEncoder(tmp, effFormat, outChannels);
                 CallAudioMixer mix = new CallAudioMixer(enc, mixMode);
-                return new SessionWriter(enc, mix, tmp, filename, mime);
+                return new SessionWriter(enc, mix, tmp, filename, mime, safePeer, resolvedAccount);
             } catch (Throwable t) {
                 Logger.e(t);
                 //noinspection ResultOfMethodCallIgnored
@@ -477,8 +486,42 @@ public final class CallRecorderEngine {
                 File finished = encoder.finish();
                 Context ctx = resolveAppContext();
                 if (ctx != null && finished != null) {
+                    CallRecordConfig.State cfg = CallRecordConfig.load();
+                    File stagedFile = null;
+                    if (cfg.saveToSavedMessages) {
+                        try {
+                            stagedFile = CallRecordingStorage.stageCopyForSavedMessages(ctx, finished, displayName);
+                        } catch (Throwable stageErr) {
+                            Logger.e(stageErr);
+                        }
+                    }
                     String savedLocation = CallRecordingStorage.saveRecording(ctx, finished, displayName, mimeType);
-                    if (CallRecordConfig.load().showSavedToast) {
+                    if (stagedFile != null) {
+                        final File fileToSend = stagedFile;
+                        long durationMs = totalFrames * 1_000L / CallAudioMixer.OUT_RATE;
+                        final String caption = CallRecordingStorage.buildSavedMessagesCaption(
+                                peerMeta.peerName, peerMeta.peerId, peerMeta.isGroup, durationMs);
+                        long selfUserId = 0L;
+                        try {
+                            UserConfig uc = UserConfig.getInstance(account);
+                            selfUserId = uc != null ? uc.getClientUserId() : 0L;
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                        if (selfUserId != 0L) {
+                            final long targetPeer = selfUserId;
+                            MainThread.post(() -> {
+                                if (!ForwardSendBridge.sendDocumentFile(
+                                        account, fileToSend, mimeType, targetPeer, caption, false)) {
+                                    Logger.w("CallRecord: failed to upload recording to Saved Messages");
+                                }
+                            });
+                        } else {
+                            //noinspection ResultOfMethodCallIgnored
+                            fileToSend.delete();
+                        }
+                    }
+                    if (cfg.showSavedToast) {
                         final String msg = Translator.get(Keys.CallRecordSavedToast, savedLocation);
                         MainThread.post(() -> Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show());
                     }
@@ -492,6 +535,22 @@ public final class CallRecorderEngine {
         void abandon() {
             encoder.abandon();
         }
+    }
+
+    static int resolveAccountFromService(Object service) {
+        if (service != null) {
+            Object fromMethod = invokeNoArg(service, "getAccount");
+            if (fromMethod instanceof Number) {
+                int acc = ((Number) fromMethod).intValue();
+                if (acc >= 0) return acc;
+            }
+            Object fromField = readObjField(service, "currentAccount");
+            if (fromField instanceof Number) {
+                int acc = ((Number) fromField).intValue();
+                if (acc >= 0) return acc;
+            }
+        }
+        return UserConfig.getSelectedAccount();
     }
 
     static PeerMeta readPeerMetaFromService(Object service) {

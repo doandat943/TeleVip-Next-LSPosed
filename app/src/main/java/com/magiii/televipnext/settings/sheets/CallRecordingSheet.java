@@ -20,7 +20,7 @@ public final class CallRecordingSheet {
 
     private static final UiSheetSchema<CallRecordConfig.State> SCHEMA = UiSheetSchema
             .<CallRecordConfig.State>row(Keys.CallRecording, UiSheetSpec.TAB_TOOLS, Keys.CallsSettings)
-            .keywords("call record recorder voice voip group m4a aac opus ogg stereo mono split audio mic")
+            .keywords("call record recorder voice voip group m4a aac opus ogg stereo mono split audio mic saved messages cloud folder path")
             .sheetHeight(0.88f, 640)
             .state(CallRecordConfig::loadCopy, CallRecordConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -75,6 +75,8 @@ public final class CallRecordingSheet {
                             s -> s.respectMicMute, (s, v) -> s.respectMicMute = v)
                     .toggle("ShowSavedToast", Keys.CallRecordShowSavedToast, Keys.CallRecordShowSavedToastDesc,
                             s -> s.showSavedToast, (s, v) -> s.showSavedToast = v)
+                    .toggle("SaveToSavedMessages", Keys.CallRecordSaveToSavedMessages, Keys.CallRecordSaveToSavedMessagesDesc,
+                            s -> s.saveToSavedMessages, (s, v) -> s.saveToSavedMessages = v)
                     .dynamicHint(() -> Translator.get(
                             Keys.CallRecordSaveFolderHint, CallRecordingStorage.getDisplaySavePath())))
             .build();

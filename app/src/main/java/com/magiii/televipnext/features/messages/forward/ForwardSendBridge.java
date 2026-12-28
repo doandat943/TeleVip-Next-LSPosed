@@ -28,7 +28,7 @@ import java.util.Map;
  * Single reflection boundary for Telegram's {@code SendMessagesHelper}, {@code SendMessageParams},
  * {@code SendingMediaInfo}, and local copied {@code TLRPC$TL_document} construction.
  */
-final class ForwardSendBridge {
+public final class ForwardSendBridge {
 
     private ForwardSendBridge() {}
 
@@ -1015,6 +1015,12 @@ final class ForwardSendBridge {
             Logger.e(t);
             return false;
         }
+    }
+
+    public static boolean sendDocumentFile(
+            int account, File file, String mime, long peer, String caption, boolean notify) {
+        if (file == null || !file.isFile() || peer == 0L) return false;
+        return sendDocumentFileFallback(account, file, mime, peer, null, caption, notify);
     }
 
     static boolean sendDocumentFileFallback(

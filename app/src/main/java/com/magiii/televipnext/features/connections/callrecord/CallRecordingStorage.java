@@ -24,6 +24,8 @@ import java.util.Locale;
 public final class CallRecordingStorage {
 
     private static final String FOLDER_NAME = "TeleVip Next";
+    private static final String UPLOAD_STAGE_DIR_NAME = "televip_callrec_upload";
+    static final long STAGED_UPLOAD_TTL_MS = 24L * 60L * 60L * 1000L;
 
     private CallRecordingStorage() {}
 
@@ -70,6 +72,69 @@ public final class CallRecordingStorage {
             cleaned = cleaned.substring(0, 40).replaceAll("[_.]+$", "");
         }
         return cleaned;
+    }
+
+    static String buildSavedMessagesCaption(String peerName, long peerId, boolean isGroup, long durationMs) {
+        long totalSec = durationMs <= 0L ? 0L : (durationMs / 1_000L);
+        long hours = totalSec / 3_600L;
+        long mins = (totalSec % 3_600L) / 60L;
+        long secs = totalSec % 60L;
+        String durationText = hours > 0L
+                ? String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+                : String.format(Locale.US, "%02d:%02d", mins, secs);
+
+        String trimmed = peerName != null ? peerName.trim() : "";
+        String label;
+        if (!trimmed.isEmpty()) {
+            label = trimmed;
+        } else if (peerId != 0L) {
+            label = (isGroup ? "Group #" : "User #") + Math.abs(peerId);
+        } else {
+            label = isGroup ? "Group Call" : "Call";
+        }
+        return label + " \u00B7 " + durationText;
+    }
+
+    static File stageCopyForSavedMessages(Context ctx, File sourceFile, String displayName) throws IOException {
+        if (ctx == null) {
+            throw new IOException("Missing context for upload staging");
+        }
+        return stageCopyForSavedMessages(
+                new File(ctx.getCacheDir(), UPLOAD_STAGE_DIR_NAME),
+                sourceFile,
+                displayName,
+                System.currentTimeMillis());
+    }
+
+    static File stageCopyForSavedMessages(
+            File uploadDir, File sourceFile, String displayName, long nowMs) throws IOException {
+        if (uploadDir == null || sourceFile == null || !sourceFile.isFile()) {
+            throw new IOException("Missing source recording file for staging");
+        }
+        if (displayName == null || displayName.trim().isEmpty()) {
+            throw new IOException("Missing display name for staged recording");
+        }
+        if (!uploadDir.exists() && !uploadDir.mkdirs()) {
+            throw new IOException("Unable to create upload staging directory: " + uploadDir);
+        }
+        File[] existing = uploadDir.listFiles();
+        if (existing != null) {
+            for (File f : existing) {
+                if (f != null && f.isFile()) {
+                    long mtime = f.lastModified();
+                    if (mtime > 0L && (nowMs - mtime) > STAGED_UPLOAD_TTL_MS) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            }
+        }
+        File dest = new File(uploadDir, displayName);
+        try (InputStream in = new FileInputStream(sourceFile);
+             OutputStream out = new FileOutputStream(dest)) {
+            copyStream(in, out);
+        }
+        return dest;
     }
 
     /**
