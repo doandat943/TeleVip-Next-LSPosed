@@ -28,6 +28,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.SharedMediaResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.StoriesResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.VoiceTranscribeResolver;
 
 /**
  * Top-level orchestrator orchestrating AutoMapping resolution to focused domain resolvers.
@@ -77,6 +78,7 @@ public final class MappingPipeline {
         ProfileResolver.resolveUserCell(ctx, scanner);
         UiMainTabsResolver.resolveMainTabs(ctx, scanner, ctrl.userConfigDesc);
         StoriesResolver.resolveStoriesController(ctx, scanner);
+        StoriesResolver.resolveStoryPostingGuard(ctx, scanner);
         SharedMediaResolver.resolve(ctx, scanner);
         LocalPremiumResolver.resolveLocalPremiumAllowlist(ctx, scanner);
 
@@ -94,6 +96,7 @@ public final class MappingPipeline {
         BaseFragmentResolver.resolveActionBarMenuCallback(ctx, scanner, base.actionBarDesc);
         MediaResolver.resolveFileUploadOperation(ctx, scanner);
         ChatCellResolver.resolveChatMessageCell(ctx, scanner, pc.chatActDesc, pc.msgObjDesc, themeDesc);
+        VoiceTranscribeResolver.resolveTranscribeButton(ctx, scanner);
 
         // 6. SettingsActivity, SettingCell$Factory, UItem, DrawerLayoutAdapter
         UiCoreResolver.resolveSettingsClasses(ctx, scanner);

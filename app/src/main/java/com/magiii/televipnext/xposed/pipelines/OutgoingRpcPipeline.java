@@ -35,6 +35,7 @@ public final class OutgoingRpcPipeline {
     public static final int PRIORITY_TRANSLATOR = 300;
     public static final int PRIORITY_NATIVE_AI = 310;
     public static final int PRIORITY_CHAT_UX = 400;
+    public static final int PRIORITY_STORY_GUARD = 410;
     public static final int PRIORITY_LOCAL_PREMIUM = 415;
     public static final int PRIORITY_FOLDER_ORDER = 420;
     public static final int PRIORITY_LOCAL_FOLDERS = 425;

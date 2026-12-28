@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ui.chatlist;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -52,6 +53,18 @@ public class EnableNewsFeed {
                         if (mode == BottomBarTabsConfig.SLOT2_CONTACTS
                                 || mode == BottomBarTabsConfig.SLOT2_HIDE) {
                             param.setResult(false);
+                            return;
+                        }
+                        if (TelePremium.isFullMode()) {
+                            TelePremium.enterRealPremiumScope();
+                            param.setObjectExtra("tv_enf_scope", Boolean.TRUE);
+                        }
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(param.getObjectExtra("tv_enf_scope"))) {
+                            TelePremium.exitRealPremiumScope();
                         }
                     }
                 });

@@ -229,4 +229,107 @@ public class TelePremiumAccountGatesTest {
         assertFalse(SettingsBackupCodec.getAllSettingsResetKeys().contains("UnlockAccountLimit"));
         assertFalse(SettingsBackupCodec.getAllSettingsResetKeys().contains("LocalPremiumServerGuard"));
     }
+
+    private static ConfigItem pickerItemWithValue(final int modeValue) {
+        return new ConfigItem(ConfigItem.PICKER, Keys.LocalPremium) {
+            @Override
+            public int getIntValue() {
+                return modeValue;
+            }
+        };
+    }
+
+    @Test
+    public void sanitizeModeAndGetModeCoverSwitchPickerAndOutOfRangeValues() {
+        assertEquals(TelePremium.MODE_OFF, TelePremium.sanitizeMode(TelePremium.MODE_OFF));
+        assertEquals(TelePremium.MODE_SAFE, TelePremium.sanitizeMode(TelePremium.MODE_SAFE));
+        assertEquals(TelePremium.MODE_FULL, TelePremium.sanitizeMode(TelePremium.MODE_FULL));
+        assertEquals(TelePremium.MODE_OFF, TelePremium.sanitizeMode(-1));
+        assertEquals(TelePremium.MODE_OFF, TelePremium.sanitizeMode(3));
+
+        ConfigManager.localPremium = null;
+        assertEquals(TelePremium.MODE_OFF, TelePremium.getMode());
+        assertFalse(TelePremium.isLocalPremiumEnabled());
+        assertFalse(TelePremium.isSafeMode());
+        assertFalse(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremium, false, null);
+        assertEquals(TelePremium.MODE_OFF, TelePremium.getMode());
+        assertFalse(TelePremium.isLocalPremiumEnabled());
+        assertFalse(TelePremium.isSafeMode());
+        assertFalse(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremium, true, null);
+        assertEquals(TelePremium.MODE_SAFE, TelePremium.getMode());
+        assertTrue(TelePremium.isLocalPremiumEnabled());
+        assertTrue(TelePremium.isSafeMode());
+        assertFalse(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = pickerItemWithValue(TelePremium.MODE_OFF);
+        assertEquals(TelePremium.MODE_OFF, TelePremium.getMode());
+        assertFalse(TelePremium.isLocalPremiumEnabled());
+        assertFalse(TelePremium.isSafeMode());
+        assertFalse(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = pickerItemWithValue(TelePremium.MODE_SAFE);
+        assertEquals(TelePremium.MODE_SAFE, TelePremium.getMode());
+        assertTrue(TelePremium.isLocalPremiumEnabled());
+        assertTrue(TelePremium.isSafeMode());
+        assertFalse(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = pickerItemWithValue(TelePremium.MODE_FULL);
+        assertEquals(TelePremium.MODE_FULL, TelePremium.getMode());
+        assertTrue(TelePremium.isLocalPremiumEnabled());
+        assertFalse(TelePremium.isSafeMode());
+        assertTrue(TelePremium.isFullMode());
+
+        ConfigManager.localPremium = pickerItemWithValue(99);
+        assertEquals(TelePremium.MODE_OFF, TelePremium.getMode());
+        assertFalse(TelePremium.isLocalPremiumEnabled());
+    }
+
+    @Test
+    public void shouldSpoofUserConfigIsPremiumHandlesOffSafeFullAndRealPremiumScope() {
+        // MODE_OFF: never spoofs globally or for allowlist scope, only explicit feature scopes
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_OFF, false, false, false, false));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_OFF, true, false, false, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_OFF, false, true, false, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_OFF, false, false, true, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_OFF, false, false, false, true));
+
+        // MODE_SAFE: spoofs inside allowlist scope or explicit feature scopes, never globally
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_SAFE, false, false, false, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_SAFE, true, false, false, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_SAFE, false, true, false, false));
+
+        // MODE_FULL: spoofs globally even outside allowlist/feature scopes
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_FULL, false, false, false, false));
+        assertTrue(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, TelePremium.MODE_FULL, true, false, false, false));
+
+        // Real-premium isolation ALWAYS wins, including in MODE_FULL
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                true, TelePremium.MODE_OFF, true, true, true, true));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                true, TelePremium.MODE_SAFE, true, true, true, true));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                true, TelePremium.MODE_FULL, false, false, false, false));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                true, TelePremium.MODE_FULL, true, true, true, true));
+
+        // Invalid modes sanitize to MODE_OFF
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, 42, true, false, false, false));
+        assertFalse(TelePremium.shouldSpoofUserConfigIsPremium(
+                false, -5, true, false, false, false));
+    }
 }

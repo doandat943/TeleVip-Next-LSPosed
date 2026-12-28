@@ -12,8 +12,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -26,10 +29,16 @@ public final class LocalPremiumClientRpc {
 
     private static final Field[] NO_PHOTO_FIELDS = new Field[0];
     private static final ConcurrentHashMap<Class<?>, Field[]> CHAT_PHOTO_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Object, Boolean> SUPPRESS_PREMIUM_GUARD_REQS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile boolean initialized = false;
 
     private LocalPremiumClientRpc() {}
+
+    static boolean consumeSuppressPremiumGuard(Object req) {
+        return req != null && SUPPRESS_PREMIUM_GUARD_REQS.remove(req) != null;
+    }
 
     public static void init() {
         if (initialized) return;
@@ -51,6 +60,9 @@ public final class LocalPremiumClientRpc {
                                 if (TelePremium.isRealServerPremium(ctx.account)) return;
                                 Object wrapped = wrapShareThemeDelegate(origDelegate, ctx.account);
                                 if (wrapped != null) {
+                                    if (TelePremium.isFullMode()) {
+                                        SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+                                    }
                                     ctx.setDelegate(wrapped);
                                 }
                                 return;
@@ -178,6 +190,9 @@ public final class LocalPremiumClientRpc {
                     }
                     return method.invoke(origDelegate, args);
                 });
+        if (TelePremium.isFullMode() && ctx.request != null) {
+            SUPPRESS_PREMIUM_GUARD_REQS.put(ctx.request, Boolean.TRUE);
+        }
         ctx.setDelegate(wrapped);
     }
 

@@ -141,6 +141,7 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xabbbd346, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT);
         ctorTargets.put(0xdaecc589, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
         ctorTargets.put(0x90d7adfa, ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
+        ctorTargets.put(0x269e9a49, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
         ctorTargets.put(0x4203998f, ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE);
         ctorTargets.put(0x751f3146, ClassNames.TL_TEXT_WITH_ENTITIES);
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);
@@ -180,6 +181,18 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x0388a3b5, ClassNames.TL_PHOTOS_UPLOAD_PROFILE_PHOTO);
         ctorTargets.put(0xbdcdaec0, ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO);
         ctorTargets.put(0x997275b5, ClassNames.TL_BOOL_TRUE);
+
+        // Personal server-only Premium RPCs (LocalPremiumServerGuard, Full mode)
+        ctorTargets.put(0xfbd3de6b, "org.telegram.tgnet.tl.TL_account$updateEmojiStatus");
+        ctorTargets.put(0x684d214e, "org.telegram.tgnet.tl.TL_account$updateColor");
+        ctorTargets.put(0xd94305e0, "org.telegram.tgnet.tl.TL_account$updatePersonalChannel");
+        ctorTargets.put(0x4b00e066, "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours");
+        ctorTargets.put(0x9e6b131a, "org.telegram.tgnet.tl.TL_account$updateBusinessLocation");
+        ctorTargets.put(0x66cdafc4, "org.telegram.tgnet.tl.TL_account$updateBusinessGreetingMessage");
+        ctorTargets.put(0xa26a7fa5, "org.telegram.tgnet.tl.TL_account$updateBusinessAwayMessage");
+        ctorTargets.put(0xa614d034, "org.telegram.tgnet.tl.TL_account$updateBusinessIntro");
+        ctorTargets.put(0x646e1097, "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused");
+        ctorTargets.put(0x66a08c7e, "org.telegram.tgnet.tl.TL_account$updateConnectedBot");
         ctorTargets.put(0xfcaafeb7, ClassNames.TL_INPUT_DIALOG_PEER);
         ctorTargets.put(0x1e91fc99, ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS);
         ctorTargets.put(0xd63d94e0, ClassNames.TL_MESSAGES_GET_PINNED_SAVED_DIALOGS);

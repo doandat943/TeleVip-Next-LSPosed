@@ -108,6 +108,15 @@ public class ClassNames {
     public static final String TL_STORIES_READ_STORIES = "org.telegram.tgnet.tl.TL_stories$TL_stories_readStories";
     public static final String TL_STORIES_INCREMENT_STORY_VIEWS = "org.telegram.tgnet.tl.TL_stories$TL_stories_incrementStoryViews";
     public static final String TL_STORIES_SEND_STORY = "org.telegram.tgnet.tl.TL_stories$TL_stories_sendStory";
+    public static final String STORY_PRIVACY_SELECTOR = "org.telegram.ui.Stories.recorder.StoryPrivacySelector";
+    public static final String STORY_ENTRY = "org.telegram.ui.Stories.recorder.StoryEntry";
+    public static final String UPLOADING_STORY = "org.telegram.ui.Stories.StoriesController$UploadingStory";
+    public static final String CAPTION_CONTAINER_VIEW = "org.telegram.ui.Stories.recorder.CaptionContainerView";
+    public static final String CAPTION_STORY = "org.telegram.ui.Stories.recorder.CaptionStory";
+    public static final String CAPTION_STORY_PERIOD_CLICK = "org.telegram.ui.Stories.recorder.CaptionStory$PeriodClick";
+    public static final String STORY_PAINT_VIEW = "org.telegram.ui.Stories.recorder.PaintView";
+    public static final String STORY_PAINT_WIDGET_DELEGATE = "org.telegram.ui.Stories.recorder.PaintView$22";
+    public static final String STORY_PAINT_LINK_CLICK = "org.telegram.ui.Stories.recorder.PaintView$LinkClick";
     public static final String TL_MESSAGES_GET_SPONSORED_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_getSponsoredMessages";
     public static final String TL_CONTACTS_GET_SPONSORED_PEERS = "org.telegram.tgnet.TLRPC$TL_contacts_getSponsoredPeers";
     public static final String LONG_SPARES_ARRAY = "androidx.collection.LongSparseArray";
@@ -140,6 +149,7 @@ public class ClassNames {
     public static final String BUTTON_WITH_COUNTER_VIEW = "org.telegram.ui.Stories.recorder.ButtonWithCounterView";
     public static final String STORIES_UTILITIES = "org.telegram.ui.Stories.StoriesUtilities";
     public static final String AVATAR_STORY_PARAMS = "org.telegram.ui.Stories.StoriesUtilities$AvatarStoryParams";
+    public static final String PREMIUM_FEATURE_BOTTOM_SHEET = "org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet";
     public static final String LITE_MODE_SWITCH_CELL = "org.telegram.ui.LiteModeSettingsActivity$SwitchCell";
     public static final String SEARCH_DOWNLOADS_CONTAINER = "org.telegram.ui.Components.SearchDownloadsContainer";
     public static final String SEARCH_VIEW_PAGER = "org.telegram.ui.Components.SearchViewPager";
@@ -288,6 +298,9 @@ public class ClassNames {
     public static final String TL_MESSAGES_SUMMARIZE_TEXT = "org.telegram.tgnet.TLRPC$TL_messages_summarizeText";
     public static final String TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_messages_composeMessageWithAI";
     public static final String TL_COMPOSED_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_composedMessageWithAI";
+    public static final String TL_MESSAGES_TRANSCRIBE_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribeAudio";
+    public static final String TRANSCRIBE_BUTTON = "org.telegram.ui.Components.TranscribeButton";
+    public static final String DICTATION_ASR = "org.telegram.ui.Dictation.DictationAsr";
     public static final String RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView";
     public static final String RECYCLER_VIEW_ADAPTER = "androidx.recyclerview.widget.RecyclerView$Adapter";
     public static final String DIALOGS_MOVE_OWNER = "org.telegram.ui.Adapters.DialogsAdapter$MoveOwner";

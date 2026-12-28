@@ -105,6 +105,8 @@ public final class TranslatorHooks {
 
     private static final Map<Object, Boolean> BYPASS_TRANSLATOR_REQS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> SUPPRESS_PREMIUM_GUARD_REQS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final int MAX_INLINE_STATE = 500;
     private static final String EXTRA_PREV_INLINE_SCOPE = "tv_prev_inline_scope";
@@ -435,6 +437,10 @@ public final class TranslatorHooks {
         }
     }
 
+    public static boolean consumeSuppressPremiumGuard(Object req) {
+        return req != null && SUPPRESS_PREMIUM_GUARD_REQS.remove(req) != null;
+    }
+
     static boolean isFeatureEnabled() {
         return TranslatorConfig.isEnabled();
     }
@@ -608,6 +614,7 @@ public final class TranslatorHooks {
             if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
                 applyTelegramTargetLangOverride(req, "TL_messages_translateText", effectiveState, reqToLang);
                 if (effectiveState.autoFallback) {
+                    SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
                     Object wrapped = RequestDelegate.run((res, err) -> {
                         if (err != null) {
                             State fallbackState = buildTelegramFallbackState(effectiveState);
@@ -666,6 +673,9 @@ public final class TranslatorHooks {
 
         if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
             applyTelegramTargetLangOverride(req, "TL_messages_translateText", effectiveState, reqToLang);
+            if (effectiveState.autoFallback) {
+                SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+            }
             if (effectiveState.bilingualMode || effectiveState.autoFallback) {
                 Object wrapped = RequestDelegate.run((res, err) -> {
                     if (err != null) {
@@ -848,7 +858,7 @@ public final class TranslatorHooks {
                 chars += t.length();
                 idx++;
             }
-            List<?> resItems = sendTelegramTranslateTextRpc(account, tweBatch, normToLang);
+            List<?> resItems = sendTelegramTranslateTextRpc(account, tweBatch, normToLang, true);
             for (int i = 0; i < resItems.size(); i++) {
                 Object item = resItems.get(i);
                 String tr = item != null ? MappedReflect.getString(item, "TL_textWithEntities", "text") : null;
@@ -867,7 +877,7 @@ public final class TranslatorHooks {
             boolean localOnly) throws Exception {
         try {
             return translateSingleWithEntitiesViaTelegram(
-                    account, srcText, srcSpans, targetLang);
+                    account, srcText, srcSpans, targetLang, effectiveState.autoFallback);
         } catch (Exception tgErr) {
             if (!effectiveState.autoFallback || localOnly) {
                 throw tgErr;
@@ -891,14 +901,15 @@ public final class TranslatorHooks {
             int account,
             String srcText,
             List<EntitySpan> srcSpans,
-            String targetLang) throws Exception {
+            String targetLang,
+            boolean suppressGuard) throws Exception {
         String normLang = TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, targetLang);
         Object twe = buildTlTextWithEntities(new DecodedText(srcText, srcSpans));
         if (twe == null) {
             throw new IOException("TL_textWithEntities unavailable");
         }
         List<?> resItems = sendTelegramTranslateTextRpc(
-                account, Collections.singletonList(twe), normLang);
+                account, Collections.singletonList(twe), normLang, suppressGuard);
         Object first = resItems.get(0);
         String trText = first != null ? MappedReflect.getString(first, "TL_textWithEntities", "text") : null;
         List<EntitySpan> trSpans = first != null
@@ -908,7 +919,7 @@ public final class TranslatorHooks {
     }
 
     private static List<?> sendTelegramTranslateTextRpc(
-            int account, List<Object> tweList, String normToLang) throws Exception {
+            int account, List<Object> tweList, String normToLang, boolean suppressGuard) throws Exception {
         Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
         if (req == null) {
             throw new IOException("TL_messages_translateText unavailable");
@@ -927,6 +938,7 @@ public final class TranslatorHooks {
         final AtomicReference<Object> errRef = new AtomicReference<>();
         Object callback = RequestDelegate.run((res, err) -> {
             BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
             respRef.set(res);
             errRef.set(err);
             latch.countDown();
@@ -936,9 +948,13 @@ public final class TranslatorHooks {
         }
 
         BYPASS_TRANSLATOR_REQS.put(req, Boolean.TRUE);
+        if (suppressGuard) {
+            SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+        }
         int reqId = cm.sendRequestWithId(req, callback);
         if (reqId < 0) {
             BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
             throw new IOException("Failed to send Telegram translate request");
         }
 
@@ -948,11 +964,13 @@ public final class TranslatorHooks {
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
             cm.cancelRequest(reqId, true);
             throw new IOException("Telegram translate interrupted");
         }
         if (!completed) {
             BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
             cm.cancelRequest(reqId, true);
             throw new IOException("Telegram translate timeout");
         }
@@ -1604,6 +1622,7 @@ public final class TranslatorHooks {
             if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
                 applyTelegramTargetLangOverride(req, "TL_messages_translateRichMessage", effectiveState, reqToLang);
                 if (effectiveState.autoFallback) {
+                    SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
                     Object wrapped = RequestDelegate.run((res, err) -> {
                         if (err != null) {
                             RichMessageTranslator.PreparedBatch fbBatch =
@@ -1669,6 +1688,7 @@ public final class TranslatorHooks {
         if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
             applyTelegramTargetLangOverride(req, "TL_messages_translateRichMessage", effectiveState, reqToLang);
             if (effectiveState.autoFallback) {
+                SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
                 Object wrapped = RequestDelegate.run((res, err) -> {
                     if (err != null) {
                         State fallbackState = buildTelegramFallbackState(effectiveState);

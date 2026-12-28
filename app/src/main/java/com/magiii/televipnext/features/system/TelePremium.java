@@ -2,11 +2,13 @@ package com.magiii.televipnext.features.system;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.stories.EnableSavingStories;
+import com.magiii.televipnext.features.stories.StoryPostingPremiumGuard;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -27,6 +29,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 public class TelePremium {
+
+    public static final int MODE_OFF = 0;
+    public static final int MODE_SAFE = 1;
+    public static final int MODE_FULL = 2;
+
+    private static final String EXTRA_FILE_TRANSFER_REAL_PREMIUM = "televip.fileTransfer.realPremiumEntered";
 
     private static final ThreadLocal<int[]> REAL_PREMIUM_SCOPE_DEPTH =
             ThreadLocal.withInitial(() -> new int[1]);
@@ -83,6 +91,8 @@ public class TelePremium {
     private static final ConcurrentHashMap<Class<?>, Field[]> INSTANCE_REF_FIELDS =
             new ConcurrentHashMap<>();
     private static volatile boolean userConfigHookInstalled = false;
+    private static volatile boolean fullModeHooksInstalled = false;
+    private static volatile boolean fileTransferScopeHooksInstalled = false;
     private static volatile Method cachedUcGetInstance;
     private static volatile Method cachedUcIsPremium;
     private static volatile boolean ucPremiumMethodsResolved = false;
@@ -148,6 +158,23 @@ public class TelePremium {
         return depth != null && depth[0] > 0;
     }
 
+    public static int sanitizeMode(int mode) {
+        if (mode == MODE_SAFE || mode == MODE_FULL) {
+            return mode;
+        }
+        return MODE_OFF;
+    }
+
+    public static int getMode() {
+        if (ConfigManager.localPremium == null) {
+            return MODE_OFF;
+        }
+        if (ConfigManager.localPremium.getType() == ConfigItem.PICKER) {
+            return sanitizeMode(ConfigManager.localPremium.getIntValue());
+        }
+        return ConfigManager.localPremium.isEnable() ? MODE_SAFE : MODE_OFF;
+    }
+
     static boolean shouldSpoofUserConfigIsPremium(
             boolean inRealPremiumScope,
             boolean localPremiumEnabled,
@@ -156,7 +183,7 @@ public class TelePremium {
             boolean storySaveMenuActive) {
         return shouldSpoofUserConfigIsPremium(
                 inRealPremiumScope,
-                localPremiumEnabled,
+                localPremiumEnabled ? MODE_SAFE : MODE_OFF,
                 inLocalPremiumScope,
                 folderReorderActive,
                 storySaveMenuActive,
@@ -170,10 +197,30 @@ public class TelePremium {
             boolean folderReorderActive,
             boolean storySaveMenuActive,
             boolean translateWholeChatScopeActive) {
+        return shouldSpoofUserConfigIsPremium(
+                inRealPremiumScope,
+                localPremiumEnabled ? MODE_SAFE : MODE_OFF,
+                inLocalPremiumScope,
+                folderReorderActive,
+                storySaveMenuActive,
+                translateWholeChatScopeActive);
+    }
+
+    static boolean shouldSpoofUserConfigIsPremium(
+            boolean inRealPremiumScope,
+            int localPremiumMode,
+            boolean inLocalPremiumScope,
+            boolean folderReorderActive,
+            boolean storySaveMenuActive,
+            boolean translateWholeChatScopeActive) {
         if (inRealPremiumScope) {
             return false;
         }
-        return (localPremiumEnabled && inLocalPremiumScope)
+        int mode = sanitizeMode(localPremiumMode);
+        if (mode == MODE_FULL) {
+            return true;
+        }
+        return (mode == MODE_SAFE && inLocalPremiumScope)
                 || folderReorderActive
                 || storySaveMenuActive
                 || translateWholeChatScopeActive;
@@ -229,7 +276,7 @@ public class TelePremium {
                 public void beforeMethod(MethodHookParam param) {
                     if (shouldSpoofUserConfigIsPremium(
                             isInRealPremiumScope(),
-                            isLocalPremiumEnabled(),
+                            getMode(),
                             isLocalPremiumScopeActive(),
                             LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive(),
                             EnableSavingStories.isStorySaveMenuContextActive(),
@@ -245,8 +292,15 @@ public class TelePremium {
     }
 
     public static boolean isLocalPremiumEnabled() {
-        return ConfigManager.localPremium != null
-                && ConfigManager.localPremium.isEnable();
+        return getMode() > MODE_OFF;
+    }
+
+    public static boolean isSafeMode() {
+        return getMode() == MODE_SAFE;
+    }
+
+    public static boolean isFullMode() {
+        return getMode() == MODE_FULL;
     }
 
     public static boolean shouldUnlockForkAccountGate(
@@ -262,6 +316,19 @@ public class TelePremium {
         LocalFolderTags.init();
         LocalPremiumClientRpc.init();
         EnableSavingStories.ensureStoryMenuScopeHookInstalled();
+        if (isFullMode()) {
+            ensureFullModeHooksInstalled();
+        }
+    }
+
+    public static synchronized void ensureFullModeHooksInstalled() {
+        if (fullModeHooksInstalled) return;
+        ensureUserConfigHookInstalled();
+        hookFileTransferRealPremiumScopes();
+        StoryPostingPremiumGuard.init();
+        LocalPremiumServerGuard.init();
+        VoiceTranscribePremiumGuard.init();
+        fullModeHooksInstalled = true;
     }
 
     private static void hookDirectClientPremiumGates() {
@@ -661,7 +728,7 @@ public class TelePremium {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isLocalPremiumEnabled())) {
+                if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isSafeMode())) {
                     enterLocalPremiumScope();
                 }
             }
@@ -689,7 +756,7 @@ public class TelePremium {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                boolean entered = isLocalPremiumEnabled()
+                boolean entered = isSafeMode()
                         && matchesAnyOwnerGuard(param.thisObject, param.args, guards);
                 if (LOCAL_PREMIUM_SCOPE_STACK.get().push(entered)) {
                     enterLocalPremiumScope();
@@ -712,7 +779,7 @@ public class TelePremium {
             HMethod.hookConstructor(ctor, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isLocalPremiumEnabled())) {
+                    if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isSafeMode())) {
                         enterLocalPremiumScope();
                     }
                 }
@@ -725,5 +792,70 @@ public class TelePremium {
                 }
             });
         }
+    }
+
+    private static void hookFileTransferRealPremiumScopes() {
+        if (fileTransferScopeHooksInstalled) return;
+        fileTransferScopeHooksInstalled = true;
+        try {
+            Class<?> fileLoaderCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    fileLoaderCls, "FileLoader", "checkUploadFileSize", "checkUploadFileSize",
+                    true, boolean.class, int.class, long.class));
+
+            Class<?> uploadOpCls = ClassLoad.getClass(ClassNames.FILE_UPLOAD_OPERATION, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    uploadOpCls, "FileUploadOperation", "startUploadRequest", "startUploadRequest",
+                    false, void.class));
+
+            Class<?> loadOpCls = ClassLoad.getClass(ClassNames.FILE_LOAD_OPERATION, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    loadOpCls, "FileLoadOperation", "updateDownloadByteBudget", "updateDownloadByteBudget",
+                    false, void.class));
+        } catch (Throwable t) {
+            fileTransferScopeHooksInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    static Method resolveFileTransferMethod(
+            Class<?> cls,
+            String owner,
+            String mappedKey,
+            String fallbackName,
+            boolean expectStatic,
+            Class<?> returnType,
+            Class<?>... paramTypes) {
+        if (cls == null) return null;
+        String mapped = Obfuscate.getMethodName(owner, mappedKey);
+        Method target = (mapped != null && !mapped.isEmpty())
+                ? ReflectHelper.findMethodExactIfExists(cls, mapped, (Object[]) paramTypes)
+                : null;
+        if (target == null && fallbackName != null && !fallbackName.equals(mapped)) {
+            target = ReflectHelper.findMethodExactIfExists(cls, fallbackName, (Object[]) paramTypes);
+        }
+        if (target == null) return null;
+        if (Modifier.isStatic(target.getModifiers()) != expectStatic) return null;
+        if (returnType != null && target.getReturnType() != returnType) return null;
+        return target;
+    }
+
+    private static void hookRealPremiumScopeMethod(Method target) {
+        if (target == null || !HOOKED_METHODS.add(target)) return;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFullMode()) return;
+                enterRealPremiumScope();
+                param.setObjectExtra(EXTRA_FILE_TRANSFER_REAL_PREMIUM, Boolean.TRUE);
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_FILE_TRANSFER_REAL_PREMIUM))) {
+                    exitRealPremiumScope();
+                }
+            }
+        });
     }
 }
