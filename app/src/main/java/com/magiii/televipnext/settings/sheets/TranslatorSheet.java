@@ -92,6 +92,8 @@ public final class TranslatorSheet {
             UiOptionSpec.of("ForceGlobal", Keys.TranslatorForceGlobal, Keys.TranslatorForceGlobalDesc);
     private static final UiOptionSpec OPT_ALWAYS_SHOW =
             UiOptionSpec.of("AlwaysShow", Keys.TranslatorAlwaysShow, Keys.TranslatorAlwaysShowDesc);
+    private static final UiOptionSpec OPT_TRANSLATE_BOT_BUTTONS =
+            UiOptionSpec.of("TranslateBotButtons", Keys.TranslatorBotButtons, Keys.TranslatorBotButtonsDesc);
     private static final UiOptionSpec OPT_COMPOSE_BUTTON =
             UiOptionSpec.of("ComposeButton", Keys.TranslatorComposeButton, Keys.TranslatorComposeBtnDesc);
     private static final UiOptionSpec OPT_OUTGOING_LANG =
@@ -101,12 +103,13 @@ public final class TranslatorSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual")
+            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual bot button inline keyboard")
             .options(
                     OPT_BILINGUAL_MODE,
                     OPT_BILINGUAL_STYLE,
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
+                    OPT_TRANSLATE_BOT_BUTTONS,
                     OPT_COMPOSE_BUTTON,
                     OPT_OUTGOING_LANG,
                     OPT_BUBBLE_TRANSLATE,
@@ -321,6 +324,15 @@ public final class TranslatorSheet {
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.alwaysShowTranslate = next;
+                    },
+                    persistBubbleStateAsync,
+                    true);
+            ui.toggle(
+                    chatCard, OPT_TRANSLATE_BOT_BUTTONS,
+                    () -> working.translateBotButtons,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateBotButtons = next;
                     },
                     persistBubbleStateAsync,
                     true);

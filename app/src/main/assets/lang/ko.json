@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "인용구",
   "TranslatorBilingualStyleQuoteItalic": "인용구 + 기울임꼴",
   "TranslatorBingDesc": "무료 · AI 기반 Microsoft 번역기",
+  "TranslatorBotButtons": "봇 인라인 버튼 번역",
+  "TranslatorBotButtonsDesc": "번역된 봇 메시지와 함께 인라인 키보드 버튼 라벨을 번역합니다 (원본 보기를 탭하여 복원)",
   "TranslatorChatIncomingLang": "수신 번역 언어",
   "TranslatorChatResetDefault": "기본값으로 재설정",
   "TranslatorChatResetToast": "이 채팅을 기본 번역 설정으로 재설정했습니다",

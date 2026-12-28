@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Sitat",
   "TranslatorBilingualStyleQuoteItalic": "Sitat + Kursiv",
   "TranslatorBingDesc": "Pulsuz · AI dəstəkli Microsoft Translator",
+  "TranslatorBotButtons": "Botun sətirdaxili düymələrini tərcümə et",
+  "TranslatorBotButtonsDesc": "Tərcümə olunmuş bot mesajları ilə birlikdə sətirdaxili klaviatura düymə adlarını tərcümə et (bərpa etmək üçün Orijinalı göstər seçiminə toxunun)",
   "TranslatorChatIncomingLang": "Gələn mesaj dili",
   "TranslatorChatResetDefault": "Varsayılana qaytar",
   "TranslatorChatResetToast": "Bu çat varsayılan tərcümə ayarlarına qaytarıldı",

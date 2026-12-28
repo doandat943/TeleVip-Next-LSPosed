@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Trích dẫn",
   "TranslatorBilingualStyleQuoteItalic": "Trích dẫn + Nghiêng",
   "TranslatorBingDesc": "Miễn phí · Microsoft Translator hỗ trợ AI",
+  "TranslatorBotButtons": "Dịch nút inline của bot",
+  "TranslatorBotButtonsDesc": "Dịch nhãn các nút bàn phím inline đi kèm tin nhắn bot đã dịch (bấm Hiện bản gốc để khôi phục)",
   "TranslatorChatIncomingLang": "Ngôn ngữ tin đến",
   "TranslatorChatResetDefault": "Về mặc định",
   "TranslatorChatResetToast": "Đã đưa đoạn chat này về cài đặt dịch mặc định",

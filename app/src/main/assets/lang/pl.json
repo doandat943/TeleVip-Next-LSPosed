@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Cytat",
   "TranslatorBilingualStyleQuoteItalic": "Cytat + Kursywa",
   "TranslatorBingDesc": "Bezpłatny · Wspierany przez sztuczną inteligencję Microsoft Translator",
+  "TranslatorBotButtons": "Tłumacz przyciski inline botów",
+  "TranslatorBotButtonsDesc": "Tłumacz etykiety przycisków klawiatury inline wraz z przetłumaczonymi wiadomościami botów (stuknij Pokaż oryginał, aby przywrócić)",
   "TranslatorChatIncomingLang": "Język przychodzących",
   "TranslatorChatResetDefault": "Resetuj",
   "TranslatorChatResetToast": "Przywrócono domyślne ustawienia tłumaczenia dla czatu",

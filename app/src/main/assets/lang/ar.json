@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "اقتباس",
   "TranslatorBilingualStyleQuoteItalic": "اقتباس + مائل",
   "TranslatorBingDesc": "مجانًا · مترجم Microsoft المدعوم بالذكاء الاصطناعي",
+  "TranslatorBotButtons": "ترجمة أزرار البوت المضمنة",
+  "TranslatorBotButtonsDesc": "ترجمة تسميات أزرار لوحة المفاتيح المضمنة مع رسائل البوت المترجمة (اضغط على عرض الأصل للاستعادة)",
   "TranslatorChatIncomingLang": "لغة الرسائل الواردة",
   "TranslatorChatResetDefault": "إعادة للافتراضي",
   "TranslatorChatResetToast": "تمت إعادة هذه المحادثة إلى الإعدادات الافتراضية",

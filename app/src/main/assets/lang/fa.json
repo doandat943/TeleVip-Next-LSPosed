@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "نقل‌قول",
   "TranslatorBilingualStyleQuoteItalic": "نقل‌قول + مورب",
   "TranslatorBingDesc": "رایگان · مترجم مایکروسافت با پشتیبانی هوش مصنوعی",
+  "TranslatorBotButtons": "ترجمه دکمه‌های درون‌خطی ربات",
+  "TranslatorBotButtonsDesc": "ترجمه برچسب دکمه‌های صفحه‌کلید درون‌خطی همراه با پیام‌های ترجمه‌شده ربات (برای بازگردانی روی نمایش متن اصلی بزنید)",
   "TranslatorChatIncomingLang": "زبان پیام‌های ورودی",
   "TranslatorChatResetDefault": "بازنشانی",
   "TranslatorChatResetToast": "تنظیمات ترجمه این گفتگو به پیش‌فرض بازگشت",

@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Παράθεση",
   "TranslatorBilingualStyleQuoteItalic": "Παράθεση + Πλάγια",
   "TranslatorBingDesc": "Δωρεάν · Μεταφραστής Microsoft που υποστηρίζεται από AI",
+  "TranslatorBotButtons": "Μετάφραση ενσωματωμένων κουμπιών bot",
+  "TranslatorBotButtonsDesc": "Μετάφραση ετικετών κουμπιών ενσωματωμένου πληκτρολογίου μαζί με μεταφρασμένα μηνύματα bot (πατήστε Εμφάνιση πρωτοτύπου για επαναφορά)",
   "TranslatorChatIncomingLang": "Γλώσσα εισερχομένων",
   "TranslatorChatResetDefault": "Επαναφορά",
   "TranslatorChatResetToast": "Επαναφορά συνομιλίας στις προεπιλεγμένες ρυθμίσεις",

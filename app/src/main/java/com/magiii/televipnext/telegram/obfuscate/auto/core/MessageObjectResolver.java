@@ -277,6 +277,13 @@ public final class MessageObjectResolver {
             }
         }
 
+        if (!ctx.fieldMap.containsKey("MessageObject#wantedBotKeyboardWidth")) {
+            String wantedWidth = findExactInstanceFieldNamed(scanner, msgObjDesc, "wantedBotKeyboardWidth", "I");
+            if (wantedWidth != null) {
+                ctx.addField("MessageObject", "wantedBotKeyboardWidth", wantedWidth);
+            }
+        }
+
         resolveTlMessageTranslationFields(ctx, scanner, msgObjDesc, updTr);
         resolveIsTranslateDialogHidden(ctx, scanner, msgObjDesc, updTr);
     }

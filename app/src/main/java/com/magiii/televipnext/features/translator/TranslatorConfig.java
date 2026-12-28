@@ -89,6 +89,7 @@ public final class TranslatorConfig {
         public boolean bubbleTranslateEnabled = false;
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
+        public boolean translateBotButtons = false;
         public List<String> recentTargetLangs = new ArrayList<>();
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
         public transient AiModelRef aiModelOverride;
@@ -100,7 +101,7 @@ public final class TranslatorConfig {
 
         /** Returns {@code true} when any feature that invokes the translation engine is active. */
         public boolean isEngineActive() {
-            return enabled || bubbleTranslateEnabled || isComposeFeatureActive();
+            return enabled || bubbleTranslateEnabled || translateBotButtons || isComposeFeatureActive();
         }
 
         /** Returns {@code true} when any Translator option (engine or chat display tweak) is active. */
@@ -131,6 +132,7 @@ public final class TranslatorConfig {
             s.bubbleTranslateEnabled = bubbleTranslateEnabled;
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
             s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
+            s.translateBotButtons = translateBotButtons;
             s.recentTargetLangs = recentTargetLangs != null ? new ArrayList<>(recentTargetLangs) : new ArrayList<>();
             s.aiModelOverride = aiModelOverride != null ? new AiModelRef(aiModelOverride.providerId, aiModelOverride.modelId) : null;
             return s;
@@ -176,6 +178,10 @@ public final class TranslatorConfig {
 
     public static boolean isBubbleFeatureActive() {
         return getState().bubbleTranslateEnabled;
+    }
+
+    public static boolean isBotButtonsFeatureActive() {
+        return getState().translateBotButtons;
     }
 
     public static State getState() {

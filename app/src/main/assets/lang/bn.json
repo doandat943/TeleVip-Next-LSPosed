@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "উদ্ধৃতি",
   "TranslatorBilingualStyleQuoteItalic": "উদ্ধৃতি + বাঁকা",
   "TranslatorBingDesc": "বিনামূল্যে · এআই-সমর্থিত মাইক্রোসফ্ট অনুবাদক",
+  "TranslatorBotButtons": "বটের ইনলাইন বোতাম অনুবাদ করুন",
+  "TranslatorBotButtonsDesc": "অনূদিত বট বার্তার সাথে ইনলাইন কীবোর্ড বোতামের লেবেল অনুবাদ করুন (পুনরুদ্ধার করতে আসল দেখুন ট্যাপ করুন)",
   "TranslatorChatIncomingLang": "আগত বার্তার ভাষা",
   "TranslatorChatResetDefault": "ডিফল্ট রিসেট",
   "TranslatorChatResetToast": "এই চ্যাটটি ডিফল্ট অনুবাদ সেটিংসে রিসেট করা হয়েছে",

@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Kutipan",
   "TranslatorBilingualStyleQuoteItalic": "Kutipan + Miring",
   "TranslatorBingDesc": "Gratis · Microsoft Translator yang didukung AI",
+  "TranslatorBotButtons": "Terjemahkan Tombol Inline Bot",
+  "TranslatorBotButtonsDesc": "Terjemahkan label tombol papan ketik inline bersama pesan bot yang diterjemahkan (ketuk Tampilkan Asli untuk memulihkan)",
   "TranslatorChatIncomingLang": "Bahasa Pesan Masuk",
   "TranslatorChatResetDefault": "Atur Ulang",
   "TranslatorChatResetToast": "Obrolan ini dikembalikan ke setelan terjemahan bawaan",

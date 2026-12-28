@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Цитат",
   "TranslatorBilingualStyleQuoteItalic": "Цитат + Курзив",
   "TranslatorBingDesc": "Бесплатно · Мицрософт преводилац са АИ-ом",
+  "TranslatorBotButtons": "Prevedi ugrađenu dugmad botova",
+  "TranslatorBotButtonsDesc": "Prevodi natpise dugmadi ugrađene tastature zajedno sa prevedenim porukama botova (dodirnite Prikaži original za vraćanje)",
   "TranslatorChatIncomingLang": "Језик долазних",
   "TranslatorChatResetDefault": "Подразумевано",
   "TranslatorChatResetToast": "Чет је враћен на подразумевана подешавања превода",

@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "اقتباس",
   "TranslatorBilingualStyleQuoteItalic": "اقتباس + ترچھا",
   "TranslatorBingDesc": "مفت · AI کی حمایت یافتہ مائیکروسافٹ ٹرانسلیٹر",
+  "TranslatorBotButtons": "بوٹ کے اِن لائن بٹن ترجمہ کریں",
+  "TranslatorBotButtonsDesc": "ترجمہ شدہ بوٹ پیغامات کے ساتھ اِن لائن کی بورڈ بٹنوں کے لیبل ترجمہ کریں (بحال کرنے کے لیے اصل دکھائیں پر ٹیپ کریں)",
   "TranslatorChatIncomingLang": "آنے والے پیغامات کی زبان",
   "TranslatorChatResetDefault": "ڈیفالٹ پر ری سیٹ",
   "TranslatorChatResetToast": "اس چیٹ کو ڈیفالٹ ترجمہ ترتیبات پر ری سیٹ کر دیا گیا",

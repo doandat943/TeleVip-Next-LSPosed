@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "อ้างอิง",
   "TranslatorBilingualStyleQuoteItalic": "อ้างอิง + ตัวเอียง",
   "TranslatorBingDesc": "ฟรี · Microsoft Translator ที่สนับสนุน AI",
+  "TranslatorBotButtons": "แปลปุ่มอินไลน์ของบอต",
+  "TranslatorBotButtonsDesc": "แปลป้ายข้อความปุ่มคีย์บอร์ดอินไลน์พร้อมกับข้อความบอตที่แปลแล้ว (แตะ แสดงต้นฉบับ เพื่อคืนค่า)",
   "TranslatorChatIncomingLang": "ภาษาข้อความขาเข้า",
   "TranslatorChatResetDefault": "รีเซ็ตเป็นค่าเริ่มต้น",
   "TranslatorChatResetToast": "รีเซ็ตแชทนี้กลับเป็นค่าเริ่มต้นแล้ว",

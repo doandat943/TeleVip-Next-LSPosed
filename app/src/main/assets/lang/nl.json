@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Citaat",
   "TranslatorBilingualStyleQuoteItalic": "Citaat + Cursief",
   "TranslatorBingDesc": "Gratis · AI-ondersteunde Microsoft Translator",
+  "TranslatorBotButtons": "Inline-knoppen van bots vertalen",
+  "TranslatorBotButtonsDesc": "Vertaal de labels van inline-toetsenbordknoppen samen met vertaalde botberichten (tik op Origineel tonen om te herstellen)",
   "TranslatorChatIncomingLang": "Inkomende taal",
   "TranslatorChatResetDefault": "Standaard herstellen",
   "TranslatorChatResetToast": "Chat teruggezet naar standaard vertaalinstellingen",

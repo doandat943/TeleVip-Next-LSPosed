@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "उद्धरण",
   "TranslatorBilingualStyleQuoteItalic": "उद्धरण + तिरछा",
   "TranslatorBingDesc": "मुफ़्त · एआई-समर्थित माइक्रोसॉफ्ट अनुवादक",
+  "TranslatorBotButtons": "बॉट के इनलाइन बटन अनुवाद करें",
+  "TranslatorBotButtonsDesc": "अनुवादित बॉट संदेशों के साथ इनलाइन कीबोर्ड बटन लेबल का अनुवाद करें (वापस लाने के लिए मूल दिखाएँ पर टैप करें)",
   "TranslatorChatIncomingLang": "आने वाले संदेश की भाषा",
   "TranslatorChatResetDefault": "डिफ़ॉल्ट रीसेट करें",
   "TranslatorChatResetToast": "इस चैट को डिफ़ॉल्ट अनुवाद सेटिंग्स पर रीसेट किया गया",

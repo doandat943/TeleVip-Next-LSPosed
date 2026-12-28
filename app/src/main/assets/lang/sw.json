@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Nukuu",
   "TranslatorBilingualStyleQuoteItalic": "Nukuu + Mlazo",
   "TranslatorBingDesc": "Bila malipo · Kitafsiri cha Microsoft kinachoungwa mkono na AI",
+  "TranslatorBotButtons": "Tafsiri Vitufe vya Ndani vya Boti",
+  "TranslatorBotButtonsDesc": "Tafsiri lebo za vitufe vya kibodi ya ndani pamoja na ujumbe wa boti uliotafsiriwa (gusa Onyesha Asili ili kurejesha)",
   "TranslatorChatIncomingLang": "Lugha ya Zinazoingia",
   "TranslatorChatResetDefault": "Rejesha Chaguomsingi",
   "TranslatorChatResetToast": "Gumzo hili limerejeshwa kwa mipangilio chaguomsingi ya tafsiri",

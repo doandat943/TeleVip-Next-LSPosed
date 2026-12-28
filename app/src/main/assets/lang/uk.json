@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Цитата",
   "TranslatorBilingualStyleQuoteItalic": "Цитата + Курсив",
   "TranslatorBingDesc": "Безкоштовно · Microsoft Translator із ШІ",
+  "TranslatorBotButtons": "Переклад вбудованих кнопок ботів",
+  "TranslatorBotButtonsDesc": "Перекладати підписи кнопок вбудованої клавіатури разом із перекладеними повідомленнями ботів (торкніться «Показати оригінал», щоб відновити)",
   "TranslatorChatIncomingLang": "Мова вхідних",
   "TranslatorChatResetDefault": "Скинути",
   "TranslatorChatResetToast": "Скинуто до типових налаштувань перекладу",

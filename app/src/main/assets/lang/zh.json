@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "引用",
   "TranslatorBilingualStyleQuoteItalic": "引用 + 斜体",
   "TranslatorBingDesc": "免费 · 支持 AI 的微软必应翻译",
+  "TranslatorBotButtons": "翻译机器人内联按钮",
+  "TranslatorBotButtonsDesc": "随已翻译的机器人消息一起翻译内联键盘按钮标签（点击“显示原文”即可恢复）",
   "TranslatorChatIncomingLang": "接收消息语言",
   "TranslatorChatResetDefault": "恢复默认",
   "TranslatorChatResetToast": "已将此对话重置为默认翻译设置",

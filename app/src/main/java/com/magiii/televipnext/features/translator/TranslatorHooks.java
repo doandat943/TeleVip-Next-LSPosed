@@ -59,6 +59,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -159,6 +160,7 @@ public final class TranslatorHooks {
                 }
             }));
     private static final Set<String> INFLIGHT_KEYS = ConcurrentHashMap.newKeySet();
+    private static final BotButtonTranslator.StateCache BOT_BUTTON_CACHE = new BotButtonTranslator.StateCache();
     private static volatile boolean hasInlineTranslated = false;
     private static volatile boolean hasInlineReverted = false;
     private static volatile int cachedBubbleTargetAcc = Integer.MIN_VALUE;
@@ -390,21 +392,25 @@ public final class TranslatorHooks {
         TranslatorEngine.clearCache();
         syncActiveHooks();
         MainThread.post(ComposeTranslateHooks::refreshAllComposerBadges);
+        State cur = TranslatorConfig.getState();
+        if ((cur != null && cur.translateBotButtons) || BOT_BUTTON_CACHE.hasAnyApplied()) {
+            MainThread.post(TranslatorHooks::rebindVisibleBotButtonCells);
+        }
     }
 
     private static void syncActiveHooks() {
         State st = TranslatorConfig.getState();
         if (st == null || !st.hasAnyActiveFeature()) return;
         boolean needCore = (st.enabled || st.bilingualMode || st.alwaysShowTranslate
-                || st.forceGlobalTranslate || st.bubbleTranslateEnabled) && !coreHooksInstalled;
+                || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons) && !coreHooksInstalled;
         boolean needCompose = st.isComposeFeatureActive() && !composeHooksInstalled;
         boolean needBubble = st.bubbleTranslateEnabled && !bubbleQuickInstalled;
-        boolean needBindArgs = st.bubbleTranslateEnabled && !setMsgBindHookInstalled;
+        boolean needBindArgs = (st.bubbleTranslateEnabled || st.translateBotButtons) && !setMsgBindHookInstalled;
         if (!needCore && !needCompose && !needBubble && !needBindArgs) return;
         synchronized (TranslatorHooks.class) {
             try {
                 if ((st.enabled || st.bilingualMode || st.alwaysShowTranslate
-                        || st.forceGlobalTranslate || st.bubbleTranslateEnabled) && !coreHooksInstalled) {
+                        || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons) && !coreHooksInstalled) {
                     coreHooksInstalled = true;
                     hookConnectionsManager();
                     hookTranslateController();
@@ -415,7 +421,7 @@ public final class TranslatorHooks {
                     composeHooksInstalled = true;
                     ComposeTranslateHooks.init();
                 }
-                if (st.bubbleTranslateEnabled && !setMsgBindHookInstalled) {
+                if ((st.bubbleTranslateEnabled || st.translateBotButtons) && !setMsgBindHookInstalled) {
                     setMsgBindHookInstalled = true;
                     hookChatMessageCellSetMessageObject();
                 }
@@ -435,6 +441,10 @@ public final class TranslatorHooks {
 
     static boolean isBubbleFeatureActive() {
         return TranslatorConfig.isBubbleFeatureActive();
+    }
+
+    static boolean isBotButtonsFeatureActive() {
+        return TranslatorConfig.isBotButtonsFeatureActive();
     }
 
     public static void refreshVisibleBubbleCells() {
@@ -1941,10 +1951,13 @@ public final class TranslatorHooks {
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
+                    if (!isFeatureEnabled() && !isBubbleFeatureActive()
+                            && !isBotButtonsFeatureActive() && !BOT_BUTTON_CACHE.hasAnyApplied()) {
+                        return;
+                    }
                     if (param.thisObject instanceof View && param.args != null && param.args.length >= 5) {
+                        View cellView = (View) param.thisObject;
                         if (cachedCellSetMessageObject == null || param.method.equals(cachedCellSetMessageObject)) {
-                            View cellView = (View) param.thisObject;
                             Object[] prev = LAST_BIND_ARGS.get(cellView);
                             if (prev != null && prev.length == param.args.length) {
                                 boolean same = true;
@@ -1962,6 +1975,7 @@ public final class TranslatorHooks {
                             }
                         }
                         ensureInlineTranslationAppliedOnMessage(param.args[0]);
+                        syncBotButtonTranslations(cellView, param.args[0]);
                         pushInlineScope(param, param.args[0]);
                     }
                 }
@@ -2120,7 +2134,7 @@ public final class TranslatorHooks {
     }
 
     static boolean isMessageInlineInFlightByKey(String key) {
-        return key != null && INFLIGHT_KEYS.contains(key);
+        return key != null && (INFLIGHT_KEYS.contains(key) || BOT_BUTTON_CACHE.isInflight(key));
     }
 
     public static boolean isMessageInlineTranslated(Object rawMsgObj) {
@@ -2279,8 +2293,220 @@ public final class TranslatorHooks {
         INLINE_REVERTED_KEYS.clear();
         INFLIGHT_KEYS.clear();
         INLINE_TRANSLATION_CACHE.clear();
+        BOT_BUTTON_CACHE.clear();
         hasInlineTranslated = false;
         hasInlineReverted = false;
+    }
+
+    static List<Object> extractInlineButtons(Object tlMsg) {
+        if (tlMsg == null) return Collections.emptyList();
+        Object markup = MappedReflect.getObject(tlMsg, "TLRPC$Message", "reply_markup");
+        if (markup == null) return Collections.emptyList();
+        if (!ClassLoad.isTlInstance(markup, ClassNames.TLRPC_TL_REPLY_INLINE_MARKUP, "TL_replyInlineMarkup")) {
+            return Collections.emptyList();
+        }
+        Object rawRows = MappedReflect.getObject(markup, "TLRPC$TL_replyInlineMarkup", "rows");
+        if (!(rawRows instanceof List) || ((List<?>) rawRows).isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Object> buttons = new ArrayList<>();
+        for (Object row : (List<?>) rawRows) {
+            if (row == null) continue;
+            Object rawBtns = MappedReflect.getObject(row, "TL_keyboard$KeyboardInlineButtonRow", "buttons");
+            if (!(rawBtns instanceof List)) continue;
+            for (Object btn : (List<?>) rawBtns) {
+                if (btn != null) {
+                    buttons.add(btn);
+                }
+            }
+        }
+        return buttons;
+    }
+
+    static boolean hasTranslatableBotButtons(Object tlMsg) {
+        List<Object> buttons = extractInlineButtons(tlMsg);
+        if (buttons.isEmpty()) return false;
+        for (Object btn : buttons) {
+            String label = MappedReflect.getString(btn, "TL_keyboard$KeyboardInlineButton", "text");
+            if (BotButtonTranslator.isTranslatableLabel(label)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> readButtonLabels(List<Object> buttons) {
+        List<String> labels = new ArrayList<>(buttons.size());
+        for (Object btn : buttons) {
+            labels.add(MappedReflect.getString(btn, "TL_keyboard$KeyboardInlineButton", "text"));
+        }
+        return labels;
+    }
+
+    private static boolean writeButtonLabels(List<Object> buttons, List<String> labels) {
+        if (buttons == null || labels == null || buttons.size() != labels.size()) return false;
+        boolean changed = false;
+        for (int i = 0; i < buttons.size(); i++) {
+            Object btn = buttons.get(i);
+            String target = labels.get(i);
+            String cur = MappedReflect.getString(btn, "TL_keyboard$KeyboardInlineButton", "text");
+            if (!Objects.equals(cur, target)) {
+                MappedReflect.setObject(btn, "TL_keyboard$KeyboardInlineButton", "text", target);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static void resetWantedBotKeyboardWidth(Object rawMsgObj) {
+        if (rawMsgObj == null) return;
+        Field f = MappedReflect.probeField(rawMsgObj.getClass(), "MessageObject", "wantedBotKeyboardWidth");
+        if (f != null && f.getType() == int.class) {
+            try {
+                f.setInt(rawMsgObj, 0);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean isMessageTranslatedForButtons(Object rawMsgObj, MessageIdentity id) {
+        if (id == null || id.key == null) return false;
+        if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(id.key)) {
+            return true;
+        }
+        if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(id.key)) {
+            return false;
+        }
+        return rawMsgObj != null && MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
+    }
+
+    private static void syncBotButtonTranslations(View cellView, Object rawMsgObj) {
+        if (rawMsgObj == null) return;
+        State st = TranslatorConfig.getState();
+        if (st == null || (!st.translateBotButtons && !BOT_BUTTON_CACHE.hasAnyApplied())) {
+            return;
+        }
+        MessageIdentity id = extractIdentity(rawMsgObj);
+        if (id == null || id.tlMsg == null || id.key == null) return;
+
+        List<Object> buttons = extractInlineButtons(id.tlMsg);
+        if (buttons.isEmpty()) return;
+
+        boolean wantTranslated = st.translateBotButtons && isMessageTranslatedForButtons(rawMsgObj, id);
+        if (!wantTranslated) {
+            List<String> originals = BOT_BUTTON_CACHE.getOriginalsIfApplied(id.key);
+            if (originals != null && originals.size() == buttons.size()) {
+                boolean changed = writeButtonLabels(buttons, originals);
+                BOT_BUTTON_CACHE.markApplied(id.key, false);
+                if (changed) {
+                    resetWantedBotKeyboardWidth(rawMsgObj);
+                }
+            }
+            return;
+        }
+
+        List<String> currentLabels = readButtonLabels(buttons);
+        BOT_BUTTON_CACHE.resetIfServerEdited(id.key, currentLabels);
+        final List<String> originals = BOT_BUTTON_CACHE.snapshotOriginalsIfAbsent(id.key, currentLabels);
+
+        final State snapshotState = ChatTranslatePrefs.applyToState(
+                id.account, id.dialogId, TranslatorConfig.getMutableCopy());
+        String targetLang = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "translatedToLanguage");
+        if (targetLang == null || targetLang.trim().isEmpty()) {
+            targetLang = hasInlineTranslated ? INLINE_TRANSLATED_KEYS.get(id.key) : null;
+        }
+        if (targetLang == null || targetLang.trim().isEmpty()) {
+            targetLang = resolveBubbleTargetLang(id.account, id.dialogId, snapshotState);
+        }
+        if (targetLang == null || targetLang.trim().isEmpty()) return;
+        final String finalTargetLang = targetLang.trim();
+
+        final int curCfgVer = TranslatorConfig.getVersion() * 961
+                + AiConfig.getVersion() * 31
+                + ChatTranslatePrefs.getVersion();
+
+        List<String> cachedTranslated = BOT_BUTTON_CACHE.getMatchingTranslation(
+                id.key, finalTargetLang, curCfgVer, buttons.size());
+        if (cachedTranslated != null) {
+            boolean changed = writeButtonLabels(buttons, cachedTranslated);
+            BOT_BUTTON_CACHE.markApplied(id.key, true);
+            if (changed) {
+                resetWantedBotKeyboardWidth(rawMsgObj);
+            }
+            return;
+        }
+
+        final BotButtonTranslator.BatchPlan plan = BotButtonTranslator.prepareBatch(originals);
+        if (!plan.hasTranslatable()) {
+            BOT_BUTTON_CACHE.finishInflightSuccess(id.key, finalTargetLang, curCfgVer, originals);
+            BOT_BUTTON_CACHE.markApplied(id.key, true);
+            return;
+        }
+
+        if (!BOT_BUTTON_CACHE.tryStartInflight(id.key, finalTargetLang, curCfgVer)) {
+            return;
+        }
+
+        final State effectiveState = preparePrivacySafeState(id.account, id.dialogId, snapshotState);
+        if (effectiveState == null) {
+            BOT_BUTTON_CACHE.finishInflightFailure(id.key, finalTargetLang, curCfgVer);
+            return;
+        }
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(id.account, id.dialogId, true);
+        if (cellView != null && hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(id.key)) {
+            invalidateCellsForMessageKey(id.key, cellView);
+        }
+
+        EXECUTOR.execute(() -> {
+            try {
+                TranslationResponse res = TranslatorEngine.translateBatch(
+                        effectiveState, plan.uniqueTexts, finalTargetLang, true, null, localOnly);
+                List<String> fullTranslated = BotButtonTranslator.applyBatchResults(
+                        originals, plan, res != null ? res.texts : null);
+                BOT_BUTTON_CACHE.finishInflightSuccess(id.key, finalTargetLang, curCfgVer, fullTranslated);
+                MainThread.post(() -> {
+                    State liveState = TranslatorConfig.getState();
+                    if (liveState == null || !liveState.translateBotButtons
+                            || !isMessageTranslatedForButtons(rawMsgObj, id)) {
+                        invalidateCellsForMessageKey(id.key, cellView);
+                        return;
+                    }
+                    List<Object> liveButtons = extractInlineButtons(id.tlMsg);
+                    if (liveButtons.size() == fullTranslated.size()) {
+                        boolean changed = writeButtonLabels(liveButtons, fullTranslated);
+                        BOT_BUTTON_CACHE.markApplied(id.key, true);
+                        if (changed) {
+                            resetWantedBotKeyboardWidth(rawMsgObj);
+                        }
+                        refreshCellsForMessageKey(id.key, rawMsgObj, cellView);
+                    }
+                });
+            } catch (Throwable err) {
+                Logger.e(err);
+                BOT_BUTTON_CACHE.finishInflightFailure(id.key, finalTargetLang, curCfgVer);
+                MainThread.post(() -> {
+                    if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(id.key)
+                            && !INLINE_TRANSLATION_CACHE.containsKey(id.key)) {
+                        INLINE_TRANSLATED_KEYS.remove(id.key);
+                        hasInlineTranslated = !INLINE_TRANSLATED_KEYS.isEmpty();
+                    }
+                    invalidateCellsForMessageKey(id.key, cellView);
+                });
+            }
+        });
+    }
+
+    private static void rebindVisibleBotButtonCells() {
+        List<View> live = MessageBubblePipeline.snapshotLiveCells();
+        for (View cell : live) {
+            if (cell == null || !cell.isAttachedToWindow()) continue;
+            Object msg = MessageBubblePipeline.getCellMessageObject(cell);
+            if (msg == null) continue;
+            MessageIdentity id = extractIdentity(msg);
+            if (id == null || id.tlMsg == null || id.key == null) continue;
+            if (!extractInlineButtons(id.tlMsg).isEmpty() || BOT_BUTTON_CACHE.getOriginalsIfApplied(id.key) != null) {
+                rebindCellForMessage(cell, msg, false);
+            }
+        }
     }
 
     static String resolveBubbleTargetLangCached(int account, long dialogId, State state, int configStamp) {
@@ -2421,6 +2647,13 @@ public final class TranslatorHooks {
             }
         }
         if (rawText == null || TranslatorEngine.shouldSkipTranslation(rawText)) {
+            if (snapshotState.translateBotButtons && hasTranslatableBotButtons(id.tlMsg)) {
+                INLINE_REVERTED_KEYS.remove(id.key);
+                hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+                INLINE_TRANSLATED_KEYS.put(id.key, effectiveTargetLang);
+                hasInlineTranslated = true;
+                refreshCellsForMessageKey(id.key, rawMsgObj, cell);
+            }
             return;
         }
 

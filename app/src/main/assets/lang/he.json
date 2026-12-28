@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "ציטוט",
   "TranslatorBilingualStyleQuoteItalic": "ציטוט + נטוי",
   "TranslatorBingDesc": "חינם · מתרגם מיקרוסופט המגובה בינה מלאכותית",
+  "TranslatorBotButtons": "תרגום כפתורים מוטמעים של בוטים",
+  "TranslatorBotButtonsDesc": "תרגום תוויות כפתורי המקלדת המוטמעת יחד עם הודעות בוט מתורגמות (הקש על הצג מקור לשחזור)",
   "TranslatorChatIncomingLang": "שפת הודעות נכנסות",
   "TranslatorChatResetDefault": "אפס לברירת מחדל",
   "TranslatorChatResetToast": "צ׳אט זה אופס להגדרות התרגום הכלליות",

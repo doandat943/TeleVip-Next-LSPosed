@@ -366,6 +366,7 @@ public class TranslatorEngineTest {
         assertFalse(def.enabled);
         assertFalse(def.forceGlobalTranslate);
         assertFalse(def.showComposeTranslateButton);
+        assertFalse(def.translateBotButtons);
         assertFalse(def.bilingualMode);
         assertFalse(def.isEngineActive());
         assertFalse(def.hasAnyActiveFeature());

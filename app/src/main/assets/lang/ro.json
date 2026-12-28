@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Citat",
   "TranslatorBilingualStyleQuoteItalic": "Citat + Cursiv",
   "TranslatorBingDesc": "Gratuit · Microsoft Translator susținut de AI",
+  "TranslatorBotButtons": "Tradu butoanele inline ale boților",
+  "TranslatorBotButtonsDesc": "Traduce etichetele butoanelor tastaturii inline împreună cu mesajele traduse ale boților (atinge Afișează originalul pentru a reveni)",
   "TranslatorChatIncomingLang": "Limba primită",
   "TranslatorChatResetDefault": "Resetează",
   "TranslatorChatResetToast": "Conversație resetată la setările implicite de traducere",

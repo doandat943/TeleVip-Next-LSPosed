@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Sipi",
   "TranslatorBilingualStyleQuoteItalic": "Sipi + Pahilig",
   "TranslatorBingDesc": "Libre · Microsoft Translator na suportado ng AI",
+  "TranslatorBotButtons": "Isalin ang mga inline na button ng bot",
+  "TranslatorBotButtonsDesc": "Isalin ang mga label ng inline keyboard button kasama ng mga isinaling mensahe ng bot (i-tap ang Ipakita ang Orihinal upang ibalik)",
   "TranslatorChatIncomingLang": "Wika ng Papasok",
   "TranslatorChatResetDefault": "I-reset sa Default",
   "TranslatorChatResetToast": "Na-reset ang chat na ito sa default na pagsasalin",

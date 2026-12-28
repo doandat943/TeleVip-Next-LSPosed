@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "引用",
   "TranslatorBilingualStyleQuoteItalic": "引用 + 斜体",
   "TranslatorBingDesc": "無料・AIを活用したMicrosoft Translator",
+  "TranslatorBotButtons": "ボットのインラインボタンを翻訳",
+  "TranslatorBotButtonsDesc": "翻訳されたボットメッセージと一緒にインラインキーボードのボタンラベルを翻訳します（「原文を表示」をタップして復元）",
   "TranslatorChatIncomingLang": "受信メッセージの言語",
   "TranslatorChatResetDefault": "デフォルトに戻す",
   "TranslatorChatResetToast": "このチャットの翻訳設定をデフォルトに戻しました",

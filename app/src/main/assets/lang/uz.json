@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Iqtibos",
   "TranslatorBilingualStyleQuoteItalic": "Iqtibos + Kursiv",
   "TranslatorBingDesc": "Bepul · AI tomonidan qo'llab-quvvatlanadigan Microsoft Translator",
+  "TranslatorBotButtons": "Botning ichki tugmalarini tarjima qilish",
+  "TranslatorBotButtonsDesc": "Tarjima qilingan bot xabarlari bilan birga ichki klaviatura tugma yorliqlarini tarjima qilish (tiklash uchun Aslini ko‘rsatish tugmasini bosing)",
   "TranslatorChatIncomingLang": "Kiruvchi til",
   "TranslatorChatResetDefault": "Standartga qaytarish",
   "TranslatorChatResetToast": "Ushbu chat standart tarjima sozlamalariga qaytarildi",

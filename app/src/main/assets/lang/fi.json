@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Lainaus",
   "TranslatorBilingualStyleQuoteItalic": "Lainaus + Kursiivi",
   "TranslatorBingDesc": "Ilmainen · tekoälyn tukema Microsoft Translator",
+  "TranslatorBotButtons": "Käännä botin upotetut painikkeet",
+  "TranslatorBotButtonsDesc": "Käännä upotetun näppäimistön painikkeiden tekstit käännettyjen bottiviestien mukana (palauta napauttamalla Näytä alkuperäinen)",
   "TranslatorChatIncomingLang": "Saapuvien kieli",
   "TranslatorChatResetDefault": "Palauta oletus",
   "TranslatorChatResetToast": "Keskustelu palautettiin oletuskäännösasetuksiin",

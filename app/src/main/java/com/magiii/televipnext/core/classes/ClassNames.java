@@ -431,4 +431,7 @@ public class ClassNames {
     public static final String TL_FORUM_TOPIC_BASE = "org.telegram.tgnet.TLRPC$ForumTopic";
     public static final String TL_MESSAGES_SAVE_GIF = "org.telegram.tgnet.TLRPC$TL_messages_saveGif";
     public static final String TL_INPUT_DOCUMENT = "org.telegram.tgnet.TLRPC$TL_inputDocument";
+    public static final String TLRPC_TL_REPLY_INLINE_MARKUP = "org.telegram.tgnet.TLRPC$TL_replyInlineMarkup";
+    public static final String TL_KEYBOARD_INLINE_BUTTON_ROW = "org.telegram.tgnet.tl.TL_keyboard$KeyboardInlineButtonRow";
+    public static final String TL_KEYBOARD_INLINE_BUTTON = "org.telegram.tgnet.tl.TL_keyboard$KeyboardInlineButton";
 }

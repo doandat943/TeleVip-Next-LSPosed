@@ -1207,6 +1207,8 @@ public class Keys {
     public static final String TranslatorBilingualModeDesc = "TranslatorBilingualModeDesc";
     public static final String TranslatorAlwaysShow = "TranslatorAlwaysShow";
     public static final String TranslatorAlwaysShowDesc = "TranslatorAlwaysShowDesc";
+    public static final String TranslatorBotButtons = "TranslatorBotButtons";
+    public static final String TranslatorBotButtonsDesc = "TranslatorBotButtonsDesc";
     public static final String TranslatorContextWindow = "TranslatorContextWindow";
     public static final String TranslatorContextWindowDesc = "TranslatorContextWindowDesc";
     public static final String TranslatorPromptHint = "TranslatorPromptHint";

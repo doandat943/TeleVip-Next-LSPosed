@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "ကိုးကား",
   "TranslatorBilingualStyleQuoteItalic": "ကိုးကား + စာလုံးစောင်း",
   "TranslatorBingDesc": "အခမဲ့ · AI ကျောထောက်နောက်ခံပြု Microsoft ဘာသာပြန်ဆိုသူ",
+  "TranslatorBotButtons": "ဘော့၏ အင်လိုင်းခလုတ်များကို ဘာသာပြန်ပါ",
+  "TranslatorBotButtonsDesc": "ဘာသာပြန်ထားသော ဘော့မက်ဆေ့ချ်များနှင့်အတူ အင်လိုင်းကီးဘုတ်ခလုတ်စာသားများကို ဘာသာပြန်ပါ (မူရင်းသို့ပြန်ပြောင်းရန် မူရင်းပြရန် ကိုနှိပ်ပါ)",
   "TranslatorChatIncomingLang": "ဝင်စာ ဘာသာစကား",
   "TranslatorChatResetDefault": "မူလသို့ ပြန်ထား",
   "TranslatorChatResetToast": "ဤချတ်ကို မူလဘာသာပြန်ဆက်တင်သို့ ပြန်ထားပြီးပါပြီ",

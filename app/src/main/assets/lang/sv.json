@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Citat",
   "TranslatorBilingualStyleQuoteItalic": "Citat + Kursiv",
   "TranslatorBingDesc": "Gratis · AI-stödd Microsoft Translator",
+  "TranslatorBotButtons": "Översätt botars inline-knappar",
+  "TranslatorBotButtonsDesc": "Översätt etiketter på inline-tangentbordets knappar tillsammans med översatta botmeddelanden (tryck på Visa original för att återställa)",
   "TranslatorChatIncomingLang": "Inkommande språk",
   "TranslatorChatResetDefault": "Återställ",
   "TranslatorChatResetToast": "Chatten återställdes till standardöversättning",

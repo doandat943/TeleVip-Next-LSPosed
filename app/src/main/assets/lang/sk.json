@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Citácia",
   "TranslatorBilingualStyleQuoteItalic": "Citácia + Kurzíva",
   "TranslatorBingDesc": "Zadarmo · Microsoft Translator podporovaný AI",
+  "TranslatorBotButtons": "Prekladať inline tlačidlá botov",
+  "TranslatorBotButtonsDesc": "Prekladať popisky inline tlačidiel spolu s preloženými správami botov (klepnutím na Zobraziť originál obnovíte)",
   "TranslatorChatIncomingLang": "Jazyk prichádzajúcich",
   "TranslatorChatResetDefault": "Obnoviť predvolené",
   "TranslatorChatResetToast": "Chat obnovený na predvolené nastavenia prekladu",

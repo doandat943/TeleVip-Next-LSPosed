@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Idézet",
   "TranslatorBilingualStyleQuoteItalic": "Idézet + Dőlt",
   "TranslatorBingDesc": "Ingyenes · AI által támogatott Microsoft Translator",
+  "TranslatorBotButtons": "Bot beágyazott gombjainak fordítása",
+  "TranslatorBotButtonsDesc": "A beágyazott billentyűzet gombjainak feliratait is lefordítja a lefordított botüzenetekkel együtt (visszaállításhoz koppints az Eredeti megjelenítése opcióra)",
   "TranslatorChatIncomingLang": "Bejövő nyelv",
   "TranslatorChatResetDefault": "Alaphelyzet",
   "TranslatorChatResetToast": "A csevegés visszaállítva az alapértelmezett fordításra",

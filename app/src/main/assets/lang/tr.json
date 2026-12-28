@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Alıntı",
   "TranslatorBilingualStyleQuoteItalic": "Alıntı + İtalik",
   "TranslatorBingDesc": "Ücretsiz · AI destekli Microsoft Translator",
+  "TranslatorBotButtons": "Bot Satır İçi Düğmelerini Çevir",
+  "TranslatorBotButtonsDesc": "Çevrilen bot mesajlarıyla birlikte satır içi klavye düğme etiketlerini çevir (geri yüklemek için Orijinalini Göster'e dokunun)",
   "TranslatorChatIncomingLang": "Gelen Dil",
   "TranslatorChatResetDefault": "Varsayılana Sıfırla",
   "TranslatorChatResetToast": "Bu sohbet varsayılan çeviri ayarlarına sıfırlandı",

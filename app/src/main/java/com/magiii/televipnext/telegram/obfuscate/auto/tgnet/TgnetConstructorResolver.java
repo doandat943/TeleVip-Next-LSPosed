@@ -192,6 +192,12 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x2cb51097, ClassNames.TL_MESSAGES_FAVED_STICKERS);
         ctorTargets.put(0x327a30cb, ClassNames.TL_MESSAGES_SAVE_GIF);
         ctorTargets.put(0x1abfb575, ClassNames.TL_INPUT_DOCUMENT);
+        ctorTargets.put(0xb2b15770, ClassNames.TLRPC_TL_REPLY_INLINE_MARKUP);
+        ctorTargets.put(0x48a30254, "_TL_replyInlineMarkup_legacy");
+        ctorTargets.put(0x19420af6, "_TL_keyboardInlineButtonRow");
+        ctorTargets.put(0x77608b83, "_TL_keyboardButtonRow_legacy");
+        ctorTargets.put(0x35bbdb6b, "_TL_keyboardButtonCallback");
+        ctorTargets.put(0x258aff05, "_TL_keyboardButtonUrl");
         ctorTargets.put(0x8c5006f8, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
         ctorTargets.put(0xc286d98f, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
         ctorTargets.put(0xd2aaf7ec, ClassNames.TL_MESSAGES_UPDATE_PINNED_MESSAGE);
@@ -1023,8 +1029,123 @@ public final class TgnetConstructorResolver {
 
         TgnetFieldResolver.resolveObfuscatedMediaFields(ctx, scanner, tlObjectDesc);
         resolveSaveGifTlFields(ctx, scanner, tlObjectDesc, found);
+        resolveReplyInlineMarkupFields(ctx, scanner, tlObjectDesc, msgDescResolved, found);
 
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
+    }
+
+    private static void resolveReplyInlineMarkupFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            String msgDesc,
+            Map<String, String> found) {
+        String inlineMarkupDesc = resolveMappedTlDesc(ctx, found, ClassNames.TLRPC_TL_REPLY_INLINE_MARKUP);
+        if (inlineMarkupDesc == null) {
+            String legacyDesc = found.get("_TL_replyInlineMarkup_legacy");
+            if (legacyDesc != null) {
+                String sup = scanner.getSuperClass(legacyDesc);
+                String supSup = sup != null ? scanner.getSuperClass(sup) : null;
+                if (sup != null && supSup != null
+                        && !supSup.equals(tlObjectDesc)
+                        && !"Ljava/lang/Object;".equals(supSup)) {
+                    inlineMarkupDesc = sup;
+                } else {
+                    inlineMarkupDesc = legacyDesc;
+                }
+                ctx.addClass(ClassNames.TLRPC_TL_REPLY_INLINE_MARKUP, inlineMarkupDesc);
+            }
+        }
+        if (inlineMarkupDesc != null) {
+            String replyMarkupBaseDesc = findTlBaseClass(scanner, inlineMarkupDesc, tlObjectDesc);
+            if (msgDesc != null) {
+                String rmField = null;
+                if (MappingContext.hasFieldNamed(scanner, msgDesc, "reply_markup")) {
+                    rmField = "reply_markup";
+                } else if (replyMarkupBaseDesc != null) {
+                    rmField = scanner.findSingleField(msgDesc, false, replyMarkupBaseDesc);
+                }
+                if (rmField == null) {
+                    String directSup = scanner.getSuperClass(inlineMarkupDesc);
+                    if (directSup != null && !directSup.equals(replyMarkupBaseDesc)) {
+                        rmField = scanner.findSingleField(msgDesc, false, directSup);
+                    }
+                }
+                if (rmField != null) {
+                    ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "reply_markup", rmField);
+                }
+            }
+
+            String rowsField = findNamedOrUniqueFieldInHierarchy(
+                    scanner, inlineMarkupDesc, tlObjectDesc, "rows", "Ljava/util/ArrayList;");
+            if (rowsField != null) {
+                ctx.addField("TLRPC$TL_replyInlineMarkup", "rows", rowsField);
+            }
+        }
+
+        String rowDesc = found.get("_TL_keyboardInlineButtonRow");
+        if (rowDesc == null) {
+            rowDesc = found.get("_TL_keyboardButtonRow_legacy");
+        }
+        if (rowDesc != null) {
+            String rowBase = findTlBaseClass(scanner, rowDesc, tlObjectDesc);
+            String rowOwner = rowBase != null ? rowBase : rowDesc;
+            ctx.addClass(ClassNames.TL_KEYBOARD_INLINE_BUTTON_ROW, rowOwner);
+            String buttonsField = findNamedOrUniqueFieldInHierarchy(
+                    scanner, rowDesc, tlObjectDesc, "buttons", "Ljava/util/ArrayList;");
+            if (buttonsField != null) {
+                ctx.addField("TL_keyboard$KeyboardInlineButtonRow", "buttons", buttonsField);
+            }
+        }
+
+        String btnSubDesc = found.get("_TL_keyboardButtonCallback");
+        if (btnSubDesc == null) {
+            btnSubDesc = found.get("_TL_keyboardButtonUrl");
+        }
+        if (btnSubDesc != null) {
+            String btnBase = findTlBaseClass(scanner, btnSubDesc, tlObjectDesc);
+            if (btnBase == null) {
+                btnBase = btnSubDesc;
+            }
+            ctx.addClass(ClassNames.TL_KEYBOARD_INLINE_BUTTON, btnBase);
+            String textField = findNamedOrUniqueFieldInHierarchy(
+                    scanner, btnBase, tlObjectDesc, "text", "Ljava/lang/String;");
+            if (textField != null) {
+                ctx.addField("TL_keyboard$KeyboardInlineButton", "text", textField);
+            }
+        }
+    }
+
+    private static String findNamedOrUniqueFieldInHierarchy(
+            DexScanner scanner,
+            String startDesc,
+            String stopDesc,
+            String exactName,
+            String typeDesc) {
+        String cur = startDesc;
+        int hop = 0;
+        while (cur != null && !cur.equals(stopDesc) && !"Ljava/lang/Object;".equals(cur) && hop++ < 8) {
+            for (DexScanner.FieldInfo f : scanner.getFields(cur)) {
+                if (!f.isStatic && exactName.equals(f.name) && typeDesc.equals(f.typeDesc)) {
+                    return f.name;
+                }
+            }
+            cur = scanner.getSuperClass(cur);
+        }
+        cur = startDesc;
+        hop = 0;
+        String uniqueName = null;
+        int count = 0;
+        while (cur != null && !cur.equals(stopDesc) && !"Ljava/lang/Object;".equals(cur) && hop++ < 8) {
+            for (DexScanner.FieldInfo f : scanner.getFields(cur)) {
+                if (!f.isStatic && typeDesc.equals(f.typeDesc)) {
+                    uniqueName = f.name;
+                    count++;
+                }
+            }
+            cur = scanner.getSuperClass(cur);
+        }
+        return count == 1 ? uniqueName : null;
     }
 
     private static void resolveSaveGifTlFields(

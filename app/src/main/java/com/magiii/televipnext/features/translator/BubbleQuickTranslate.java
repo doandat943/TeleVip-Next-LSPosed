@@ -294,7 +294,8 @@ public final class BubbleQuickTranslate {
                             voiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
                             voiceHash = voiceReady ? MessageObject.extractVoiceTranscriptionText(tlMsg).hashCode() : 0;
                             textEligible = BubbleLangDetector.isBubbleTextEligible(
-                                    MessageObject.extractText(targetMsgObj));
+                                    MessageObject.extractText(targetMsgObj))
+                                    || (state.translateBotButtons && TranslatorHooks.hasTranslatableBotButtons(tlMsg));
                         }
                     }
                     if (cache != null) {
@@ -323,7 +324,8 @@ public final class BubbleQuickTranslate {
                         cache.voiceTranscriptionReady = curVoiceReady;
                         cache.voiceTranscriptionHash = curVoiceHash;
                         cache.textEligible = BubbleLangDetector.isBubbleTextEligible(
-                                MessageObject.extractText(targetMsgObj));
+                                MessageObject.extractText(targetMsgObj))
+                                || (state.translateBotButtons && TranslatorHooks.hasTranslatableBotButtons(cache.tlMsg));
                     }
                 }
 

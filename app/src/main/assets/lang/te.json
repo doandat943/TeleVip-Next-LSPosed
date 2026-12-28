@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "కోట్",
   "TranslatorBilingualStyleQuoteItalic": "కోట్ + ఇటాలిక్",
   "TranslatorBingDesc": "ఉచిత · AI-మద్దతు గల Microsoft Translator",
+  "TranslatorBotButtons": "బాట్ ఇన్‌లైన్ బటన్లను అనువదించు",
+  "TranslatorBotButtonsDesc": "అనువదించిన బాట్ సందేశాలతో పాటు ఇన్‌లైన్ కీబోర్డ్ బటన్ లేబుళ్లను అనువదించండి (పునరుద్ధరించడానికి అసలు చూపించు నొక్కండి)",
   "TranslatorChatIncomingLang": "ఇన్‌కమింగ్ భాష",
   "TranslatorChatResetDefault": "డిఫాల్ట్‌కు రీసెట్",
   "TranslatorChatResetToast": "ఈ చాట్ డిఫాల్ట్ అనువాద సెట్టింగ్‌లకు రీసెట్ చేయబడింది",

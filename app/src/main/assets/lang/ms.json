@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Petikan",
   "TranslatorBilingualStyleQuoteItalic": "Petikan + Condong",
   "TranslatorBingDesc": "Percuma · Penterjemah Microsoft yang disokong AI",
+  "TranslatorBotButtons": "Terjemah Butang Sebaris Bot",
+  "TranslatorBotButtonsDesc": "Terjemah label butang papan kekunci sebaris bersama mesej bot yang diterjemahkan (ketik Tunjukkan Asal untuk memulihkan)",
   "TranslatorChatIncomingLang": "Bahasa Mesej Masuk",
   "TranslatorChatResetDefault": "Set Semula",
   "TranslatorChatResetToast": "Sembang ini ditetapkan semula kepada tetapan lalai",

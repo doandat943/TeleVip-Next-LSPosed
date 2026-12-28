@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "Дәйексөз",
   "TranslatorBilingualStyleQuoteItalic": "Дәйексөз + Курсив",
   "TranslatorBingDesc": "Тегін · AI қолдауы бар Microsoft Translator",
+  "TranslatorBotButtons": "Боттың кірістірілген батырмаларын аудару",
+  "TranslatorBotButtonsDesc": "Аударылған бот хабарламаларымен бірге кірістірілген пернетақта батырмаларының жазуларын аудару (қалпына келтіру үшін Түпнұсқаны көрсету түймесін түртіңіз)",
   "TranslatorChatIncomingLang": "Кіріс тілі",
   "TranslatorChatResetDefault": "Әдепкіге қайтару",
   "TranslatorChatResetToast": "Бұл чат әдепкі аударма баптауларына қайтарылды",

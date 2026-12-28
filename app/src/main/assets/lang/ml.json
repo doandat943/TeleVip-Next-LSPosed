@@ -2175,6 +2175,8 @@
   "TranslatorBilingualStyleQuote": "ഉദ്ധരണി",
   "TranslatorBilingualStyleQuoteItalic": "ഉദ്ധരണി + ചെരിച്ചത്",
   "TranslatorBingDesc": "സൗജന്യം · AI- പിന്തുണയുള്ള Microsoft Translator",
+  "TranslatorBotButtons": "ബോട്ടിന്റെ ഇൻലൈൻ ബട്ടണുകൾ വിവർത്തനം ചെയ്യുക",
+  "TranslatorBotButtonsDesc": "വിവർത്തനം ചെയ്ത ബോട്ട് സന്ദേശങ്ങൾക്കൊപ്പം ഇൻലൈൻ കീബോർഡ് ബട്ടൺ ലേബലുകളും വിവർത്തനം ചെയ്യുക (പുനഃസ്ഥാപിക്കാൻ യഥാർത്ഥം കാണിക്കുക ടാപ്പ് ചെയ്യുക)",
   "TranslatorChatIncomingLang": "ഇൻകമിംഗ് ഭാഷ",
   "TranslatorChatResetDefault": "ഡിഫോൾട്ടിലേക്ക് റീസെറ്റ്",
   "TranslatorChatResetToast": "ഈ ചാറ്റ് ഡിഫോൾട്ട് വിവർത്തന ക്രമീകരണത്തിലേക്ക് മാറ്റി",
