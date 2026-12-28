@@ -63,19 +63,25 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
 
     private void hookExecutable(Executable target, BaseMethodHook callback) {
         if (target == null || callback == null) return;
-        HookSlot existing = hookSlots.get(target);
-        if (existing != null) {
-            existing.add(callback);
-            return;
+        // Serialize slot publication with native installation. Publishing the
+        // slot first meant a throwing intercept() left a poisoned slot behind:
+        // every later registration was added to a hook that was never
+        // installed and silently never fired.
+        synchronized (hookSlots) {
+            HookSlot existing = hookSlots.get(target);
+            if (existing != null) {
+                existing.add(callback);
+                return;
+            }
+            HookSlot created = new HookSlot(target, callback);
+            hookSlots.put(target, created);
+            try {
+                xposed.hook(target).intercept(chain -> dispatch(created, chain));
+            } catch (RuntimeException | Error e) {
+                hookSlots.remove(target, created);
+                throw e;
+            }
         }
-        HookSlot created = new HookSlot(target, callback);
-        HookSlot prev = hookSlots.putIfAbsent(target, created);
-        if (prev != null) {
-            prev.add(callback);
-            return;
-        }
-        final HookSlot slot = created;
-        xposed.hook(target).intercept(chain -> dispatch(slot, chain));
     }
 
     static Object dispatch(HookSlot slot, XposedInterface.Chain chain) throws Throwable {

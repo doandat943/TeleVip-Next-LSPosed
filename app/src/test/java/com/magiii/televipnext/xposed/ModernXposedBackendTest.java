@@ -306,4 +306,58 @@ public class ModernXposedBackendTest {
         assertEquals("v1_new", param.getObjectExtra("k1"));
         assertEquals("v2_new", param.getObjectExtra("k2"));
     }
+
+    @Test
+    public void failedNativeInstallDoesNotPoisonSlotAndRetryInstalls() throws Throwable {
+        AtomicInteger interceptCalls = new AtomicInteger();
+        AtomicReference<XposedInterface.Hooker> installed = new AtomicReference<>();
+        XposedInterface.HookHandle handle = (XposedInterface.HookHandle) Proxy.newProxyInstance(
+                XposedInterface.class.getClassLoader(),
+                new Class<?>[]{XposedInterface.HookHandle.class},
+                (proxy, method, args) -> null);
+        XposedInterface.HookBuilder builder = (XposedInterface.HookBuilder) Proxy.newProxyInstance(
+                XposedInterface.class.getClassLoader(),
+                new Class<?>[]{XposedInterface.HookBuilder.class},
+                (proxy, method, args) -> {
+                    if ("intercept".equals(method.getName())) {
+                        if (interceptCalls.incrementAndGet() == 1) {
+                            throw new IllegalStateException("install failed");
+                        }
+                        installed.set((XposedInterface.Hooker) args[0]);
+                        return handle;
+                    }
+                    return proxy;
+                });
+        XposedInterface xposed = (XposedInterface) Proxy.newProxyInstance(
+                XposedInterface.class.getClassLoader(),
+                new Class<?>[]{XposedInterface.class},
+                (proxy, method, args) -> "hook".equals(method.getName()) ? builder : null);
+        ModernXposedBackend backend = new ModernXposedBackend(xposed);
+        Method target = DummyTarget.class.getDeclaredMethod("zeroArg");
+        AtomicBoolean fired = new AtomicBoolean();
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                fired.set(true);
+            }
+        };
+
+        try {
+            backend.hookMethod(target, hook);
+            fail("Expected install failure to propagate");
+        } catch (IllegalStateException expected) {
+            assertEquals("install failed", expected.getMessage());
+        }
+
+        // Retry must attempt native installation again instead of adding the
+        // callback to the never-installed slot from the failed attempt.
+        backend.hookMethod(target, hook);
+        assertEquals(2, interceptCalls.get());
+        XposedInterface.Chain chain = createChain(
+                target, new DummyTarget(), new Object[0],
+                new AtomicInteger(), new AtomicBoolean(), new AtomicBoolean(),
+                a -> "zero");
+        assertEquals("zero", installed.get().intercept(chain));
+        assertTrue(fired.get());
+    }
 }
