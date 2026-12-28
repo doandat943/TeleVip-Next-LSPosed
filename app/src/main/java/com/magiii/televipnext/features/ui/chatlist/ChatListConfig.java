@@ -11,6 +11,15 @@ import com.magiii.televipnext.core.i18n.Keys;
  */
 public final class ChatListConfig {
 
+    public static final int PIN_UNREAD_ALL = 0;
+    public static final int PIN_UNREAD_GROUPS_AND_CHANNELS = 1;
+
+    public static int sanitizePinUnreadScope(int scope) {
+        return scope == PIN_UNREAD_GROUPS_AND_CHANNELS
+                ? PIN_UNREAD_GROUPS_AND_CHANNELS
+                : PIN_UNREAD_ALL;
+    }
+
     public static final class State {
         public boolean enabled = false;
         public boolean disableChatSwipeActions = false;
@@ -21,6 +30,7 @@ public final class ChatListConfig {
         public boolean findStyledUnicodeNames = false;
         public boolean chatPreviewActionButtons = false;
         public boolean pinUnreadChatsOnTop = false;
+        public int pinUnreadScope = PIN_UNREAD_ALL;
 
         public State copy() {
             State c = new State();
@@ -33,6 +43,7 @@ public final class ChatListConfig {
             c.findStyledUnicodeNames = this.findStyledUnicodeNames;
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
             c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
+            c.pinUnreadScope = sanitizePinUnreadScope(this.pinUnreadScope);
             return c;
         }
 
@@ -95,6 +106,7 @@ public final class ChatListConfig {
         o.addProperty("findStyledUnicodeNames", s.findStyledUnicodeNames);
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
         o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
+        o.addProperty("pinUnreadScope", sanitizePinUnreadScope(s.pinUnreadScope));
         return o.toString();
     }
 
@@ -111,6 +123,8 @@ public final class ChatListConfig {
         s.findStyledUnicodeNames = JsonConfigStore.optBool(o, "findStyledUnicodeNames", false);
         s.chatPreviewActionButtons = JsonConfigStore.optBool(o, "chatPreviewActionButtons", false);
         s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);
+        s.pinUnreadScope = sanitizePinUnreadScope(
+                JsonConfigStore.optInt(o, "pinUnreadScope", PIN_UNREAD_ALL));
         return s;
     }
 

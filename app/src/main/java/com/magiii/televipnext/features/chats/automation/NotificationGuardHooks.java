@@ -21,6 +21,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -59,21 +60,28 @@ public final class NotificationGuardHooks {
             if (name == null || name.isEmpty()) continue;
             if (m3 == null && chatCls != null) {
                 Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class, long.class, chatCls);
-                if (cand != null && cand.getReturnType() == boolean.class) {
+                if (cand != null && !Modifier.isStatic(cand.getModifiers()) && cand.getReturnType() == boolean.class) {
+                    cand.setAccessible(true);
+                    m3 = cand;
+                }
+            }
+            if (m3 == null && chatCls == null) {
+                Method cand = findMutedMethod3Fallback(mcCls, name);
+                if (cand != null) {
                     cand.setAccessible(true);
                     m3 = cand;
                 }
             }
             if (m2 == null) {
                 Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class, long.class);
-                if (cand != null && cand.getReturnType() == boolean.class) {
+                if (cand != null && !Modifier.isStatic(cand.getModifiers()) && cand.getReturnType() == boolean.class) {
                     cand.setAccessible(true);
                     m2 = cand;
                 }
             }
             if (m1 == null) {
                 Method cand = ReflectHelper.findMethodExactIfExists(mcCls, name, long.class);
-                if (cand != null && cand.getReturnType() == boolean.class) {
+                if (cand != null && !Modifier.isStatic(cand.getModifiers()) && cand.getReturnType() == boolean.class) {
                     cand.setAccessible(true);
                     m1 = cand;
                 }
@@ -82,6 +90,22 @@ public final class NotificationGuardHooks {
         MutedMethodPlan plan = new MutedMethodPlan(m3, m2, m1);
         MUTED_METHOD_CACHE.put(mcCls, plan);
         return plan;
+    }
+
+    private static Method findMutedMethod3Fallback(Class<?> mcCls, String name) {
+        for (Class<?> c = mcCls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || !name.equals(m.getName())
+                        || m.getReturnType() != boolean.class) {
+                    continue;
+                }
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 3 && pt[0] == long.class && pt[1] == long.class && !pt[2].isPrimitive()) {
+                    return m;
+                }
+            }
+        }
+        return null;
     }
 
     private NotificationGuardHooks() {}
@@ -230,12 +254,21 @@ public final class NotificationGuardHooks {
     }
 
     public static boolean isDialogMuted(MessagesController mc, long dialogId, long topicId) {
-        Object rawMc = mc != null ? mc.getMessagesController() : null;
+        Object rawMc = mc != null ? mc.getMessagesControllerObject() : null;
         if (rawMc != null) {
             try {
                 MutedMethodPlan plan = resolveMutedMethodPlan(rawMc.getClass());
                 if (plan.m3 != null) {
-                    return Boolean.TRUE.equals(plan.m3.invoke(rawMc, dialogId, topicId, null));
+                    Object chatArg = null;
+                    if (dialogId < 0L && dialogId != Long.MIN_VALUE) {
+                        try {
+                            Object rawChat = mc.getChat(-dialogId);
+                            if (rawChat != null && plan.m3.getParameterTypes()[2].isInstance(rawChat)) {
+                                chatArg = rawChat;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    return Boolean.TRUE.equals(plan.m3.invoke(rawMc, dialogId, topicId, chatArg));
                 }
                 if (plan.m2 != null) {
                     return Boolean.TRUE.equals(plan.m2.invoke(rawMc, dialogId, topicId));

@@ -37,12 +37,14 @@ public class ChatListTest {
         st.findStyledUnicodeNames = true;
         st.chatPreviewActionButtons = true;
         st.pinUnreadChatsOnTop = true;
+        st.pinUnreadScope = ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS;
         ChatListConfig.State restoredUx = ChatListConfig.deserialize(ChatListConfig.serialize(st));
         assertTrue(restoredUx.disablePullToArchive);
         assertTrue(restoredUx.hideContactsOnTelegram);
         assertTrue(restoredUx.findStyledUnicodeNames);
         assertTrue(restoredUx.chatPreviewActionButtons);
         assertTrue(restoredUx.pinUnreadChatsOnTop);
+        assertEquals(ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS, restoredUx.pinUnreadScope);
         assertEquals(5, restoredUx.activeCount());
     }
 

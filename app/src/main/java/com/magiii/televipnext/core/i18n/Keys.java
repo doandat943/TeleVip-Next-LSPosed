@@ -2106,6 +2106,10 @@ public class Keys {
     // Unread Pinning, Linked Channel, AI Context Filter & Voice STT Guard
     public static final String ChatListPinUnreadTop = "ChatListPinUnreadTop";
     public static final String ChatListPinUnreadTopDesc = "ChatListPinUnreadTopDesc";
+    public static final String ChatListPinUnreadScope = "ChatListPinUnreadScope";
+    public static final String ChatListPinUnreadScopeDesc = "ChatListPinUnreadScopeDesc";
+    public static final String ChatListPinUnreadScopeAll = "ChatListPinUnreadScopeAll";
+    public static final String ChatListPinUnreadScopeGroupsChannels = "ChatListPinUnreadScopeGroupsChannels";
     public static final String GoToLinkedChannel = "GoToLinkedChannel";
     public static final String AiContextFilterAll = "AiContextFilterAll";
     public static final String AiContextFilterSender = "AiContextFilterSender";

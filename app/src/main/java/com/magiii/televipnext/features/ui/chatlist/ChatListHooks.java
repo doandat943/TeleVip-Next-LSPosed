@@ -41,6 +41,7 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
@@ -450,6 +451,28 @@ public final class ChatListHooks {
         return out;
     }
 
+    static int classifyDialogForUnreadPin(
+            boolean isFolderOrPinned,
+            boolean hasUnread,
+            long dialogId,
+            boolean isMuted,
+            int pinUnreadScope) {
+        if (isFolderOrPinned) {
+            return 0;
+        }
+        if (!hasUnread) {
+            return 2;
+        }
+        if (ChatListConfig.sanitizePinUnreadScope(pinUnreadScope) == ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS
+                && dialogId >= 0L) {
+            return 2;
+        }
+        if (dialogId != 0L && isMuted) {
+            return 2;
+        }
+        return 1;
+    }
+
     private static void hookPinUnreadChats(Class<?> dialogsCls) {
         String getDialogsName = Obfuscate.getMethodName("DialogsActivity", "getDialogsArray");
         Method m = ReflectHelper.findMethodExactIfExists(
@@ -473,28 +496,38 @@ public final class ChatListHooks {
 
                 final int acc = (param.args != null && param.args.length > 0 && param.args[0] instanceof Integer)
                         ? (Integer) param.args[0] : UserConfig.getSelectedAccount();
+                final int pinUnreadScope = ChatListConfig.sanitizePinUnreadScope(cfg.pinUnreadScope);
                 final MessagesController[] mcHolder = new MessagesController[1];
                 final boolean[] mcLoaded = new boolean[1];
                 ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(orig, dialog -> {
-                    if (ClassLoad.isTlInstance(dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")
-                            || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false)) {
-                        return 0;
+                    boolean isFolderOrPinned = ClassLoad.isTlInstance(
+                            dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")
+                            || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false);
+                    if (isFolderOrPinned) {
+                        return classifyDialogForUnreadPin(true, false, 0L, false, pinUnreadScope);
                     }
                     boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
                             || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
                     if (!hasUnread) {
-                        return 2;
-                    }
-                    if (!mcLoaded[0]) {
-                        mcHolder[0] = MessagesController.getInstance(acc);
-                        mcLoaded[0] = true;
+                        return classifyDialogForUnreadPin(false, false, 0L, false, pinUnreadScope);
                     }
                     long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
                     if (did == 0L) {
                         did = GhostPeerResolver.dialogIdFromPeer(
                                 MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
                     }
-                    return (did != 0L && NotificationGuardHooks.isDialogMuted(mcHolder[0], did)) ? 2 : 1;
+                    if (pinUnreadScope == ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS && did >= 0L) {
+                        return classifyDialogForUnreadPin(false, true, did, false, pinUnreadScope);
+                    }
+                    boolean muted = false;
+                    if (did != 0L) {
+                        if (!mcLoaded[0]) {
+                            mcHolder[0] = MessagesController.getInstance(acc);
+                            mcLoaded[0] = true;
+                        }
+                        muted = NotificationGuardHooks.isDialogMuted(mcHolder[0], did);
+                    }
+                    return classifyDialogForUnreadPin(false, true, did, muted, pinUnreadScope);
                 });
                 if (partitioned != null) {
                     param.setResult(partitioned);
@@ -721,12 +754,24 @@ public final class ChatListHooks {
     }
 
     public static void refreshFolderTabsOnActiveDialogs() {
+        if (ChatListConfig.isEnabled()) {
+            ensureChatListConfigHooks();
+        }
         List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
-        if (snapshot.isEmpty()) return;
         String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
         MainThread.post(() -> {
+            Set<Integer> accountsToReload = new HashSet<>();
+            int selected = UserConfig.getSelectedAccount();
+            if (selected >= 0) {
+                accountsToReload.add(selected);
+            }
             for (Object dialogs : snapshot) {
-                if (dialogs == null || !isMainDialogsActivity(dialogs)) continue;
+                if (dialogs == null) continue;
+                int acc = MappedReflect.getInt(dialogs, "BaseFragment", "currentAccount", -1);
+                if (acc >= 0) {
+                    accountsToReload.add(acc);
+                }
+                if (!isMainDialogsActivity(dialogs)) continue;
                 try {
                     Method m = ReflectHelper.findMethodExactIfExists(
                             dialogs.getClass(), updName, boolean.class, boolean.class);
@@ -739,6 +784,9 @@ public final class ChatListHooks {
                         m.invoke(dialogs, true, true);
                     }
                 } catch (Throwable ignored) {}
+            }
+            for (int account : accountsToReload) {
+                NotificationCenter.postDialogsNeedReload(account);
             }
         });
     }
