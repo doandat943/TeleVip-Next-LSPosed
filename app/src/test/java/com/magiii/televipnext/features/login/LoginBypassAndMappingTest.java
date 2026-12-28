@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.login;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.telegram.obfuscate.auto.AutoMappingResolver;
 
 import org.junit.Test;
@@ -55,6 +56,12 @@ public class LoginBypassAndMappingTest {
         badTypes[13] = "not_a_long";
         assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(badTypes, true));
         assertEquals(237, badTypes[1]);
+    }
+
+    @Test
+    public void smsFeeBypassHintKeyMatchesV12CompatState() {
+        assertEquals(Keys.LoginSmsFeeBypassHint, LoginCompatHooks.resolveSmsFeeBypassHintKey(false));
+        assertEquals(Keys.LoginSmsFeeBypassHintOn, LoginCompatHooks.resolveSmsFeeBypassHintKey(true));
     }
 
     @Test

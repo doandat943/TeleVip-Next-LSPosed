@@ -292,6 +292,10 @@ public final class LoginCompatHooks {
         }, 650L);
     }
 
+    static String resolveSmsFeeBypassHintKey(boolean v12Enabled) {
+        return v12Enabled ? Keys.LoginSmsFeeBypassHintOn : Keys.LoginSmsFeeBypassHint;
+    }
+
     private static void attachOrUpdateBypassCard(
             LinearLayout container, Object loginActivity, boolean isPayView) {
         Context ctx = container.getContext();
@@ -351,7 +355,7 @@ public final class LoginCompatHooks {
 
         if (isPayView) {
             TextView hintTv = new TextView(ctx);
-            hintTv.setText(Translator.get(Keys.LoginSmsFeeBypassHint));
+            hintTv.setText(Translator.get(resolveSmsFeeBypassHintKey(v12Enabled)));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             hintTv.setLineSpacing(dp(density, 2f), 1.0f);

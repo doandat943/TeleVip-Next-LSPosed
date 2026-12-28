@@ -2069,6 +2069,7 @@ public class Keys {
     public static final String LoginQrRefresh = "LoginQrRefresh";
     public static final String LoginBypassTitle = "LoginBypassTitle";
     public static final String LoginSmsFeeBypassHint = "LoginSmsFeeBypassHint";
+    public static final String LoginSmsFeeBypassHintOn = "LoginSmsFeeBypassHintOn";
     public static final String LoginV12CompatTitle = "LoginV12CompatTitle";
     public static final String LoginV12BadgeActive = "LoginV12BadgeActive";
     public static final String LoginV12CompatDescOff = "LoginV12CompatDescOff";
