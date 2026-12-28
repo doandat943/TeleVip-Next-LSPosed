@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Plakken als platte tekst",
   "ChatComposerNormalPasteDesc": "Verwijder rijke HTML en opmaak bij het plakken van tekst in het invoerveld",
   "ChatComposerSection": "Opstellen & verzenden",
+  "ChatComposerSkipForwardedGifSave": "Doorgestuurde GIF's niet automatisch opslaan",
+  "ChatComposerSkipForwardedGifSaveDesc": "Voorkomt dat doorgestuurde GIF's automatisch aan je Recente GIF's worden toegevoegd (handmatig opslaan in GIF's blijft werken)",
   "ChatComposerStartFakeTyping": "Nep-typen starten",
   "ChatComposerStopFakeTyping": "Nep-typen stoppen",
   "ChatComposerTextDirControl": "Besturingsteken (ZWNJ)",

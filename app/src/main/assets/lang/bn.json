@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "সাধারণ টেক্সট পেস্ট ব্যবহার করুন",
   "ChatComposerNormalPasteDesc": "বার্তা কম্পোজারে টেক্সট পেস্ট করার সময় রিচ HTML ও স্টাইলিং সরিয়ে দিন",
   "ChatComposerSection": "লেখা ও পাঠানো",
+  "ChatComposerSkipForwardedGifSave": "ফরওয়ার্ড করা GIF স্বয়ংক্রিয়ভাবে সংরক্ষণ করবেন না",
+  "ChatComposerSkipForwardedGifSaveDesc": "ফরওয়ার্ড করা GIF আপনার সাম্প্রতিক GIF তালিকায় স্বয়ংক্রিয়ভাবে যোগ হওয়া বন্ধ করুন (ম্যানুয়ালি GIF-এ সংরক্ষণ চালু থাকবে)",
   "ChatComposerStartFakeTyping": "নকল টাইপিং শুরু করুন",
   "ChatComposerStopFakeTyping": "নকল টাইপিং থামান",
   "ChatComposerTextDirControl": "নিয়ন্ত্রণ চিহ্ন (ZWNJ)",

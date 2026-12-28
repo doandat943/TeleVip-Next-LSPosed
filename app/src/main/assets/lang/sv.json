@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Använd inklistring av oformaterad text",
   "ChatComposerNormalPasteDesc": "Ta bort rik HTML och formatering när text klistras in i skrivfältet",
   "ChatComposerSection": "Skrivning och sändning",
+  "ChatComposerSkipForwardedGifSave": "Spara inte vidarebefordrade GIF-bilder automatiskt",
+  "ChatComposerSkipForwardedGifSaveDesc": "Hindrar att vidarebefordrade GIF-bilder läggs till automatiskt i dina senaste GIF-bilder (manuell spara till GIF fungerar fortfarande)",
   "ChatComposerStartFakeTyping": "Starta falsk skrivning",
   "ChatComposerStopFakeTyping": "Stoppa falsk skrivning",
   "ChatComposerTextDirControl": "Kontrollmärke (ZWNJ)",

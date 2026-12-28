@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "సాదా-వచన పేస్ట్ ఉపయోగించు",
   "ChatComposerNormalPasteDesc": "సందేశ కంపోజర్‌లో వచనాన్ని పేస్ట్ చేసేటప్పుడు HTML మరియు స్టైలింగ్‌ను తొలగిస్తుంది",
   "ChatComposerSection": "రచన & పంపడం",
+  "ChatComposerSkipForwardedGifSave": "ఫార్వార్డ్ చేసిన GIFలను ఆటో-సేవ్ చేయవద్దు",
+  "ChatComposerSkipForwardedGifSaveDesc": "ఫార్వార్డ్ చేసిన GIFలు మీ ఇటీవలి GIFలకు ఆటోమేటిక్‌గా జోడించబడకుండా నిరోధిస్తుంది (మాన్యువల్‌గా GIFలలో సేవ్ చేయడం ఇప్పటికీ పనిచేస్తుంది)",
   "ChatComposerStartFakeTyping": "నకిలీ టైపింగ్ ప్రారంభించు",
   "ChatComposerStopFakeTyping": "నకిలీ టైపింగ్ ఆపు",
   "ChatComposerTextDirControl": "నియంత్రణ గుర్తు (ZWNJ)",

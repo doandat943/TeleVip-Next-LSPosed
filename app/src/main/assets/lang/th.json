@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "วางเป็นข้อความธรรมดา",
   "ChatComposerNormalPasteDesc": "ล้างรูปแบบ HTML และสไตล์ออกเมื่อวางข้อความลงในช่องพิมพ์",
   "ChatComposerSection": "การพิมพ์และการส่ง",
+  "ChatComposerSkipForwardedGifSave": "ไม่ต้องบันทึก GIF ที่ส่งต่อโดยอัตโนมัติ",
+  "ChatComposerSkipForwardedGifSaveDesc": "ป้องกันไม่ให้ GIF ที่ส่งต่อถูกเพิ่มไปยัง GIF ล่าสุดโดยอัตโนมัติ (การบันทึกไปยัง GIF ด้วยตนเองยังคงใช้งานได้)",
   "ChatComposerStartFakeTyping": "เริ่มแกล้งกำลังพิมพ์",
   "ChatComposerStopFakeTyping": "หยุดแกล้งกำลังพิมพ์",
   "ChatComposerTextDirControl": "อักขระควบคุม (ZWNJ)",

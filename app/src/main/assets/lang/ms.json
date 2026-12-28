@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Gunakan Tampal Teks Biasa",
   "ChatComposerNormalPasteDesc": "Buang HTML berformat dan penggayaan semasa menampal teks ke dalam pengarang mesej",
   "ChatComposerSection": "Menulis & Menghantar",
+  "ChatComposerSkipForwardedGifSave": "Jangan Auto-Simpan GIF yang Dimajukan",
+  "ChatComposerSkipForwardedGifSaveDesc": "Hentikan GIF yang dimajukan daripada ditambah secara automatik ke GIF Terkini anda (Simpan ke GIF secara manual masih berfungsi)",
   "ChatComposerStartFakeTyping": "Mulakan Taip Palsu",
   "ChatComposerStopFakeTyping": "Hentikan Taip Palsu",
   "ChatComposerTextDirControl": "Tanda Kawalan (ZWNJ)",

@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "सादा टेक्स्ट पेस्ट उपयोग करें",
   "ChatComposerNormalPasteDesc": "संदेश कंपोज़र में टेक्स्ट पेस्ट करते समय रिच HTML और स्टाइलिंग हटाएँ",
   "ChatComposerSection": "लिखना और भेजना",
+  "ChatComposerSkipForwardedGifSave": "फ़ॉरवर्ड किए गए GIF अपने-आप सहेजें नहीं",
+  "ChatComposerSkipForwardedGifSaveDesc": "फ़ॉरवर्ड किए गए GIF को अपने हाल के GIF में अपने-आप जुड़ने से रोकें (मैन्युअल रूप से GIF में सहेजना पहले की तरह काम करेगा)",
   "ChatComposerStartFakeTyping": "नकली टाइपिंग शुरू करें",
   "ChatComposerStopFakeTyping": "नकली टाइपिंग रोकें",
   "ChatComposerTextDirControl": "नियंत्रण चिह्न (ZWNJ)",

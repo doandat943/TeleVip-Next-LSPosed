@@ -101,6 +101,7 @@ public final class MappingPipeline {
 
         // 7. SQLite, obfuscated chat flags & sponsored messages
         TgnetStorageResolver.resolveSQLite(ctx, scanner);
+        MediaResolver.resolveRecentGifTargets(ctx, scanner);
         TgnetStorageResolver.resolveSponsoredMessagesMethod(ctx, scanner, ctrl.msgCtrlDesc, ctrl.sponsoredReqDescHint);
 
         // 8. HidePhone, Spoiler, AutoSplit, Privacy/UX extras & Client Native Settings

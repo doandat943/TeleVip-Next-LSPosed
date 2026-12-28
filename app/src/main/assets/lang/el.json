@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Επικόλληση απλού κειμένου",
   "ChatComposerNormalPasteDesc": "Αφαίρεση εμπλουτισμένης HTML και μορφοποίησης κατά την επικόλληση κειμένου στο πεδίο σύνταξης",
   "ChatComposerSection": "Σύνταξη & αποστολή",
+  "ChatComposerSkipForwardedGifSave": "Να μην αποθηκεύονται αυτόματα τα προωθημένα GIF",
+  "ChatComposerSkipForwardedGifSaveDesc": "Εμποδίζει την αυτόματη προσθήκη προωθημένων GIF στα Πρόσφατα GIF (η χειροκίνητη αποθήκευση σε GIF εξακολουθεί να λειτουργεί)",
   "ChatComposerStartFakeTyping": "Έναρξη ψεύτικης πληκτρολόγησης",
   "ChatComposerStopFakeTyping": "Διακοπή ψεύτικης πληκτρολόγησης",
   "ChatComposerTextDirControl": "Σημάδι ελέγχου (ZWNJ)",

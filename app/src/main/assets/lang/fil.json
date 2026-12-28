@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Gumamit ng Plain-Text na Pag-paste",
   "ChatComposerNormalPasteDesc": "Alisin ang rich HTML at estilo kapag nagpe-paste ng teksto sa kahon ng mensahe",
   "ChatComposerSection": "Pagsusulat at Pagpapadala",
+  "ChatComposerSkipForwardedGifSave": "Huwag Awtomatikong I-save ang Mga Na-forward na GIF",
+  "ChatComposerSkipForwardedGifSaveDesc": "Pigilan ang awtomatikong pagdaragdag ng mga na-forward na GIF sa iyong Mga Kamakailang GIF (gumagana pa rin ang mano-manong I-save sa GIFs)",
   "ChatComposerStartFakeTyping": "Simulan ang Pekeng Pagta-type",
   "ChatComposerStopFakeTyping": "Ihinto ang Pekeng Pagta-type",
   "ChatComposerTextDirControl": "Tandang Kontrol (ZWNJ)",

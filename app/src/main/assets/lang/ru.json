@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Вставлять как обычный текст",
   "ChatComposerNormalPasteDesc": "Удалять HTML-разметку и стили при вставке текста в поле сообщения",
   "ChatComposerSection": "Ввод и отправка",
+  "ChatComposerSkipForwardedGifSave": "Не сохранять пересланные GIF автоматически",
+  "ChatComposerSkipForwardedGifSaveDesc": "Запрещает автоматическое добавление пересланных GIF в Недавние GIF (ручное сохранение в GIF по-прежнему работает)",
   "ChatComposerStartFakeTyping": "Запустить фейковый набор",
   "ChatComposerStopFakeTyping": "Остановить фейковый набор",
   "ChatComposerTextDirControl": "Управляющий знак (ZWNJ)",

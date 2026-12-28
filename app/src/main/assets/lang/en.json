@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Use Plain-Text Paste",
   "ChatComposerNormalPasteDesc": "Strip rich HTML and styling when pasting text into the message composer",
   "ChatComposerSection": "Composer & Sending",
+  "ChatComposerSkipForwardedGifSave": "Don't Auto-Save Forwarded GIFs",
+  "ChatComposerSkipForwardedGifSaveDesc": "Stop forwarded GIFs from being added to your Recent GIFs (manual Save to GIFs still works)",
   "ChatComposerStartFakeTyping": "Start Fake Typing",
   "ChatComposerStopFakeTyping": "Stop Fake Typing",
   "ChatComposerTextDirControl": "Control Mark (ZWNJ)",

@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Користи лепљење обичног текста",
   "ChatComposerNormalPasteDesc": "Уклања богато HTML форматирање и стилове при лепљењу текста у поље за писање",
   "ChatComposerSection": "Писање и слање",
+  "ChatComposerSkipForwardedGifSave": "Не чувај аутоматски прослеђене GIF-ове",
+  "ChatComposerSkipForwardedGifSaveDesc": "Спречава аутоматско додавање прослеђених GIF-ова у Недавне GIF-ове (ручно чување у GIF-ове и даље ради)",
   "ChatComposerStartFakeTyping": "Покрени лажно куцање",
   "ChatComposerStopFakeTyping": "Заустави лажно куцање",
   "ChatComposerTextDirControl": "Контролни знак (ZWNJ)",

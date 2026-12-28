@@ -429,4 +429,6 @@ public class ClassNames {
     public static final String TL_CHANNELS_CREATE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_createChannel";
     public static final String TL_FORUM_TOPIC = "org.telegram.tgnet.TLRPC$TL_forumTopic";
     public static final String TL_FORUM_TOPIC_BASE = "org.telegram.tgnet.TLRPC$ForumTopic";
+    public static final String TL_MESSAGES_SAVE_GIF = "org.telegram.tgnet.TLRPC$TL_messages_saveGif";
+    public static final String TL_INPUT_DOCUMENT = "org.telegram.tgnet.TLRPC$TL_inputDocument";
 }

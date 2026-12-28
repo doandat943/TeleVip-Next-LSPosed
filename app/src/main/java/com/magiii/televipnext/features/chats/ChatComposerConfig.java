@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * Configuration store for Composer &amp; Sending UX enhancements:
  * Mention by ID, Plain-Text Paste, Composer RTL/LTR Text Direction menu,
- * Photo Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
+ * Photo Crop &amp; Caption Guard, Hide Keyboard on Scroll, and Don't Auto-Save Forwarded GIFs.
  */
 public final class ChatComposerConfig {
 
@@ -42,6 +42,7 @@ public final class ChatComposerConfig {
         public boolean composerTextDirectionMenu = false;
         public boolean guardPhotoCropAndCaptions = false;
         public boolean hideKeyboardOnScroll = false;
+        public boolean skipForwardedGifSave = false;
 
         public State copy() {
             State c = new State();
@@ -51,6 +52,7 @@ public final class ChatComposerConfig {
             c.composerTextDirectionMenu = this.composerTextDirectionMenu;
             c.guardPhotoCropAndCaptions = this.guardPhotoCropAndCaptions;
             c.hideKeyboardOnScroll = this.hideKeyboardOnScroll;
+            c.skipForwardedGifSave = this.skipForwardedGifSave;
             return c;
         }
 
@@ -61,6 +63,7 @@ public final class ChatComposerConfig {
             if (composerTextDirectionMenu) n++;
             if (guardPhotoCropAndCaptions) n++;
             if (hideKeyboardOnScroll) n++;
+            if (skipForwardedGifSave) n++;
             return n;
         }
     }
@@ -132,6 +135,7 @@ public final class ChatComposerConfig {
         o.addProperty("composerTextDirectionMenu", s.composerTextDirectionMenu);
         o.addProperty("guardPhotoCropAndCaptions", s.guardPhotoCropAndCaptions);
         o.addProperty("hideKeyboardOnScroll", s.hideKeyboardOnScroll);
+        o.addProperty("skipForwardedGifSave", s.skipForwardedGifSave);
         return o.toString();
     }
 
@@ -145,6 +149,7 @@ public final class ChatComposerConfig {
         s.composerTextDirectionMenu = JsonConfigStore.optBool(o, "composerTextDirectionMenu", false);
         s.guardPhotoCropAndCaptions = JsonConfigStore.optBool(o, "guardPhotoCropAndCaptions", false);
         s.hideKeyboardOnScroll = JsonConfigStore.optBool(o, "hideKeyboardOnScroll", false);
+        s.skipForwardedGifSave = JsonConfigStore.optBool(o, "skipForwardedGifSave", false);
         return s;
     }
 

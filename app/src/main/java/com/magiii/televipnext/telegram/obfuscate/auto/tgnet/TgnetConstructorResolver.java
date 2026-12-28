@@ -190,6 +190,8 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xb9ffc55b, ClassNames.TL_MESSAGES_FAVE_STICKER);
         ctorTargets.put(0x04f1aaa9, ClassNames.TL_MESSAGES_GET_FAVED_STICKERS);
         ctorTargets.put(0x2cb51097, ClassNames.TL_MESSAGES_FAVED_STICKERS);
+        ctorTargets.put(0x327a30cb, ClassNames.TL_MESSAGES_SAVE_GIF);
+        ctorTargets.put(0x1abfb575, ClassNames.TL_INPUT_DOCUMENT);
         ctorTargets.put(0x8c5006f8, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
         ctorTargets.put(0xc286d98f, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
         ctorTargets.put(0xd2aaf7ec, ClassNames.TL_MESSAGES_UPDATE_PINNED_MESSAGE);
@@ -1020,8 +1022,63 @@ public final class TgnetConstructorResolver {
                 replyHeaderSubDesc, found.get(TL_INPUT_USER_KEY), peerSettingsSubDesc);
 
         TgnetFieldResolver.resolveObfuscatedMediaFields(ctx, scanner, tlObjectDesc);
+        resolveSaveGifTlFields(ctx, scanner, tlObjectDesc, found);
 
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
+    }
+
+    private static void resolveSaveGifTlFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            Map<String, String> found) {
+        String saveGifDesc = resolveMappedTlDesc(ctx, found, ClassNames.TL_MESSAGES_SAVE_GIF);
+        if (saveGifDesc != null) {
+            if (MappingContext.hasFieldNamed(scanner, saveGifDesc, "id")) {
+                ctx.addField("TLRPC$TL_messages_saveGif", "id", "id");
+            } else {
+                String objCandidate = null;
+                int objCount = 0;
+                for (DexScanner.FieldInfo f : scanner.getFields(saveGifDesc)) {
+                    if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                    if ("Ljava/lang/String;".equals(f.typeDesc)) continue;
+                    objCandidate = f.name;
+                    objCount++;
+                }
+                if (objCount == 1 && objCandidate != null) {
+                    ctx.addField("TLRPC$TL_messages_saveGif", "id", objCandidate);
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, saveGifDesc, "unsave")) {
+                ctx.addField("TLRPC$TL_messages_saveGif", "unsave", "unsave");
+            } else {
+                String unsaveFld = scanner.findSingleField(saveGifDesc, false, "Z");
+                if (unsaveFld != null) {
+                    ctx.addField("TLRPC$TL_messages_saveGif", "unsave", unsaveFld);
+                }
+            }
+        }
+
+        String inputDocDesc = resolveMappedTlDesc(ctx, found, ClassNames.TL_INPUT_DOCUMENT);
+        if (inputDocDesc != null) {
+            String fieldOwner = findTlBaseClass(scanner, inputDocDesc, tlObjectDesc);
+            if (fieldOwner == null) fieldOwner = inputDocDesc;
+
+            List<String> longs = collectDistinctReadFieldsInSerialize(scanner, inputDocDesc, fieldOwner, "J");
+            String idFld = MappingContext.hasFieldNamed(scanner, fieldOwner, "id")
+                    ? "id" : (!longs.isEmpty() ? longs.get(0) : null);
+            String accessHashFld = MappingContext.hasFieldNamed(scanner, fieldOwner, "access_hash")
+                    ? "access_hash" : (longs.size() >= 2 ? longs.get(1) : null);
+            String fileRefFld = MappingContext.hasFieldNamed(scanner, fieldOwner, "file_reference")
+                    ? "file_reference" : scanner.findSingleField(fieldOwner, false, "[B");
+            if (fileRefFld == null) {
+                List<String> bytes = collectDistinctReadFieldsInSerialize(scanner, inputDocDesc, fieldOwner, "[B");
+                if (!bytes.isEmpty()) fileRefFld = bytes.get(0);
+            }
+            if (idFld != null) ctx.addField("TLRPC$TL_inputDocument", "id", idFld);
+            if (accessHashFld != null) ctx.addField("TLRPC$TL_inputDocument", "access_hash", accessHashFld);
+            if (fileRefFld != null) ctx.addField("TLRPC$TL_inputDocument", "file_reference", fileRefFld);
+        }
     }
 
 

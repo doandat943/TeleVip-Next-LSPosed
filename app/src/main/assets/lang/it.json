@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Usa incolla come testo semplice",
   "ChatComposerNormalPasteDesc": "Rimuove HTML e formattazione quando incolli testo nel compositore di messaggi",
   "ChatComposerSection": "Composizione e invio",
+  "ChatComposerSkipForwardedGifSave": "Non salvare automaticamente le GIF inoltrate",
+  "ChatComposerSkipForwardedGifSaveDesc": "Impedisce che le GIF inoltrate vengano aggiunte automaticamente alle GIF recenti (il salvataggio manuale nelle GIF continua a funzionare)",
   "ChatComposerStartFakeTyping": "Avvia scrittura finta",
   "ChatComposerStopFakeTyping": "Ferma scrittura finta",
   "ChatComposerTextDirControl": "Marcatore di controllo (ZWNJ)",

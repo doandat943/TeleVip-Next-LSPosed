@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Egyszerű szöveges beillesztés",
   "ChatComposerNormalPasteDesc": "Eltávolítja a gazdag HTML-t és formázást szöveg beillesztésekor a szerkesztőbe",
   "ChatComposerSection": "Írás és küldés",
+  "ChatComposerSkipForwardedGifSave": "Továbbított GIF-ek automatikus mentésének tiltása",
+  "ChatComposerSkipForwardedGifSaveDesc": "Megakadályozza, hogy a továbbított GIF-ek automatikusan bekerüljenek a Legutóbbi GIF-ek közé (a kézi mentés a GIF-ekhez továbbra is működik)",
   "ChatComposerStartFakeTyping": "Hamis gépelés indítása",
   "ChatComposerStopFakeTyping": "Hamis gépelés leállítása",
   "ChatComposerTextDirControl": "Vezérlőjel (ZWNJ)",

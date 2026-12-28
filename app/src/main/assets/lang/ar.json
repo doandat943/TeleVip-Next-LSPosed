@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "استخدام اللصق كنص عادي",
   "ChatComposerNormalPasteDesc": "إزالة تنسيق HTML الغني والأنماط عند لصق النص في محرر الرسائل",
   "ChatComposerSection": "الكتابة والإرسال",
+  "ChatComposerSkipForwardedGifSave": "عدم حفظ صور GIF المُعاد توجيهها تلقائياً",
+  "ChatComposerSkipForwardedGifSaveDesc": "منع إضافة صور GIF المُعاد توجيهها تلقائياً إلى صور GIF الأخيرة (يظل الحفظ اليدوي إلى GIF يعمل)",
   "ChatComposerStartFakeTyping": "بدء الكتابة الوهمية",
   "ChatComposerStopFakeTyping": "إيقاف الكتابة الوهمية",
   "ChatComposerTextDirControl": "علامة تحكم (ZWNJ)",

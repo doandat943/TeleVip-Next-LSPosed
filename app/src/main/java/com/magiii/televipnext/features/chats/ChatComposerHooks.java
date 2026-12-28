@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.chats;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.view.ActionMode;
 import android.view.Menu;
@@ -27,7 +28,10 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
@@ -63,6 +67,11 @@ public final class ChatComposerHooks {
     private static final int TAG_HIDE_KB_ATTACHED = 0x54564B42;
     private static final int TAG_TEXT_DIR_ATTACHED = 0x54564452;
     private static final long CROP_FAILURE_GUARD_TTL_MS = 15_000L;
+    private static final long SERVER_UNSAVE_FALLBACK_DELAY_MS = 1_800L;
+    private static final String EXTRA_UPDATE_MEDIA_PATHS_INC = "televip_upd_media_paths_inc";
+
+    private static final ForwardedGifTracker FORWARDED_GIF_TRACKER = new ForwardedGifTracker();
+    private static final ThreadLocal<int[]> IN_UPDATE_MEDIA_PATHS = ThreadLocal.withInitial(() -> new int[]{0});
 
     private static volatile boolean initialized = false;
     private static volatile long lastCropFailureAtMs = 0L;
@@ -91,6 +100,7 @@ public final class ChatComposerHooks {
             hookHideKeyboardOnScroll();
             hookComposerTextDirectionMenu();
             hookPhotoCropAndCaptionGuard();
+            hookForwardedGifGuard();
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -630,5 +640,286 @@ public final class ChatComposerHooks {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void hookForwardedGifGuard() {
+        Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (smhCls != null) {
+            Set<Method> hookedForwardMethods = new HashSet<>();
+            String fwdName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
+            if (fwdName == null || fwdName.isEmpty() || "sendMessageForward".equals(fwdName)) {
+                fwdName = "sendMessage";
+            }
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(smhCls)) {
+                if (Modifier.isStatic(m.getModifiers()) || !fwdName.equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length >= 6 && pt[0] == ArrayList.class && pt[1] == long.class
+                        && pt[2] == boolean.class && pt[3] == boolean.class) {
+                    if (hookedForwardMethods.add(m)) {
+                        hookForwardEntryMethod(m);
+                    }
+                }
+            }
+
+            String fwdMyName = Obfuscate.getMethodName("SendMessagesHelper", "processForwardFromMyName");
+            hookProcessForwardFromMyNameCandidates(smhCls, msgObjCls, fwdMyName, hookedForwardMethods);
+            if (!"processForwardFromMyName".equals(fwdMyName)) {
+                hookProcessForwardFromMyNameCandidates(smhCls, msgObjCls, "processForwardFromMyName", hookedForwardMethods);
+            }
+
+            String updName = Obfuscate.getMethodName("SendMessagesHelper", "updateMediaPaths");
+            boolean hookedUpd = hookUpdateMediaPathsCandidates(smhCls, updName);
+            if (!hookedUpd && !"updateMediaPaths".equals(updName)) {
+                hookUpdateMediaPathsCandidates(smhCls, "updateMediaPaths");
+            }
+        }
+
+        Class<?> mdcCls = ClassLoad.getClass(ClassNames.MEDIA_DATA_CONTROLLER, Utils.classLoader, false);
+        Class<?> docCls = ClassLoad.getClass(ClassNames.TLRPC_DOCUMENT, Utils.classLoader, false);
+        if (mdcCls != null && docCls != null) {
+            Set<Method> hookedAddGif = new HashSet<>();
+            String addGifName = Obfuscate.getMethodName("MediaDataController", "addRecentGif");
+            hookAddRecentGifCandidates(mdcCls, docCls, addGifName, hookedAddGif);
+            if (hookedAddGif.isEmpty() && !"addRecentGif".equals(addGifName)) {
+                hookAddRecentGifCandidates(mdcCls, docCls, "addRecentGif", hookedAddGif);
+            }
+        }
+    }
+
+    private static void hookProcessForwardFromMyNameCandidates(
+            Class<?> smhCls, Class<?> msgObjCls, String methodName, Set<Method> hookedForwardMethods) {
+        if (methodName == null || methodName.isEmpty()) return;
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(smhCls)) {
+            if (Modifier.isStatic(m.getModifiers()) || !methodName.equals(m.getName())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 2) continue;
+            if (pt[0] == ArrayList.class || (msgObjCls != null && pt[0] == msgObjCls)) {
+                if (hookedForwardMethods.add(m)) {
+                    hookForwardEntryMethod(m);
+                }
+            }
+        }
+    }
+
+    private static void hookForwardEntryMethod(Method method) {
+        HMethod.hookMethod(method, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                if (!cfg.enabled || !cfg.skipForwardedGifSave) return;
+                if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                recordForwardedGifsFromArg(param.thisObject, param.args[0]);
+            }
+        });
+    }
+
+    private static boolean hookUpdateMediaPathsCandidates(Class<?> smhCls, String methodName) {
+        if (methodName == null || methodName.isEmpty()) return false;
+        boolean hooked = false;
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(smhCls)) {
+            if (Modifier.isStatic(m.getModifiers()) || !methodName.equals(m.getName())) continue;
+            if (m.getParameterTypes().length < 4) continue;
+            hooked = true;
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                    if (!cfg.enabled || !cfg.skipForwardedGifSave) return;
+                    IN_UPDATE_MEDIA_PATHS.get()[0]++;
+                    param.setObjectExtra(EXTRA_UPDATE_MEDIA_PATHS_INC, Boolean.TRUE);
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!Boolean.TRUE.equals(param.getObjectExtra(EXTRA_UPDATE_MEDIA_PATHS_INC))) {
+                        return;
+                    }
+                    int[] depth = IN_UPDATE_MEDIA_PATHS.get();
+                    if (depth[0] > 0) depth[0]--;
+                }
+            });
+        }
+        return hooked;
+    }
+
+    private static void hookAddRecentGifCandidates(
+            Class<?> mdcCls, Class<?> docCls, String methodName, Set<Method> hookedMethods) {
+        if (methodName == null || methodName.isEmpty()) return;
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(mdcCls)) {
+            if (Modifier.isStatic(m.getModifiers()) || !methodName.equals(m.getName())) continue;
+            if (m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            boolean match3 = pt.length == 3 && pt[0] == docCls && pt[1] == int.class && pt[2] == boolean.class;
+            boolean match2 = pt.length == 2 && pt[0] == docCls && pt[1] == int.class;
+            if (!match3 && !match2) continue;
+            if (!hookedMethods.add(m)) continue;
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (IN_UPDATE_MEDIA_PATHS.get()[0] <= 0) return;
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                    if (!cfg.enabled || !cfg.skipForwardedGifSave) return;
+                    if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
+                    Object doc = param.args[0];
+                    long docId = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+                    if (docId == 0L) return;
+                    int account = resolveControllerAccount(param.thisObject);
+                    if (FORWARDED_GIF_TRACKER.shouldBlockAutoAdd(
+                            account, docId, true, SystemClock.elapsedRealtime())) {
+                        param.setResult(null);
+                        maybeSendServerUnsaveGif(account, doc);
+                    }
+                }
+            });
+        }
+    }
+
+    private static void recordForwardedGifsFromArg(Object sendMessagesHelper, Object arg) {
+        int account = resolveControllerAccount(sendMessagesHelper);
+        if (arg instanceof List<?>) {
+            List<?> list = (List<?>) arg;
+            for (int i = 0; i < list.size(); i++) {
+                handleForwardedMessageObject(account, list.get(i));
+            }
+        } else {
+            handleForwardedMessageObject(account, arg);
+        }
+    }
+
+    private static void handleForwardedMessageObject(int account, Object msgObj) {
+        Object doc = extractGifDocument(msgObj);
+        if (doc == null) return;
+        long docId = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+        if (docId == 0L) return;
+
+        boolean alreadySaved = isDocumentInRecentGifs(account, docId);
+        FORWARDED_GIF_TRACKER.recordForward(account, docId, alreadySaved, SystemClock.elapsedRealtime());
+        if (!alreadySaved) {
+            final int accFinal = account;
+            final Object docFinal = doc;
+            MainThread.postDelayed(() -> {
+                ChatComposerConfig.State curCfg = ChatComposerConfig.load();
+                if (!curCfg.enabled || !curCfg.skipForwardedGifSave) return;
+                maybeSendServerUnsaveGif(accFinal, docFinal);
+            }, SERVER_UNSAVE_FALLBACK_DELAY_MS);
+        }
+    }
+
+    private static Object extractGifDocument(Object msgObj) {
+        if (msgObj == null) return null;
+        Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+        if (owner == null) return null;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return null;
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (doc == null) return null;
+        return isGifDocument(doc) ? doc : null;
+    }
+
+    private static boolean isGifDocument(Object doc) {
+        String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+        if ("application/x-tgsticker".equals(mime)) return false;
+        boolean hasAnimated = false;
+        Object attrsObj = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
+        if (attrsObj instanceof List<?>) {
+            for (Object attr : (List<?>) attrsObj) {
+                if (attr == null) continue;
+                if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "AttributeSticker")
+                        || ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, "AttributeCustomEmoji")) {
+                    return false;
+                }
+                if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")
+                        && MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message", false)) {
+                    return false;
+                }
+                if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
+                    hasAnimated = true;
+                }
+            }
+        }
+        return hasAnimated || "image/gif".equalsIgnoreCase(mime);
+    }
+
+    private static boolean isDocumentInRecentGifs(int account, long docId) {
+        try {
+            Class<?> mdcCls = ClassLoad.getClass(ClassNames.MEDIA_DATA_CONTROLLER, Utils.classLoader, false);
+            if (mdcCls == null) return true;
+            Method getInst = MappedReflect.resolveStaticMethod(mdcCls, "MediaDataController", "getInstance", int.class);
+            if (getInst == null) return true;
+            getInst.setAccessible(true);
+            Object mdc = getInst.invoke(null, account);
+            if (mdc == null) return true;
+            Object rawList = MappedReflect.getObject(mdc, "MediaDataController", "recentGifs");
+            if (!(rawList instanceof List<?>)) return true;
+            List<?> recentGifs = (List<?>) rawList;
+            for (int i = 0; i < recentGifs.size(); i++) {
+                Object item = recentGifs.get(i);
+                if (item != null && MappedReflect.getLong(item, "TLRPC$Document", "id", 0L) == docId) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static void maybeSendServerUnsaveGif(int account, Object doc) {
+        if (doc == null) return;
+        long docId = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+        if (docId == 0L) return;
+        if (!FORWARDED_GIF_TRACKER.consumeServerUnsave(account, docId, SystemClock.elapsedRealtime())) {
+            return;
+        }
+        try {
+            Object inputDoc = ClassLoad.newTlInstance(ClassNames.TL_INPUT_DOCUMENT);
+            if (inputDoc == null) return;
+            long accessHash = MappedReflect.getLong(doc, "TLRPC$Document", "access_hash", 0L);
+            Object rawRef = MappedReflect.getObject(doc, "TLRPC$Document", "file_reference");
+            byte[] fileRef = rawRef instanceof byte[] ? (byte[]) rawRef : new byte[0];
+            if (!MappedReflect.setLong(inputDoc, "TLRPC$TL_inputDocument", "id", docId)) return;
+            if (!MappedReflect.setLong(inputDoc, "TLRPC$TL_inputDocument", "access_hash", accessHash)) return;
+            if (!MappedReflect.setObject(inputDoc, "TLRPC$TL_inputDocument", "file_reference", fileRef)) return;
+
+            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SAVE_GIF);
+            if (req == null) return;
+            if (!MappedReflect.setObject(req, "TLRPC$TL_messages_saveGif", "id", inputDoc)) return;
+            if (!MappedReflect.setBoolean(req, "TLRPC$TL_messages_saveGif", "unsave", true)) return;
+
+            Object noopDelegate = RequestDelegate.run((res, err) -> {});
+            ConnectionsManager.getInstance(account).sendRequest(req, noopDelegate);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static int resolveControllerAccount(Object controller) {
+        if (controller != null) {
+            String mdcMapped = Obfuscate.getFieldName("MediaDataController", "currentAccount");
+            String bcMapped = Obfuscate.getFieldName("BaseController", "currentAccount");
+            for (Class<?> c = controller.getClass().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (String name : new String[]{mdcMapped, bcMapped, "currentAccount"}) {
+                    Integer v = readNonNegativeIntField(c, controller, name);
+                    if (v != null) return v;
+                }
+            }
+            int resolved = MessagesStorage.resolveAccountFromController(controller);
+            if (resolved >= 0) return resolved;
+        }
+        return UserConfig.getSelectedAccount();
+    }
+
+    private static Integer readNonNegativeIntField(Class<?> owner, Object instance, String fieldName) {
+        if (owner == null || instance == null || fieldName == null || fieldName.isEmpty()) return null;
+        try {
+            Field f = owner.getDeclaredField(fieldName);
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                f.setAccessible(true);
+                int val = f.getInt(instance);
+                if (val >= 0) return val;
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 }

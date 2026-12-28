@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Oddiy matn sifatida joylashtirish",
   "ChatComposerNormalPasteDesc": "Xabar yozish maydoniga matn joylashtirganda HTML va uslublarni olib tashlash",
   "ChatComposerSection": "Yozish va yuborish",
+  "ChatComposerSkipForwardedGifSave": "Uzatilgan GIF-larni avtomatik saqlamaslik",
+  "ChatComposerSkipForwardedGifSaveDesc": "Uzatilgan GIF-larning Soʻnggi GIF-lar roʻyxatiga avtomatik qoʻshilishini toʻxtatadi (GIF-larga qoʻlda saqlash hamon ishlaydi)",
   "ChatComposerStartFakeTyping": "Soxta yozishni boshlash",
   "ChatComposerStopFakeTyping": "Soxta yozishni to‘xtatish",
   "ChatComposerTextDirControl": "Boshqaruv belgisi (ZWNJ)",

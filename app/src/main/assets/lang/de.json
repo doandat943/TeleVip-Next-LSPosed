@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Nur-Text-Einfügen verwenden",
   "ChatComposerNormalPasteDesc": "Entfernt HTML und Formatierungen beim Einfügen von Text ins Nachrichtenfeld",
   "ChatComposerSection": "Eingabe & Senden",
+  "ChatComposerSkipForwardedGifSave": "Weitergeleitete GIFs nicht automatisch speichern",
+  "ChatComposerSkipForwardedGifSaveDesc": "Verhindert, dass weitergeleitete GIFs automatisch zu deinen letzten GIFs hinzugefügt werden (manuelles Speichern als GIF funktioniert weiterhin)",
   "ChatComposerStartFakeTyping": "Schein-Tippen starten",
   "ChatComposerStopFakeTyping": "Schein-Tippen stoppen",
   "ChatComposerTextDirControl": "Steuerzeichen (ZWNJ)",

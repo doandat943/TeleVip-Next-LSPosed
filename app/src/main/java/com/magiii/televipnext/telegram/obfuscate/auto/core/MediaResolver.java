@@ -1203,4 +1203,98 @@ public final class MediaResolver {
         return null;
     }
 
+    /**
+     * Resolves {@code MediaDataController#getInstance}, {@code MediaDataController#addRecentGif},
+     * {@code MediaDataController#recentGifs}, and {@code SendMessagesHelper#updateMediaPaths}.
+     */
+    public static void resolveRecentGifTargets(MappingContext ctx, DexScanner scanner) {
+        String mdcDesc = ctx.resolvedDescOrRaw(ClassNames.MEDIA_DATA_CONTROLLER);
+        String docDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
+        if (mdcDesc == null || docDesc == null
+                || !MappingContext.hasClass(scanner, mdcDesc)
+                || !MappingContext.hasClass(scanner, docDesc)) {
+            return;
+        }
+
+        String getInst = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(mdcDesc)) {
+            if (m.isStatic && mdcDesc.equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                if ("getInstance".equals(m.name)) {
+                    getInst = m.name;
+                    break;
+                }
+                if (getInst == null) getInst = m.name;
+            }
+        }
+        if (getInst != null) {
+            ctx.addMethod("MediaDataController", "getInstance", getInst);
+        }
+
+        DexScanner.MethodInfo addGif = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(mdcDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                    && docDesc.equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])) {
+                if ("addRecentGif".equals(m.name)) {
+                    addGif = m;
+                    break;
+                }
+                if (addGif == null) addGif = m;
+            }
+        }
+        if (addGif == null) {
+            // Momogram R8 constant-propagates the boolean arg, narrowing signature to (Document, I)V.
+            for (DexScanner.MethodInfo m : scanner.getMethods(mdcDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && docDesc.equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                        && m.getInsnsSize() >= 40) {
+                    if ("addRecentGif".equals(m.name)) {
+                        addGif = m;
+                        break;
+                    }
+                    if (addGif == null) addGif = m;
+                }
+            }
+        }
+        if (addGif == null) return;
+
+        ctx.addMethod("MediaDataController", "addRecentGif", addGif.name);
+
+        if (MappingContext.hasFieldNamed(scanner, mdcDesc, "recentGifs")) {
+            ctx.addField("MediaDataController", "recentGifs", "recentGifs");
+        } else {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    mdcDesc, addGif.name, addGif.paramDescs, mdcDesc)) {
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                    ctx.addField("MediaDataController", "recentGifs", rf.name);
+                    break;
+                }
+            }
+        }
+
+        String smhDesc = ctx.resolvedDescOrRaw(ClassNames.SEND_MESSAGES_HELPER);
+        if (smhDesc == null || !MappingContext.hasClass(scanner, smhDesc)) return;
+
+        String updMedia = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(smhDesc)) {
+            if (m.isStatic || m.codeOff == 0) continue;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(smhDesc, m.name, m.paramDescs, mdcDesc)) {
+                if (addGif.name.equals(ref.name)
+                        && ref.paramDescs.length == addGif.paramDescs.length
+                        && docDesc.equals(ref.paramDescs[0])) {
+                    if ("updateMediaPaths".equals(m.name)) {
+                        updMedia = m.name;
+                        break;
+                    }
+                    if (updMedia == null) updMedia = m.name;
+                    break;
+                }
+            }
+            if ("updateMediaPaths".equals(updMedia)) break;
+        }
+        if (updMedia != null) {
+            ctx.addMethod("SendMessagesHelper", "updateMediaPaths", updMedia);
+        }
+    }
+
 }

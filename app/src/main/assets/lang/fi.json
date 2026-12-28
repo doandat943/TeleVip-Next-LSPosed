@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Käytä pelkän tekstin liittämistä",
   "ChatComposerNormalPasteDesc": "Poista rikas HTML ja muotoilut liitettäessä tekstiä viestikenttään",
   "ChatComposerSection": "Kirjoitus ja lähetys",
+  "ChatComposerSkipForwardedGifSave": "Älä tallenna edelleenlähetettyjä GIF-kuvia automaattisesti",
+  "ChatComposerSkipForwardedGifSaveDesc": "Estää edelleenlähetettyjen GIF-kuvien lisäämisen automaattisesti viimeisimpiin GIF-kuviin (manuaalinen tallennus GIF-kuviin toimii yhä)",
   "ChatComposerStartFakeTyping": "Aloita valekirjoitus",
   "ChatComposerStopFakeTyping": "Lopeta valekirjoitus",
   "ChatComposerTextDirControl": "Ohjausmerkki (ZWNJ)",

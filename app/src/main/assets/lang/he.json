@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "הדבקה כטקסט רגיל",
   "ChatComposerNormalPasteDesc": "הסר עיצוב ו-HTML עשיר בעת הדבקת טקסט לתיבת כתיבת ההודעה",
   "ChatComposerSection": "כתיבה ושליחה",
+  "ChatComposerSkipForwardedGifSave": "אל תשמור אוטומטית קובצי GIF שהועברו",
+  "ChatComposerSkipForwardedGifSaveDesc": "מונע הוספה אוטומטית של קובצי GIF שהועברו ל-GIF אחרונים (שמירה ידנית ל-GIF עדיין עובדת)",
   "ChatComposerStartFakeTyping": "התחל הקלדה מזויפת",
   "ChatComposerStopFakeTyping": "עצור הקלדה מזויפת",
   "ChatComposerTextDirControl": "סימן בקרה (ZWNJ)",

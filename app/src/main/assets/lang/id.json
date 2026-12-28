@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Gunakan Tempel Teks Polos",
   "ChatComposerNormalPasteDesc": "Hapus format HTML dan gaya saat menempelkan teks ke kotak pesan",
   "ChatComposerSection": "Mengetik & Mengirim",
+  "ChatComposerSkipForwardedGifSave": "Jangan Simpan Otomatis GIF yang Diteruskan",
+  "ChatComposerSkipForwardedGifSaveDesc": "Mencegah GIF yang diteruskan ditambahkan secara otomatis ke GIF Terbaru Anda (simpan manual ke GIF tetap berfungsi)",
   "ChatComposerStartFakeTyping": "Mulai Mengetik Palsu",
   "ChatComposerStopFakeTyping": "Hentikan Mengetik Palsu",
   "ChatComposerTextDirControl": "Tanda Kontrol (ZWNJ)",

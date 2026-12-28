@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "일반 텍스트로 붙여넣기",
   "ChatComposerNormalPasteDesc": "메시지 입력창에 텍스트를 붙여넣을 때 서식 있는 HTML과 스타일을 제거합니다",
   "ChatComposerSection": "입력 및 전송",
+  "ChatComposerSkipForwardedGifSave": "전달한 GIF 자동 저장 안 함",
+  "ChatComposerSkipForwardedGifSaveDesc": "전달한 GIF가 최근 GIF에 자동으로 추가되지 않도록 막습니다 (수동으로 GIF에 저장은 계속 작동합니다)",
   "ChatComposerStartFakeTyping": "가짜 입력 중 시작",
   "ChatComposerStopFakeTyping": "가짜 입력 중 중지",
   "ChatComposerTextDirControl": "제어 기호 (ZWNJ)",

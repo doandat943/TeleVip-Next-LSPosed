@@ -1859,6 +1859,8 @@ public class Keys {
     public static final String ChatComposerNormalPasteDesc = "ChatComposerNormalPasteDesc";
     public static final String ChatComposerHideKeyboardScroll = "ChatComposerHideKeyboardScroll";
     public static final String ChatComposerHideKeyboardScrollDesc = "ChatComposerHideKeyboardScrollDesc";
+    public static final String ChatComposerSkipForwardedGifSave = "ChatComposerSkipForwardedGifSave";
+    public static final String ChatComposerSkipForwardedGifSaveDesc = "ChatComposerSkipForwardedGifSaveDesc";
     public static final String DisableNextTopic = "DisableNextTopic";
     public static final String DisableNextTopicDesc = "DisableNextTopicDesc";
     public static final String ChatScreenHideChannelShare = "ChatScreenHideChannelShare";

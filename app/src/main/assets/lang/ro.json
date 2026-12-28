@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Folosește lipirea ca text simplu",
   "ChatComposerNormalPasteDesc": "Elimină HTML-ul formatat și stilurile la lipirea textului în caseta de compunere",
   "ChatComposerSection": "Redactare și trimitere",
+  "ChatComposerSkipForwardedGifSave": "Nu salva automat GIF-urile redirecționate",
+  "ChatComposerSkipForwardedGifSaveDesc": "Împiedică adăugarea automată a GIF-urilor redirecționate în GIF-uri recente (salvarea manuală în GIF-uri funcționează în continuare)",
   "ChatComposerStartFakeTyping": "Pornește scrierea falsă",
   "ChatComposerStopFakeTyping": "Oprește scrierea falsă",
   "ChatComposerTextDirControl": "Marcaj de control (ZWNJ)",

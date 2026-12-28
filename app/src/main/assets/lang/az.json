@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Sadə mətn yapışdırmasından istifadə et",
   "ChatComposerNormalPasteDesc": "Mesaj yazı sahəsinə mətn yapışdırarkən zəngin HTML və üslubu təmizləyin",
   "ChatComposerSection": "Yazma və göndərmə",
+  "ChatComposerSkipForwardedGifSave": "Yönləndirilən GIF-ləri avtomatik saxlama",
+  "ChatComposerSkipForwardedGifSaveDesc": "Yönləndirilən GIF-lərin Son GIF-lər siyahısına avtomatik əlavə olunmasının qarşısını alır (əl ilə GIF-lərə saxlama yenə işləyir)",
   "ChatComposerStartFakeTyping": "Saxta yazmanı başlat",
   "ChatComposerStopFakeTyping": "Saxta yazmanı dayandır",
   "ChatComposerTextDirControl": "İdarəetmə işarəsi (ZWNJ)",

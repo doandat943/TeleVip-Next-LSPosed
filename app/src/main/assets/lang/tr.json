@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Düz Metin Yapıştırmayı Kullan",
   "ChatComposerNormalPasteDesc": "Mesaj kutusuna metin yapıştırırken zengin HTML ve biçimlendirmeyi temizleyin",
   "ChatComposerSection": "Yazma ve Gönderme",
+  "ChatComposerSkipForwardedGifSave": "İletilen GIF'leri Otomatik Kaydetme",
+  "ChatComposerSkipForwardedGifSaveDesc": "İletilen GIF'lerin Son GIF'ler listenize otomatik olarak eklenmesini engeller (manuel olarak GIF'lere kaydetme çalışmaya devam eder)",
   "ChatComposerStartFakeTyping": "Sahte Yazmayı Başlat",
   "ChatComposerStopFakeTyping": "Sahte Yazmayı Durdur",
   "ChatComposerTextDirControl": "Denetim İşareti (ZWNJ)",

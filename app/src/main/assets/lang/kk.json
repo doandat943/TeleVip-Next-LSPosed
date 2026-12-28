@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Қарапайым мәтін ретінде қою",
   "ChatComposerNormalPasteDesc": "Хабарлама өрісіне мәтін қойғанда HTML мен пішімдеуді алып тастау",
   "ChatComposerSection": "Жазу және жіберу",
+  "ChatComposerSkipForwardedGifSave": "Қайта жіберілген GIF-терді автоматты сақтамау",
+  "ChatComposerSkipForwardedGifSaveDesc": "Қайта жіберілген GIF-тердің Соңғы GIF-тер тізіміне автоматты қосылуын тоқтатады (GIF-ке қолмен сақтау бұрынғыша жұмыс істейді)",
   "ChatComposerStartFakeTyping": "Жалған теруді бастау",
   "ChatComposerStopFakeTyping": "Жалған теруді тоқтату",
   "ChatComposerTextDirControl": "Басқару таңбасы (ZWNJ)",

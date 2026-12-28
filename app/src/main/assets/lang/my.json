@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "ရိုးရိုးစာသားဖြင့် ကူးထည့်မည်",
   "ChatComposerNormalPasteDesc": "မက်ဆေ့ချ်စာရိုက်အကွက်သို့ စာကူးထည့်ချိန် HTML နှင့် စာပုံစံအလှဆင်မှုများကို ဖယ်ရှားမည်",
   "ChatComposerSection": "စာရိုက်ခြင်းနှင့် ပေးပို့ခြင်း",
+  "ChatComposerSkipForwardedGifSave": "ထပ်ဆင့်ပို့သော GIF များကို အလိုအလျောက် မသိမ်းပါနှင့်",
+  "ChatComposerSkipForwardedGifSaveDesc": "ထပ်ဆင့်ပို့သော GIF များကို လတ်တလော GIF များထဲသို့ အလိုအလျောက် ထည့်သွင်းခြင်းကို တားဆီးသည် (GIF များထဲသို့ ကိုယ်တိုင်သိမ်းဆည်းခြင်းက ဆက်လက်အလုပ်လုပ်သည်)",
   "ChatComposerStartFakeTyping": "စာရိုက်ဟန်ဆောင်မှု စတင်မည်",
   "ChatComposerStopFakeTyping": "စာရိုက်ဟန်ဆောင်မှု ရပ်မည်",
   "ChatComposerTextDirControl": "ထိန်းချုပ်သင်္ကေတ (ZWNJ)",

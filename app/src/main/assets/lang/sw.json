@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Tumia Kubandika Maandishi Wazi",
   "ChatComposerNormalPasteDesc": "Ondoa HTML na mitindo unapobandika maandishi kwenye kisanduku cha ujumbe",
   "ChatComposerSection": "Kuandika na Kutuma",
+  "ChatComposerSkipForwardedGifSave": "Usihifadhi GIF Zilizosambazwa Kiotomatiki",
+  "ChatComposerSkipForwardedGifSaveDesc": "Zuia GIF zilizosambazwa zisiongezwe kiotomatiki kwenye GIF za Hivi Karibuni (kuhifadhi mwenyewe kwenye GIF bado kunafanya kazi)",
   "ChatComposerStartFakeTyping": "Anza Kuandika Bandia",
   "ChatComposerStopFakeTyping": "Simamisha Kuandika Bandia",
   "ChatComposerTextDirControl": "Alama ya Udhibiti (ZWNJ)",

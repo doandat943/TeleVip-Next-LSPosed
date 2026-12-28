@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Usar pegado de texto sin formato",
   "ChatComposerNormalPasteDesc": "Elimina el HTML enriquecido y el formato al pegar texto en el editor de mensajes",
   "ChatComposerSection": "Redacción y envío",
+  "ChatComposerSkipForwardedGifSave": "No guardar automáticamente los GIF reenviados",
+  "ChatComposerSkipForwardedGifSaveDesc": "Evita que los GIF reenviados se añadan a tus GIF recientes (guardar manualmente en GIF sigue funcionando)",
   "ChatComposerStartFakeTyping": "Iniciar escritura falsa",
   "ChatComposerStopFakeTyping": "Detener escritura falsa",
   "ChatComposerTextDirControl": "Marca de control (ZWNJ)",

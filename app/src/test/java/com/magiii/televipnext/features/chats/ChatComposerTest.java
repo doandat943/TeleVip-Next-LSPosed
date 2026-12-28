@@ -21,12 +21,17 @@ public class ChatComposerTest {
     @Test
     public void chatUxAndAppearanceRoundTripAndStickerScaleNormalization() {
         ChatComposerConfig.State ux = new ChatComposerConfig.State();
+        assertFalse(ux.skipForwardedGifSave);
         ux.enabled = true;
         ux.mentionById = false;
         ux.useNormalPaste = true;
         ux.composerTextDirectionMenu = true;
         ux.guardPhotoCropAndCaptions = true;
         ux.hideKeyboardOnScroll = true;
+        ux.skipForwardedGifSave = true;
+
+        ChatComposerConfig.State copiedUx = ux.copy();
+        assertTrue(copiedUx.skipForwardedGifSave);
 
         ChatComposerConfig.State restoredUx = ChatComposerConfig.deserialize(ChatComposerConfig.serialize(ux));
         assertTrue(restoredUx.enabled);
@@ -35,7 +40,11 @@ public class ChatComposerTest {
         assertTrue(restoredUx.composerTextDirectionMenu);
         assertTrue(restoredUx.guardPhotoCropAndCaptions);
         assertTrue(restoredUx.hideKeyboardOnScroll);
-        assertEquals(4, restoredUx.activeCount());
+        assertTrue(restoredUx.skipForwardedGifSave);
+        assertEquals(5, restoredUx.activeCount());
+
+        ChatComposerConfig.State legacyUx = ChatComposerConfig.deserialize("{\"enabled\":true}");
+        assertFalse(legacyUx.skipForwardedGifSave);
 
         ChatScreenConfig.State ap = new ChatScreenConfig.State();
         ap.enabled = true;

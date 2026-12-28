@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "使用纯文本粘贴",
   "ChatComposerNormalPasteDesc": "向消息输入框粘贴文本时自动去除富文本 HTML 与格式样式",
   "ChatComposerSection": "输入与发送",
+  "ChatComposerSkipForwardedGifSave": "不自动保存转发的 GIF",
+  "ChatComposerSkipForwardedGifSaveDesc": "阻止转发的 GIF 自动添加到最近 GIF（手动保存到 GIF 仍可正常使用）",
   "ChatComposerStartFakeTyping": "开始伪装输入",
   "ChatComposerStopFakeTyping": "停止伪装输入",
   "ChatComposerTextDirControl": "控制符 (ZWNJ)",

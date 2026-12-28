@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Vkladať ako obyčajný text",
   "ChatComposerNormalPasteDesc": "Odstrániť formátovanie HTML a štýly pri vkladaní textu do poľa správy",
   "ChatComposerSection": "Písanie a odosielanie",
+  "ChatComposerSkipForwardedGifSave": "Neukladať automaticky preposlané GIFy",
+  "ChatComposerSkipForwardedGifSaveDesc": "Zabráni automatickému pridávaniu preposlaných GIFov do Nedávnych GIFov (ručné uloženie do GIFov naďalej funguje)",
   "ChatComposerStartFakeTyping": "Spustiť falošné písanie",
   "ChatComposerStopFakeTyping": "Zastaviť falošné písanie",
   "ChatComposerTextDirControl": "Riadiaca značka (ZWNJ)",

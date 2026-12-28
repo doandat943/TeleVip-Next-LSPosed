@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "പ്ലെയിൻ-ടെക്സ്റ്റ് പേസ്റ്റ് ഉപയോഗിക്കുക",
   "ChatComposerNormalPasteDesc": "സന്ദേശ കമ്പോസറിലേക്ക് വാചകം പേസ്റ്റ് ചെയ്യുമ്പോൾ റിച്ച് HTML-ഉം സ്റ്റൈലിംഗും നീക്കം ചെയ്യുക",
   "ChatComposerSection": "ടൈപ്പിംഗും അയയ്ക്കലും",
+  "ChatComposerSkipForwardedGifSave": "ഫോർവേഡ് ചെയ്ത GIF-കൾ സ്വയമേവ സംരക്ഷിക്കരുത്",
+  "ChatComposerSkipForwardedGifSaveDesc": "ഫോർവേഡ് ചെയ്ത GIF-കൾ നിങ്ങളുടെ സമീപകാല GIF-കളിലേക്ക് സ്വയമേവ ചേർക്കുന്നത് തടയുന്നു (GIF-കളിലേക്ക് നേരിട്ട് സംരക്ഷിക്കുന്നത് ഇപ്പോഴും പ്രവർത്തിക്കും)",
   "ChatComposerStartFakeTyping": "വ്യാജ ടൈപ്പിംഗ് ആരംഭിക്കുക",
   "ChatComposerStopFakeTyping": "വ്യാജ ടൈപ്പിംഗ് നിർത്തുക",
   "ChatComposerTextDirControl": "നിയന്ത്രണ ചിഹ്നം (ZWNJ)",

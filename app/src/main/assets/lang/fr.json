@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Utiliser le collage en texte brut",
   "ChatComposerNormalPasteDesc": "Supprime le HTML enrichi et la mise en forme lors du collage dans la zone de saisie",
   "ChatComposerSection": "Saisie et envoi",
+  "ChatComposerSkipForwardedGifSave": "Ne pas enregistrer automatiquement les GIF transférés",
+  "ChatComposerSkipForwardedGifSaveDesc": "Empêche l'ajout automatique des GIF transférés à vos GIF récents (l'enregistrement manuel dans les GIF fonctionne toujours)",
   "ChatComposerStartFakeTyping": "Démarrer la saisie fictive",
   "ChatComposerStopFakeTyping": "Arrêter la saisie fictive",
   "ChatComposerTextDirControl": "Marque de contrôle (ZWNJ)",

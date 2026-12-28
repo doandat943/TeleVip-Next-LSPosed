@@ -18,7 +18,7 @@ public final class ChatComposerSheet {
 
     private static final UiSheetSchema<ChatComposerConfig.State> SCHEMA = UiSheetSchema
             .<ChatComposerConfig.State>row(Keys.ChatComposer, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
-            .keywords("chat composer mention id plain paste rtl ltr text direction crop caption keyboard scroll")
+            .keywords("chat composer mention id plain paste rtl ltr text direction crop caption keyboard scroll gif forward save recent")
             .sheetHeight(0.88f, 620)
             .state(ChatComposerConfig::loadCopy, ChatComposerConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -32,7 +32,9 @@ public final class ChatComposerSheet {
                     .toggle("CropCaptionGuard", Keys.ChatComposerCropCaptionGuard, Keys.ChatComposerCropCaptionGuardDesc,
                             s -> s.guardPhotoCropAndCaptions, (s, v) -> s.guardPhotoCropAndCaptions = v)
                     .toggle("HideKeyboardScroll", Keys.ChatComposerHideKeyboardScroll, Keys.ChatComposerHideKeyboardScrollDesc,
-                            s -> s.hideKeyboardOnScroll, (s, v) -> s.hideKeyboardOnScroll = v))
+                            s -> s.hideKeyboardOnScroll, (s, v) -> s.hideKeyboardOnScroll = v)
+                    .toggle("SkipForwardedGifSave", Keys.ChatComposerSkipForwardedGifSave, Keys.ChatComposerSkipForwardedGifSaveDesc,
+                            s -> s.skipForwardedGifSave, (s, v) -> s.skipForwardedGifSave = v))
             .build();
 
     public static final UiSheetSpec SPEC = SCHEMA.toSpec();

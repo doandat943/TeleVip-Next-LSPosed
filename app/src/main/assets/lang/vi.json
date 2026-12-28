@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "Dán văn bản thuần",
   "ChatComposerNormalPasteDesc": "Loại bỏ định dạng HTML và kiểu chữ khi dán văn bản vào ô nhập tin nhắn",
   "ChatComposerSection": "Soạn thảo & gửi tin",
+  "ChatComposerSkipForwardedGifSave": "Không tự lưu GIF khi chuyển tiếp",
+  "ChatComposerSkipForwardedGifSaveDesc": "Ngăn GIF được chuyển tiếp tự động thêm vào GIF gần đây (vẫn có thể lưu GIF thủ công)",
   "ChatComposerStartFakeTyping": "Bắt đầu giả đang nhập",
   "ChatComposerStopFakeTyping": "Dừng giả đang nhập",
   "ChatComposerTextDirControl": "Ký tự điều khiển (ZWNJ)",

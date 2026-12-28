@@ -447,6 +447,8 @@
   "ChatComposerNormalPaste": "استفاده از چسباندن متن ساده",
   "ChatComposerNormalPasteDesc": "حذف قالب‌بندی غنی HTML و استایل‌ها هنگام جای‌گذاری متن در کادر پیام",
   "ChatComposerSection": "نوشتن و ارسال",
+  "ChatComposerSkipForwardedGifSave": "ذخیره خودکار نکردن گیف‌های فورواردی",
+  "ChatComposerSkipForwardedGifSaveDesc": "از افزوده شدن خودکار گیف‌های فورواردشده به گیف‌های اخیر جلوگیری می‌کند (ذخیره دستی در گیف‌ها همچنان کار می‌کند)",
   "ChatComposerStartFakeTyping": "شروع تایپ ساختگی",
   "ChatComposerStopFakeTyping": "توقف تایپ ساختگی",
   "ChatComposerTextDirControl": "نویسه کنترل (نیم‌فاصله / ZWNJ)",
