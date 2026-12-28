@@ -638,4 +638,57 @@ public class TelegramThemeEngineTest {
                 snap, 11, "actionBarTabActiveText", 0xFF3390EC));
         assertEquals(3, snap.dynamicOverrideCache.size());
     }
+
+    @Test
+    public void incomingLoaderFileContactAndLocationIconsMaintainContrastOnBrightDarkAccents() {
+        DesignConfig.State st = activeThemeState();
+        st.amoledBlackTelegram = true;
+
+        int[] brightDarkAccents = {
+                0xFFFFFFFF, // Pure white / monochrome Monet dark accent
+                0xFFE5E7EB, // Light silver Monet accent
+                0xFF93C5FD, // Monet pastel blue dark accent
+                0xFF34D399, // Emerald dark accent
+                0xFFFBBF24  // Amber dark accent
+        };
+        String[][] fillIconPairs = {
+                {"chat_inLoader", "chat_inMediaIcon"},
+                {"chat_inLoaderSelected", "chat_inMediaIconSelected"},
+                {"chat_inFileBackground", "chat_inMediaIcon"},
+                {"chat_inFileBackgroundSelected", "chat_inMediaIconSelected"},
+                {"chat_inLoader", "chat_inFileProgress"},
+                {"chat_inLoaderSelected", "chat_inFileProgressSelected"},
+                {"chat_inContactBackground", "chat_inContactIcon"},
+                {"chat_inLocationBackground", "chat_inLocationIcon"},
+                {"contacts_inviteBackground", "contacts_inviteText"},
+                {"share_linkBackground", "share_linkText"},
+                {"location_actionBackground", "location_actionIcon"},
+                {"location_actionPressedBackground", "location_actionActiveIcon"},
+                {"location_sendLocationBackground", "location_sendLocationIcon"},
+                {"location_sendLiveLocationBackground", "location_sendLiveLocationIcon"}
+        };
+
+        for (int accent : brightDarkAccents) {
+            ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN, false, accent, accent);
+            for (String[] pair : fillIconPairs) {
+                Integer fill = TelegramThemeEngine.resolveColorOverride(
+                        pair[0], 0xFF3390EC, darkTokens, st, true);
+                Integer icon = TelegramThemeEngine.resolveColorOverride(
+                        pair[1], 0xFFFFFFFF, darkTokens, st, true);
+                assertNotNull("Expected fill override for " + pair[0], fill);
+                assertNotNull("Expected icon override for " + pair[1], icon);
+                double ratio = ContrastGuard.contrastRatio(icon, fill);
+                assertTrue("Expected contrast >= 4.5 for " + pair[1] + " on " + pair[0]
+                                + " (accent=" + Integer.toHexString(accent) + "), got " + ratio,
+                        ratio >= ContrastGuard.MIN_TEXT_CONTRAST);
+            }
+        }
+
+        // Saturated Light mode accent keeps crisp white icons inside circular loaders
+        ColorTokens lightBlue = makeTokens(SurfaceMaterial.CLEAN, true, 0xFF007AFF, 0xFF3B82F6);
+        assertEquals(Integer.valueOf(0xFFFFFFFF),
+                TelegramThemeEngine.resolveColorOverride("chat_inMediaIcon", 0xFFFFFFFF, lightBlue, st, false));
+        assertEquals(Integer.valueOf(0xFFFFFFFF),
+                TelegramThemeEngine.resolveColorOverride("chat_inFileProgress", 0xFFFFFFFF, lightBlue, st, false));
+    }
 }

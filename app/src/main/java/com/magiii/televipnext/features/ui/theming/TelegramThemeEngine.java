@@ -179,7 +179,19 @@ public final class TelegramThemeEngine {
             "chats_verifiedCheck",
             "profile_verifiedCheck",
             "featuredStickers_addedIcon",
-            "windowBackgroundCheckText"
+            "windowBackgroundCheckText",
+            "chat_inMediaIcon",
+            "chat_inMediaIconSelected",
+            "chat_inFileProgress",
+            "chat_inFileProgressSelected",
+            "chat_inContactIcon",
+            "chat_inLocationIcon",
+            "contacts_inviteText",
+            "share_linkText",
+            "location_actionIcon",
+            "location_actionActiveIcon",
+            "location_sendLocationIcon",
+            "location_sendLiveLocationIcon"
     );
 
     private static final Set<String> ACCENT_TEXT_KEYS = unmodifiableSet(
