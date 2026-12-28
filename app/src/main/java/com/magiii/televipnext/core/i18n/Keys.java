@@ -1885,6 +1885,11 @@ public class Keys {
     public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
     public static final String PlaybackDefaultVideoSpeed = "PlaybackDefaultVideoSpeed";
     public static final String PlaybackDefaultVideoSpeedHint = "PlaybackDefaultVideoSpeedHint";
+    public static final String PlaybackDefaultVideoQuality = "PlaybackDefaultVideoQuality";
+    public static final String PlaybackDefaultVideoQualityHint = "PlaybackDefaultVideoQualityHint";
+    public static final String PlaybackVideoQualityAuto = "PlaybackVideoQualityAuto";
+    public static final String PlaybackVideoQualityHighest = "PlaybackVideoQualityHighest";
+    public static final String PlaybackVideoQualityOriginal = "PlaybackVideoQualityOriginal";
     public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
     public static final String PlaybackLyricsTitle = "PlaybackLyricsTitle";
     public static final String PlaybackLyricsLoading = "PlaybackLyricsLoading";

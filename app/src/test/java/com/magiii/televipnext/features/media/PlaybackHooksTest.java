@@ -43,6 +43,7 @@ public class PlaybackHooksTest {
         st.startVideosMuted = true;
         st.doubleTapSkipSeconds = 5;
         st.defaultVideoSpeedPercent = 150;
+        st.defaultVideoQuality = PlaybackConfig.VIDEO_QUALITY_ORIGINAL;
         st.keepVideosMutedOnVolumeKeys = true;
         st.voiceInFullMusicPlayer = true;
         st.sendBestQualityMedia = true;
@@ -54,7 +55,8 @@ public class PlaybackHooksTest {
                 && parsed.sendBestQualityMedia && parsed.sendHdPhotos && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
         assertEquals(150, parsed.defaultVideoSpeedPercent);
-        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_ORIGINAL, parsed.defaultVideoQuality);
+        assertEquals("On (11)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
         assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
         parsed.backgroundVideoPlayback = false;
         assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
@@ -355,5 +357,109 @@ public class PlaybackHooksTest {
 
         cfg.enabled = false;
         assertFalse(PlaybackHooks.shouldApplyDefaultVideoSpeed(cfg, 1.0f));
+    }
+
+    @Test
+    public void defaultVideoQualitySanitizationSerializationAndSelection() {
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_AUTO, PlaybackConfig.sanitizeVideoQuality(-1));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_AUTO, PlaybackConfig.sanitizeVideoQuality(0));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_HIGHEST, PlaybackConfig.sanitizeVideoQuality(1));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_ORIGINAL, PlaybackConfig.sanitizeVideoQuality(2));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_AUTO, PlaybackConfig.sanitizeVideoQuality(99));
+
+        PlaybackConfig.State def = PlaybackConfig.deserialize("{}");
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_AUTO, def.defaultVideoQuality);
+        assertEquals(0, def.activeFeatureCount());
+
+        PlaybackConfig.State invalid = PlaybackConfig.deserialize("{\"enabled\":true,\"defaultVideoQuality\":42}");
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_AUTO, invalid.defaultVideoQuality);
+        assertEquals(0, invalid.activeFeatureCount());
+
+        PlaybackConfig.State high = new PlaybackConfig.State();
+        high.enabled = true;
+        high.defaultVideoQuality = PlaybackConfig.VIDEO_QUALITY_HIGHEST;
+        PlaybackConfig.State highParsed = PlaybackConfig.deserialize(PlaybackConfig.serialize(high));
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_HIGHEST, highParsed.defaultVideoQuality);
+        assertEquals(1, highParsed.activeFeatureCount());
+        assertEquals(PlaybackConfig.VIDEO_QUALITY_HIGHEST, highParsed.copy().defaultVideoQuality);
+
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        assertFalse(PlaybackHooks.isDefaultVideoQualityActive(null));
+        assertFalse(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+        cfg.enabled = true;
+        assertFalse(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+        cfg.defaultVideoQuality = PlaybackConfig.VIDEO_QUALITY_HIGHEST;
+        assertTrue(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+        cfg.defaultVideoQuality = PlaybackConfig.VIDEO_QUALITY_ORIGINAL;
+        assertTrue(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+        cfg.defaultVideoQuality = 99;
+        assertFalse(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+        cfg.defaultVideoQuality = PlaybackConfig.VIDEO_QUALITY_ORIGINAL;
+        cfg.enabled = false;
+        assertFalse(PlaybackHooks.isDefaultVideoQualityActive(cfg));
+
+        boolean[] originals = {false, false, true};
+        int[] widths = {640, 1920, 1280};
+        int[] heights = {360, 1080, 720};
+
+        // Auto / invalid returns -1
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_AUTO, originals, widths, heights));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(99, originals, widths, heights));
+
+        // Highest picks largest pixel area
+        assertEquals(1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, originals, widths, heights));
+
+        // Highest breaks area ties in favor of original == true
+        assertEquals(1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST,
+                new boolean[]{false, true},
+                new int[]{1920, 1920},
+                new int[]{1080, 1080}));
+        assertEquals(0, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST,
+                new boolean[]{true, false},
+                new int[]{1920, 1920},
+                new int[]{1080, 1080}));
+
+        // Original prefers original == true even if another stream has larger area
+        assertEquals(2, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_ORIGINAL, originals, widths, heights));
+
+        // Original breaks ties among multiple original == true entries by largest pixel area
+        assertEquals(2, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_ORIGINAL,
+                new boolean[]{true, false, true},
+                new int[]{1280, 3840, 1920},
+                new int[]{720, 2160, 1080}));
+
+        // Original falls back to highest pixel area when no item is marked original
+        assertEquals(1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_ORIGINAL,
+                new boolean[]{false, false, false},
+                new int[]{640, 1920, 1280},
+                new int[]{360, 1080, 720}));
+
+        // Large resolutions avoid 32-bit int overflow and negative dimensions clamp to 0
+        assertEquals(1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST,
+                new boolean[]{false, false, false},
+                new int[]{50000, 60000, -100000},
+                new int[]{50000, 60000, -100000}));
+
+        // Null / empty / mismatched arrays return -1
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, null, widths, heights));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, originals, null, heights));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, originals, widths, null));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, new boolean[0], new int[0], new int[0]));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_HIGHEST, new boolean[]{false}, widths, heights));
+        assertEquals(-1, PlaybackHooks.selectDefaultQualityIndex(
+                PlaybackConfig.VIDEO_QUALITY_ORIGINAL, originals, new int[]{100}, heights));
     }
 }

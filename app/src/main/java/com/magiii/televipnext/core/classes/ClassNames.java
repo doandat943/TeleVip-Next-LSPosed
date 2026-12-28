@@ -45,6 +45,7 @@ public class ClassNames {
     public static final String SECRET_MEDIA_VIEWER = "org.telegram.ui.SecretMediaViewer";
     public static final String PHOTO_VIEWER = "org.telegram.ui.PhotoViewer";
     public static final String VIDEO_PLAYER = "org.telegram.ui.Components.VideoPlayer";
+    public static final String VIDEO_PLAYER_QUALITY = "org.telegram.ui.Components.VideoPlayer$Quality";
     public static final String USER_CONFIG = "org.telegram.messenger.UserConfig";
     public static final String TL_MESSAGES_MESSAGES = "org.telegram.tgnet.TLRPC$messages_Messages";
     public static final String UTILITIES = "org.telegram.messenger.Utilities";

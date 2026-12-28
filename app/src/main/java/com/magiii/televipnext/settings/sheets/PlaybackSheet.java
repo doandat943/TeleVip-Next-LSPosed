@@ -3,6 +3,7 @@ package com.magiii.televipnext.settings.sheets;
 import android.content.Context;
 
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetSchema;
@@ -16,7 +17,7 @@ public final class PlaybackSheet {
 
     private static final UiSheetSchema<PlaybackConfig.State> SCHEMA = UiSheetSchema
             .<PlaybackConfig.State>row(Keys.Playback, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
-            .keywords("playback voice audio lock screen muted video speed rate background screen off pause double tap skip seek volume key hd photo image quality music player")
+            .keywords("playback voice audio lock screen muted video speed rate background screen off pause double tap skip seek volume key hd photo image quality original highest resolution hls music player")
             .sheetHeight(0.88f, 640)
             .state(PlaybackConfig::loadCopy, PlaybackConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -43,6 +44,17 @@ public final class PlaybackSheet {
                             PlaybackConfig::parseSpeedInputToPercent,
                             s -> PlaybackConfig.sanitizeVideoSpeedPercent(s.defaultVideoSpeedPercent),
                             (s, v) -> s.defaultVideoSpeedPercent = v)
+                    .chips("DefaultVideoQuality", Keys.PlaybackDefaultVideoQuality, Keys.PlaybackDefaultVideoQualityHint,
+                            () -> Translator.get(Keys.PlaybackDefaultVideoQualityHint),
+                            () -> new String[]{
+                                    Translator.get(Keys.PlaybackVideoQualityAuto),
+                                    Translator.get(Keys.PlaybackVideoQualityHighest),
+                                    Translator.get(Keys.PlaybackVideoQualityOriginal)
+                            },
+                            s -> PlaybackConfig.sanitizeVideoQuality(s.defaultVideoQuality),
+                            (s, idx) -> s.defaultVideoQuality = PlaybackConfig.sanitizeVideoQuality(idx),
+                            null,
+                            true)
                     .intValue("DoubleTapSkip", Keys.PlaybackDoubleTapSkip, Keys.PlaybackDoubleTapSkipHint,
                             PlaybackConfig.MIN_SKIP_SECONDS, PlaybackConfig.MAX_SKIP_SECONDS, 1,
                             PlaybackConfig.SKIP_SECOND_OPTIONS, true,

@@ -741,6 +741,7 @@ public final class PrivacyExtrasResolver {
             resolvePhotoViewerVideoPositionAndDuration(ctx, scanner, photoViewerDesc, resolvedVpDesc);
             resolvePhotoViewerMute(ctx, scanner, photoViewerDesc, resolvedVpDesc, resolvedVpSetMute);
             resolvePhotoViewerVideoSpeed(ctx, scanner, photoViewerDesc, resolvedVpDesc);
+            resolveVideoPlayerQuality(ctx, scanner, resolvedVpDesc);
         }
 
         // 7. ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
@@ -1886,6 +1887,90 @@ public final class PrivacyExtrasResolver {
         }
         if (vpSetSpeedMethod != null) {
             ctx.addMethod("VideoPlayer", "setPlaybackSpeed", vpSetSpeedMethod);
+        }
+    }
+
+    private static void resolveVideoPlayerQuality(
+            MappingContext ctx,
+            DexScanner scanner,
+            String resolvedVpDesc) {
+        if (resolvedVpDesc == null) return;
+        String prepMethod = null;
+        String qDesc = null;
+
+        List<DexScanner.MethodInfo> vpMethods = scanner.getMethods(resolvedVpDesc);
+        for (DexScanner.MethodInfo m : vpMethods) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[0])
+                    && m.paramDescs[1] != null && m.paramDescs[1].startsWith("L")
+                    && m.usesString("hls")) {
+                prepMethod = m.name;
+                qDesc = m.paramDescs[1];
+                break;
+            }
+        }
+
+        if (prepMethod == null) {
+            for (DexScanner.MethodInfo m : vpMethods) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                        || !"Ljava/util/ArrayList;".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                String cand = m.paramDescs[1];
+                if (cand == null || !cand.startsWith("L")
+                        || cand.startsWith("Ljava/") || cand.startsWith("Landroid/")) {
+                    continue;
+                }
+                int boolCount = 0;
+                int intCount = 0;
+                for (DexScanner.FieldInfo f : scanner.getFields(cand)) {
+                    if (f.isStatic) continue;
+                    if ("Z".equals(f.typeDesc)) boolCount++;
+                    else if ("I".equals(f.typeDesc)) intCount++;
+                }
+                if (boolCount == 1 && intCount == 2) {
+                    prepMethod = m.name;
+                    qDesc = cand;
+                    break;
+                }
+            }
+        }
+
+        if (prepMethod == null || qDesc == null) return;
+
+        ctx.addClass(ClassNames.VIDEO_PLAYER_QUALITY, qDesc);
+        ctx.addMethod("VideoPlayer", "preparePlayerQuality", prepMethod);
+
+        String exactOrig = null;
+        String firstBool = null;
+        String exactWidth = null;
+        String exactHeight = null;
+        String firstInt = null;
+        String secondInt = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(qDesc)) {
+            if (f.isStatic) continue;
+            if ("Z".equals(f.typeDesc)) {
+                if ("original".equals(f.name)) exactOrig = f.name;
+                if (firstBool == null) firstBool = f.name;
+            } else if ("I".equals(f.typeDesc)) {
+                if ("width".equals(f.name)) exactWidth = f.name;
+                else if ("height".equals(f.name)) exactHeight = f.name;
+                if (firstInt == null) firstInt = f.name;
+                else if (secondInt == null) secondInt = f.name;
+            }
+        }
+
+        String origField = exactOrig != null ? exactOrig : firstBool;
+        String widthField = exactWidth != null ? exactWidth : firstInt;
+        String heightField = exactHeight != null ? exactHeight : secondInt;
+        if (origField != null) {
+            ctx.addField("VideoPlayer$Quality", "original", origField);
+        }
+        if (widthField != null) {
+            ctx.addField("VideoPlayer$Quality", "width", widthField);
+        }
+        if (heightField != null) {
+            ctx.addField("VideoPlayer$Quality", "height", heightField);
         }
     }
 

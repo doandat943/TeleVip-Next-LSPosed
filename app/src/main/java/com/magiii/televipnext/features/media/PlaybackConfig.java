@@ -22,6 +22,10 @@ public final class PlaybackConfig {
     public static final int MAX_VIDEO_SPEED_PERCENT = 300;
     public static final int VIDEO_SPEED_STEP_PERCENT = 5;
 
+    public static final int VIDEO_QUALITY_AUTO = 0;
+    public static final int VIDEO_QUALITY_HIGHEST = 1;
+    public static final int VIDEO_QUALITY_ORIGINAL = 2;
+
     public static final class State {
         public boolean enabled = false;
         public boolean voicePlayOneAtATime = false;
@@ -29,6 +33,7 @@ public final class PlaybackConfig {
         public boolean startVideosMuted = false;
         public int doubleTapSkipSeconds = DEFAULT_SKIP_SECONDS;
         public int defaultVideoSpeedPercent = DEFAULT_VIDEO_SPEED_PERCENT;
+        public int defaultVideoQuality = VIDEO_QUALITY_AUTO;
         public boolean keepVideosMutedOnVolumeKeys = false;
         public boolean voiceInFullMusicPlayer = false;
         public boolean sendBestQualityMedia = false;
@@ -43,6 +48,7 @@ public final class PlaybackConfig {
             c.startVideosMuted = this.startVideosMuted;
             c.doubleTapSkipSeconds = sanitizeSkipSeconds(this.doubleTapSkipSeconds);
             c.defaultVideoSpeedPercent = sanitizeVideoSpeedPercent(this.defaultVideoSpeedPercent);
+            c.defaultVideoQuality = sanitizeVideoQuality(this.defaultVideoQuality);
             c.keepVideosMutedOnVolumeKeys = this.keepVideosMutedOnVolumeKeys;
             c.voiceInFullMusicPlayer = this.voiceInFullMusicPlayer;
             c.sendBestQualityMedia = this.sendBestQualityMedia;
@@ -58,6 +64,7 @@ public final class PlaybackConfig {
             if (startVideosMuted) n++;
             if (doubleTapSkipSeconds != DEFAULT_SKIP_SECONDS) n++;
             if (defaultVideoSpeedPercent != DEFAULT_VIDEO_SPEED_PERCENT) n++;
+            if (sanitizeVideoQuality(defaultVideoQuality) != VIDEO_QUALITY_AUTO) n++;
             if (keepVideosMutedOnVolumeKeys) n++;
             if (voiceInFullMusicPlayer) n++;
             if (sendBestQualityMedia) n++;
@@ -112,6 +119,13 @@ public final class PlaybackConfig {
     public static int sanitizeVideoSpeedPercent(int percent) {
         if (percent <= 0) return DEFAULT_VIDEO_SPEED_PERCENT;
         return Math.max(MIN_VIDEO_SPEED_PERCENT, Math.min(MAX_VIDEO_SPEED_PERCENT, percent));
+    }
+
+    public static int sanitizeVideoQuality(int mode) {
+        if (mode == VIDEO_QUALITY_HIGHEST || mode == VIDEO_QUALITY_ORIGINAL) {
+            return mode;
+        }
+        return VIDEO_QUALITY_AUTO;
     }
 
     public static float videoSpeedFactor(int percent) {
@@ -174,6 +188,7 @@ public final class PlaybackConfig {
         o.addProperty("startVideosMuted", s.startVideosMuted);
         o.addProperty("doubleTapSkipSeconds", sanitizeSkipSeconds(s.doubleTapSkipSeconds));
         o.addProperty("defaultVideoSpeedPercent", sanitizeVideoSpeedPercent(s.defaultVideoSpeedPercent));
+        o.addProperty("defaultVideoQuality", sanitizeVideoQuality(s.defaultVideoQuality));
         o.addProperty("keepVideosMutedOnVolumeKeys", s.keepVideosMutedOnVolumeKeys);
         o.addProperty("voiceInFullMusicPlayer", s.voiceInFullMusicPlayer);
         o.addProperty("sendBestQualityMedia", s.sendBestQualityMedia);
@@ -193,6 +208,8 @@ public final class PlaybackConfig {
         s.doubleTapSkipSeconds = sanitizeSkipSeconds(JsonConfigStore.optInt(o, "doubleTapSkipSeconds", DEFAULT_SKIP_SECONDS));
         s.defaultVideoSpeedPercent = sanitizeVideoSpeedPercent(
                 JsonConfigStore.optInt(o, "defaultVideoSpeedPercent", DEFAULT_VIDEO_SPEED_PERCENT));
+        s.defaultVideoQuality = sanitizeVideoQuality(
+                JsonConfigStore.optInt(o, "defaultVideoQuality", VIDEO_QUALITY_AUTO));
         s.keepVideosMutedOnVolumeKeys = JsonConfigStore.optBool(o, "keepVideosMutedOnVolumeKeys", false);
         s.voiceInFullMusicPlayer = JsonConfigStore.optBool(o, "voiceInFullMusicPlayer", false);
         s.sendBestQualityMedia = JsonConfigStore.optBool(o, "sendBestQualityMedia", false);

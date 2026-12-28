@@ -145,6 +145,7 @@ public final class PlaybackHooks {
         try {
             hookMediaController();
             hookPhotoViewer();
+            hookDefaultVideoQuality();
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
             hookBackgroundVideoPlayback();
@@ -356,6 +357,142 @@ public final class PlaybackHooks {
                 });
             }
         }
+    }
+
+    static boolean isDefaultVideoQualityActive(PlaybackConfig.State cfg) {
+        return cfg != null && cfg.enabled
+                && PlaybackConfig.sanitizeVideoQuality(cfg.defaultVideoQuality)
+                        != PlaybackConfig.VIDEO_QUALITY_AUTO;
+    }
+
+    static int selectDefaultQualityIndex(int mode, boolean[] originals, int[] widths, int[] heights) {
+        int sanitized = PlaybackConfig.sanitizeVideoQuality(mode);
+        if (sanitized == PlaybackConfig.VIDEO_QUALITY_AUTO) {
+            return -1;
+        }
+        if (originals == null || widths == null || heights == null) {
+            return -1;
+        }
+        int n = originals.length;
+        if (n == 0 || widths.length != n || heights.length != n) {
+            return -1;
+        }
+        if (sanitized == PlaybackConfig.VIDEO_QUALITY_ORIGINAL) {
+            int bestOrigIdx = -1;
+            long bestOrigArea = -1L;
+            int bestAreaIdx = -1;
+            long bestArea = -1L;
+            for (int i = 0; i < n; i++) {
+                long area = (long) Math.max(0, widths[i]) * Math.max(0, heights[i]);
+                if (originals[i]) {
+                    if (bestOrigIdx < 0 || area > bestOrigArea) {
+                        bestOrigIdx = i;
+                        bestOrigArea = area;
+                    }
+                }
+                if (bestAreaIdx < 0 || area > bestArea) {
+                    bestAreaIdx = i;
+                    bestArea = area;
+                }
+            }
+            return bestOrigIdx >= 0 ? bestOrigIdx : bestAreaIdx;
+        }
+        int bestIdx = -1;
+        long bestArea = -1L;
+        boolean bestOrig = false;
+        for (int i = 0; i < n; i++) {
+            long area = (long) Math.max(0, widths[i]) * Math.max(0, heights[i]);
+            boolean isOrig = originals[i];
+            if (bestIdx < 0 || area > bestArea || (area == bestArea && isOrig && !bestOrig)) {
+                bestIdx = i;
+                bestArea = area;
+                bestOrig = isOrig;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static Field resolveQualityField(
+            Class<?> qualityCls, String mappedKey, String fallbackName, Class<?> expectedType) {
+        String mapped = Obfuscate.getFieldName("VideoPlayer$Quality", mappedKey);
+        Field f = (mapped != null && !mapped.isEmpty())
+                ? ReflectHelper.findFieldIfExists(qualityCls, mapped)
+                : null;
+        if (f == null && !fallbackName.equals(mapped)) {
+            f = ReflectHelper.findFieldIfExists(qualityCls, fallbackName);
+        }
+        if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    private static void hookDefaultVideoQuality() {
+        Class<?> vpCls = ClassLoad.getClass(ClassNames.VIDEO_PLAYER, Utils.classLoader, false);
+        Class<?> qualityCls = ClassLoad.getClass(ClassNames.VIDEO_PLAYER_QUALITY, Utils.classLoader, false);
+        if (vpCls == null || qualityCls == null) return;
+
+        String prepName = Obfuscate.getMethodName("VideoPlayer", "preparePlayerQuality");
+        Method prepM = (prepName != null && !prepName.isEmpty())
+                ? ReflectHelper.findMethodExactIfExists(vpCls, prepName, ArrayList.class, qualityCls)
+                : null;
+        if (prepM == null && !"preparePlayer".equals(prepName)) {
+            prepM = ReflectHelper.findMethodExactIfExists(vpCls, "preparePlayer", ArrayList.class, qualityCls);
+        }
+        if (prepM == null || Modifier.isStatic(prepM.getModifiers()) || prepM.getReturnType() != void.class) {
+            return;
+        }
+
+        final Field originalField = resolveQualityField(qualityCls, "original", "original", boolean.class);
+        final Field widthField = resolveQualityField(qualityCls, "width", "width", int.class);
+        final Field heightField = resolveQualityField(qualityCls, "height", "height", int.class);
+        if (originalField == null && (widthField == null || heightField == null)) {
+            return;
+        }
+
+        HMethod.hookMethod(prepM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (!isDefaultVideoQualityActive(cfg)) return;
+                if (param.args == null || param.args.length < 2 || param.args[1] != null
+                        || !(param.args[0] instanceof List<?>)) {
+                    return;
+                }
+                List<?> rawList = (List<?>) param.args[0];
+                int rawSize = rawList.size();
+                if (rawSize == 0) return;
+
+                List<Object> validItems = new ArrayList<>(rawSize);
+                for (int i = 0; i < rawSize; i++) {
+                    Object item = rawList.get(i);
+                    if (item != null && qualityCls.isInstance(item)) {
+                        validItems.add(item);
+                    }
+                }
+                int count = validItems.size();
+                if (count == 0) return;
+
+                boolean[] originals = new boolean[count];
+                int[] widths = new int[count];
+                int[] heights = new int[count];
+                try {
+                    for (int i = 0; i < count; i++) {
+                        Object item = validItems.get(i);
+                        originals[i] = originalField != null && originalField.getBoolean(item);
+                        widths[i] = widthField != null ? widthField.getInt(item) : 0;
+                        heights[i] = heightField != null ? heightField.getInt(item) : 0;
+                    }
+                } catch (Throwable ignored) {
+                    return;
+                }
+                int bestIdx = selectDefaultQualityIndex(cfg.defaultVideoQuality, originals, widths, heights);
+                if (bestIdx >= 0 && bestIdx < count) {
+                    param.args[1] = validItems.get(bestIdx);
+                }
+            }
+        });
     }
 
     static boolean isDefaultVideoSpeedActive(PlaybackConfig.State cfg) {
