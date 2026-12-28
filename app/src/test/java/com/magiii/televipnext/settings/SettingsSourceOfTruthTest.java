@@ -88,7 +88,7 @@ public class SettingsSourceOfTruthTest {
     @Test
     public void coreSectionsMatchScreenSchemaTabsAndBadges() {
         Map<String, CoreFeatureCatalog.SectionSpec> sections = CoreFeatureCatalog.allSections();
-        assertEquals(16, sections.size());
+        assertEquals(17, sections.size());
         for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
             for (SettingsScreenSchema.BlockSpec block : tab.blocks) {
                 if (block instanceof SettingsScreenSchema.SectionBlock) {

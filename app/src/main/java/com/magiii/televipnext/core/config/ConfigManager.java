@@ -215,8 +215,7 @@ public class ConfigManager {
     public static volatile ConfigItem proxyPauseOnVpn;
     public static volatile ConfigItem showCallPeerInfo;
 
-    // Tab 3 — Tools: Telegram Premium
-    public static volatile ConfigItem localPremiumGroup;
+    // Tab 3 — Tools: Local Premium & Limits
     public static volatile ConfigItem localPremium;
     public static volatile ConfigItem customDefaultFolder;
     public static volatile ConfigItem unlimitedFavedStickers;
@@ -571,26 +570,30 @@ public class ConfigManager {
         built.add(topBarShortcuts);
 
         // =====================================================================
-        // TOOLS: Limits & Local Premium
+        // TOOLS: Local Premium
         // =====================================================================
-        List<ConfigItem> childrenLocalPremium = new ArrayList<>();
-        localPremium = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremium,
-                ConfigPreferences.getBoolean(Keys.LocalPremium), TelePremium::init));
+        migrateLegacyLocalPremiumPrefIfNeeded();
+        localPremium = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.LocalPremium, false, TelePremium::init));
+        built.add(localPremium);
+
+        // =====================================================================
+        // TOOLS: Local Limits & Overrides
+        // =====================================================================
         unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
                 ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
+        built.add(unlimitedPinnedChats);
+
         customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
+        built.add(customDefaultFolder);
+
         unlimitedFolders = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFolders,
                 ConfigPreferences.getBoolean(Keys.UnlimitedFolders), LocalUnlimitedFolders::init);
+        built.add(unlimitedFolders);
+
         unlimitedFavedStickers = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFavedStickers,
                 ConfigPreferences.getBoolean(Keys.UnlimitedFavedStickers), LocalFavedStickers::init);
-        childrenLocalPremium.add(localPremium);
-        childrenLocalPremium.add(unlimitedPinnedChats);
-        childrenLocalPremium.add(customDefaultFolder);
-        childrenLocalPremium.add(unlimitedFolders);
-        childrenLocalPremium.add(unlimitedFavedStickers);
-        localPremiumGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.LocalPremiumGroup, childrenLocalPremium);
-        built.add(localPremiumGroup);
+        built.add(unlimitedFavedStickers);
 
         bypassClientRestrictions = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.BypassClientRestrictions,
                 ConfigPreferences.getBoolean(Keys.BypassClientRestrictions), BypassRestrictionsHook::init));
@@ -679,6 +682,21 @@ public class ConfigManager {
         }
 
         FeatureHookBootstrapper.readFeature();
+    }
+
+    static int migrateLegacyLocalPremiumPrefIfNeeded() {
+        String intKey = Keys.LocalPremium + "Int";
+        if (!ConfigPreferences.isInitialized()) {
+            return TelePremium.MODE_OFF;
+        }
+        if (ConfigPreferences.contains(intKey)) {
+            return TelePremium.sanitizeMode(ConfigPreferences.getInt(intKey));
+        }
+        if (ConfigPreferences.getBoolean(Keys.LocalPremium)) {
+            ConfigPreferences.putInt(intKey, TelePremium.MODE_SAFE);
+            return TelePremium.MODE_SAFE;
+        }
+        return TelePremium.MODE_OFF;
     }
 
     private static ConfigItem bindNative(ConfigItem item) {

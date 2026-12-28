@@ -11,8 +11,11 @@ public class Keys {
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
     public static final String PremiumSettings = "PremiumSettings";
-    public static final String LocalPremiumGroup = "LocalPremiumGroup";
+    public static final String LimitsSettings = "LimitsSettings";
     public static final String LocalPremium = "LocalPremium";
+    public static final String LocalPremiumOff = "LocalPremiumOff";
+    public static final String LocalPremiumSafe = "LocalPremiumSafe";
+    public static final String LocalPremiumFull = "LocalPremiumFull";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
     public static final String UnlimitedFavedStickers = "UnlimitedFavedStickers";
     public static final String UnlimitedFolders = "UnlimitedFolders";

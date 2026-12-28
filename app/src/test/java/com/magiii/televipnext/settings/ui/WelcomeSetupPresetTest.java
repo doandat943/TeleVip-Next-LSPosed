@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.UploadSpeed;
+import com.magiii.televipnext.features.system.TelePremium;
 
 import org.junit.Test;
 
@@ -79,6 +80,7 @@ public class WelcomeSetupPresetTest {
         int foundModules = 0;
         boolean foundDownload = false;
         boolean foundUpload = false;
+        boolean foundLocalPremium = false;
         for (WelcomeSetupPreset.PresetOption opt : options) {
             if (expectedModules.contains(opt.key)) {
                 assertTrue("Expected module flag for " + opt.key, opt.isModule);
@@ -94,10 +96,17 @@ public class WelcomeSetupPresetTest {
                 assertEquals(Keys.SpeedFast, opt.valueLabelKey);
                 foundUpload = true;
             }
+            if (Keys.LocalPremium.equals(opt.key)) {
+                assertEquals(WelcomeSetupPreset.OptionKind.PICKER, opt.kind);
+                assertEquals(TelePremium.MODE_SAFE, opt.intTargetValue);
+                assertEquals(Keys.LocalPremiumSafe, opt.valueLabelKey);
+                foundLocalPremium = true;
+            }
         }
         assertEquals(expectedModules.size(), foundModules);
         assertTrue(foundDownload);
         assertTrue(foundUpload);
+        assertTrue(foundLocalPremium);
     }
 
     @Test

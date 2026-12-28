@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -409,6 +410,34 @@ public class BugReportDiagnosticsTest {
             };
             DiagnosticReportBuilder.addComplexFeatureSummary(active, hidePhoneItem, Keys.HidePhone);
             assertTrue(active.contains("HidePhone (Custom)"));
+
+            ConfigItem localPremOff = new ConfigItem(ConfigItem.PICKER, Keys.LocalPremium, false, null) {
+                @Override
+                public int getIntValue() {
+                    return TelePremium.MODE_OFF;
+                }
+            };
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, localPremOff, Keys.LocalPremium);
+            assertFalse(active.contains("LocalPremium (Safe)"));
+            assertFalse(active.contains("LocalPremium (Full)"));
+
+            ConfigItem localPremSafe = new ConfigItem(ConfigItem.PICKER, Keys.LocalPremium, false, null) {
+                @Override
+                public int getIntValue() {
+                    return TelePremium.MODE_SAFE;
+                }
+            };
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, localPremSafe, Keys.LocalPremium);
+            assertTrue(active.contains("LocalPremium (Safe)"));
+
+            ConfigItem localPremFull = new ConfigItem(ConfigItem.PICKER, Keys.LocalPremium, false, null) {
+                @Override
+                public int getIntValue() {
+                    return TelePremium.MODE_FULL;
+                }
+            };
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, localPremFull, Keys.LocalPremium);
+            assertTrue(active.contains("LocalPremium (Full)"));
         } finally {
             CleanLinksConfig.resetForTests();
         }

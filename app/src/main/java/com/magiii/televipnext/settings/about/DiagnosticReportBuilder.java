@@ -47,6 +47,7 @@ import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
@@ -1160,6 +1161,10 @@ public final class DiagnosticReportBuilder {
                 int mode = item.getIntValue();
                 if (mode == UploadSpeed.MODE_FAST) active.add(key + " (Fast)");
                 else if (mode == UploadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
+            } else if (Keys.LocalPremium.equals(key)) {
+                int mode = TelePremium.sanitizeMode(item.getIntValue());
+                if (mode == TelePremium.MODE_SAFE) active.add(key + " (Safe)");
+                else if (mode == TelePremium.MODE_FULL) active.add(key + " (Full)");
             } else if (Keys.MessageFilters.equals(key)) {
                 if (MessageFilterConfig.isEnabled()) {
                     MessageFilterConfig.State st = MessageFilterConfig.getState();

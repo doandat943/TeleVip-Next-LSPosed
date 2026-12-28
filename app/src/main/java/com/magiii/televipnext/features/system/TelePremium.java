@@ -9,6 +9,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.stories.EnableSavingStories;
 import com.magiii.televipnext.features.stories.StoryPostingPremiumGuard;
+import com.magiii.televipnext.features.ui.chatlist.EnableNewsFeed;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -328,6 +329,7 @@ public class TelePremium {
         StoryPostingPremiumGuard.init();
         LocalPremiumServerGuard.init();
         VoiceTranscribePremiumGuard.init();
+        EnableNewsFeed.init();
         fullModeHooksInstalled = true;
     }
 

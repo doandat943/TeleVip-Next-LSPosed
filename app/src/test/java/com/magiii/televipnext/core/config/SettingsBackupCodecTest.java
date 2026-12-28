@@ -7,6 +7,7 @@ import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.system.QuietContactsNag;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -745,5 +746,75 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ChatRemarksShowOriginal));
         assertFalse("Personal remarks must survive Factory Reset",
                 SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ChatRemarksData));
+    }
+
+    @Test
+    public void localPremiumIntRoundTripsAndMigratesLegacyBooleanWithoutOverwritingExplicitMode() {
+        // 1. Export & import round-trip for LocalPremiumInt (MODE_FULL)
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put(Keys.LocalPremium + "Int", TelePremium.MODE_FULL);
+        src.put(Keys.LocalPremium, Boolean.TRUE);
+
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
+        assertTrue(out.json.contains("\"LocalPremiumInt\": 2"));
+        assertFalse("Legacy boolean LocalPremium must not be exported",
+                out.json.contains("\"LocalPremium\":"));
+
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertEquals(Integer.valueOf(TelePremium.MODE_FULL), parsed.flatSettings.get(Keys.LocalPremium + "Int"));
+        assertFalse(parsed.flatSettings.containsKey(Keys.LocalPremium));
+
+        SettingsBackupCodec.ApplyPlan directPlan = SettingsBackupCodec.buildApplyPlan(
+                parsed, Collections.emptyMap(), false);
+        assertEquals(Integer.valueOf(TelePremium.MODE_FULL), directPlan.valuesToWrite.get(Keys.LocalPremium + "Int"));
+
+        // 2. Legacy backup with only "LocalPremium": true migrates to LocalPremiumInt = MODE_SAFE (1)
+        SettingsBackupCodec.ParseResult legacyTrue = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"LocalPremium\":true}}");
+        assertTrue(legacyTrue.validFormat);
+        assertEquals(Integer.valueOf(TelePremium.MODE_SAFE), legacyTrue.flatSettings.get(Keys.LocalPremium + "Int"));
+        assertEquals(Integer.valueOf(1), legacyTrue.categoryCounts.get(SettingsBackupCodec.CAT_TOOLS));
+        SettingsBackupCodec.ApplyPlan legacyTruePlan = SettingsBackupCodec.buildApplyPlan(
+                legacyTrue, Collections.emptyMap(), true);
+        assertEquals(Integer.valueOf(TelePremium.MODE_SAFE),
+                legacyTruePlan.valuesToWrite.get(Keys.LocalPremium + "Int"));
+        assertFalse(legacyTruePlan.keysToRemove.contains(Keys.LocalPremium + "Int"));
+        assertTrue(legacyTruePlan.keysToRemove.contains(Keys.LocalPremium));
+
+        // 3. Legacy backup with only "LocalPremium": false migrates to LocalPremiumInt = MODE_OFF (0)
+        SettingsBackupCodec.ParseResult legacyFalse = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"LocalPremium\":false}}");
+        assertTrue(legacyFalse.validFormat);
+        assertEquals(Integer.valueOf(TelePremium.MODE_OFF), legacyFalse.flatSettings.get(Keys.LocalPremium + "Int"));
+        SettingsBackupCodec.ApplyPlan legacyFalsePlan = SettingsBackupCodec.buildApplyPlan(
+                legacyFalse, Collections.emptyMap(), false);
+        assertEquals(Integer.valueOf(TelePremium.MODE_OFF),
+                legacyFalsePlan.valuesToWrite.get(Keys.LocalPremium + "Int"));
+
+        // 4. Backup containing BOTH LocalPremium: true and explicit LocalPremiumInt: 2 preserves 2
+        SettingsBackupCodec.ParseResult bothPresent = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"LocalPremium\":true,\"LocalPremiumInt\":2}}");
+        assertTrue(bothPresent.validFormat);
+        assertEquals(Integer.valueOf(TelePremium.MODE_FULL),
+                bothPresent.flatSettings.get(Keys.LocalPremium + "Int"));
+        assertEquals(Integer.valueOf(1), bothPresent.categoryCounts.get(SettingsBackupCodec.CAT_TOOLS));
+        SettingsBackupCodec.ApplyPlan bothPlan = SettingsBackupCodec.buildApplyPlan(
+                bothPresent, Collections.emptyMap(), false);
+        assertEquals(Integer.valueOf(TelePremium.MODE_FULL),
+                bothPlan.valuesToWrite.get(Keys.LocalPremium + "Int"));
+
+        // 5. Explicit LocalPremiumInt: 0 is preserved even when legacy LocalPremium: true is also present
+        SettingsBackupCodec.ParseResult bothOff = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"LocalPremium\":true,\"LocalPremiumInt\":0}}");
+        assertTrue(bothOff.validFormat);
+        assertEquals(Integer.valueOf(TelePremium.MODE_OFF),
+                bothOff.flatSettings.get(Keys.LocalPremium + "Int"));
+
+        // 6. Reset keys clean up both legacy boolean LocalPremium and LocalPremiumInt, never LocalPremiumGroup
+        Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
+        assertTrue(resetKeys.contains(Keys.LocalPremium));
+        assertTrue(resetKeys.contains(Keys.LocalPremium + "Int"));
+        assertFalse(resetKeys.contains("LocalPremiumGroup"));
     }
 }

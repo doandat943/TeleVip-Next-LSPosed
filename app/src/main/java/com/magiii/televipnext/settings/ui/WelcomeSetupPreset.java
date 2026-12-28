@@ -13,6 +13,7 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 
 import java.util.ArrayList;
@@ -287,7 +288,7 @@ public final class WelcomeSetupPreset {
         // Tools (13)
         list.add(PresetOption.picker(Keys.TabTools, Keys.DownloadSpeed, Keys.SpeedFast, DownloadSpeed.MODE_FAST));
         list.add(PresetOption.picker(Keys.TabTools, Keys.UploadSpeed, Keys.SpeedFast, UploadSpeed.MODE_FAST));
-        list.add(PresetOption.toggle(Keys.TabTools, Keys.LocalPremium));
+        list.add(PresetOption.picker(Keys.TabTools, Keys.LocalPremium, Keys.LocalPremiumSafe, TelePremium.MODE_SAFE));
         list.add(PresetOption.toggle(Keys.TabTools, Keys.UnlimitedPinnedChats));
         list.add(PresetOption.toggle(Keys.TabTools, Keys.UnlimitedFolders));
         list.add(PresetOption.toggle(Keys.TabTools, Keys.UnlimitedFavedStickers));

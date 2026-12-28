@@ -308,7 +308,15 @@ public final class SettingsScreenSchema {
                         CoreFeatureCatalog.BadgeIcon.SPARKLES, Visibility.ALWAYS),
                 section(Keys.PremiumSettings,
                         Arrays.asList(
-                                RowSpec.group(Keys.LocalPremiumGroup),
+                                RowSpec.picker(Keys.LocalPremium,
+                                        Keys.LocalPremiumOff, Keys.LocalPremiumSafe, Keys.LocalPremiumFull)
+                        )),
+                section(Keys.LimitsSettings,
+                        Arrays.asList(
+                                RowSpec.toggle(Keys.UnlimitedPinnedChats),
+                                RowSpec.toggle(Keys.CustomDefaultFolder),
+                                RowSpec.toggle(Keys.UnlimitedFolders),
+                                RowSpec.toggle(Keys.UnlimitedFavedStickers),
                                 RowSpec.toggle(Keys.BypassClientRestrictions)
                         )),
                 section(Keys.ConnectionsSettings,

@@ -230,4 +230,47 @@ public class ConfigPreferencesTest {
         com.magiii.televipnext.features.ghost.GhostConfig.ensureDefaultsIfNeeded();
         assertFalse(ConfigPreferences.getBoolean(com.magiii.televipnext.core.i18n.Keys.HideTypingRecording));
     }
+
+    @Test
+    public void legacyLocalPremiumBooleanMigratesToSafeOnceAndNeverOverridesExplicitMode() {
+        String key = com.magiii.televipnext.core.i18n.Keys.LocalPremium;
+        String intKey = key + "Int";
+
+        // Fresh install: no migration written, mode stays OFF
+        assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_OFF,
+                ConfigManager.migrateLegacyLocalPremiumPrefIfNeeded());
+        assertFalse(ConfigPreferences.contains(intKey));
+
+        // Legacy boolean true migrates once to MODE_SAFE (1)
+        ConfigPreferences.putBoolean(key, true);
+        assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_SAFE,
+                ConfigManager.migrateLegacyLocalPremiumPrefIfNeeded());
+        assertTrue(ConfigPreferences.contains(intKey));
+        assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_SAFE,
+                ConfigPreferences.getInt(intKey));
+
+        // Real ConfigItem.PICKER backed by ConfigPreferences reads migrated mode cleanly
+        ConfigItem saved = ConfigManager.localPremium;
+        try {
+            ConfigManager.localPremium = new ConfigItem(ConfigItem.PICKER, key, false, null);
+            assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_SAFE,
+                    com.magiii.televipnext.features.system.TelePremium.getMode());
+            assertTrue(com.magiii.televipnext.features.system.TelePremium.isSafeMode());
+
+            // Switching to Full and re-running migration preserves MODE_FULL
+            ConfigManager.localPremium.setIntValue(com.magiii.televipnext.features.system.TelePremium.MODE_FULL);
+            assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_FULL,
+                    ConfigManager.migrateLegacyLocalPremiumPrefIfNeeded());
+            assertTrue(com.magiii.televipnext.features.system.TelePremium.isFullMode());
+
+            // Switching explicitly back to OFF must NOT be overridden back to Safe by stale legacy boolean
+            ConfigManager.localPremium.setIntValue(com.magiii.televipnext.features.system.TelePremium.MODE_OFF);
+            assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_OFF,
+                    ConfigManager.migrateLegacyLocalPremiumPrefIfNeeded());
+            assertEquals(com.magiii.televipnext.features.system.TelePremium.MODE_OFF,
+                    com.magiii.televipnext.features.system.TelePremium.getMode());
+        } finally {
+            ConfigManager.localPremium = saved;
+        }
+    }
 }

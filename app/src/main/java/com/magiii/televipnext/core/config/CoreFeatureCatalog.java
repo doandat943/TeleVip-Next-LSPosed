@@ -28,7 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Single Source of Truth catalog in {@code core/config} for all 16 Settings sections (tab
+ * Single Source of Truth catalog in {@code core/config} for all 17 Settings sections (tab
  * placement and badge visual metadata) and live-refreshable {@link FeatureSpec} hooks.
  */
 public final class CoreFeatureCatalog {
@@ -81,6 +81,7 @@ public final class CoreFeatureCatalog {
         regSec(secs, Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE, 0xFF2AC49B, BadgeIcon.PALETTE);
         regSec(secs, Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE, 0xFF3B82F6, BadgeIcon.STORIES);
         regSec(secs, Keys.PremiumSettings, FeatureSpec.Tab.TOOLS, 0xFF785CF6, BadgeIcon.PREMIUM);
+        regSec(secs, Keys.LimitsSettings, FeatureSpec.Tab.TOOLS, 0xFF14B8A6, BadgeIcon.UI);
         regSec(secs, Keys.ConnectionsSettings, FeatureSpec.Tab.TOOLS, 0xFF0EA5E9, BadgeIcon.CONNECTIONS);
         regSec(secs, Keys.CallsSettings, FeatureSpec.Tab.TOOLS, 0xFF10B981, BadgeIcon.CONNECTIONS);
         regSec(secs, Keys.DataBackupSettings, FeatureSpec.Tab.TOOLS, 0xFF0EA5E9, BadgeIcon.BACKUP);

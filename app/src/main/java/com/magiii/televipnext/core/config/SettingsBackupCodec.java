@@ -18,6 +18,7 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.login.LoginCompatStore;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.system.QuietContactsNag;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -238,9 +239,9 @@ public final class SettingsBackupCodec {
         allow("LiquidGlassExpandAll", ValueType.BOOLEAN, CAT_APPEARANCE);
         allow("LiquidGlassHeaderStyleInt", ValueType.INT, CAT_APPEARANCE);
 
-        // Tab 3 — Tools (Limits & Local Premium, Speed & Network, Calls, System & Fixes)
+        // Tab 3 — Tools (Local Premium, Local Limits & Overrides, Speed & Network, Calls, System & Fixes)
         // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
-        allow(Keys.LocalPremium, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.LocalPremium + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedFavedStickers, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedFolders, ValueType.BOOLEAN, CAT_TOOLS);
@@ -287,7 +288,7 @@ public final class SettingsBackupCodec {
         keys.add(Keys.TopBarShortcuts);
         keys.add(Keys.DownloadControls);
         keys.add(Keys.HidePrompts);
-        keys.add(Keys.LocalPremiumGroup);
+        keys.add(Keys.LocalPremium);
         keys.add(Keys.HideModuleEntry);
         keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);
         keys.add(Keys.TranslatorOutgoingData);
@@ -617,6 +618,16 @@ public final class SettingsBackupCodec {
                     incrementCount(catCounts, spec.category);
                 }
             }
+            String localPremiumIntKey = Keys.LocalPremium + "Int";
+            if (!flat.containsKey(localPremiumIntKey) && settingsObj.has(Keys.LocalPremium)) {
+                JsonElement legacyPremEl = settingsObj.get(Keys.LocalPremium);
+                if (legacyPremEl != null && legacyPremEl.isJsonPrimitive()
+                        && legacyPremEl.getAsJsonPrimitive().isBoolean()) {
+                    flat.put(localPremiumIntKey,
+                            legacyPremEl.getAsBoolean() ? TelePremium.MODE_SAFE : TelePremium.MODE_OFF);
+                    incrementCount(catCounts, CAT_TOOLS);
+                }
+            }
         }
 
         PortableFilterConfig filterCfg = null;
@@ -691,6 +702,7 @@ public final class SettingsBackupCodec {
 
         if (resetFirst) {
             removals.addAll(ALLOWLIST.keySet());
+            removals.add(Keys.LocalPremium);
             removals.add(Keys.Translator);
             removals.add(Keys.TranslatorData);
             removals.add(Keys.AiSettings);
@@ -699,18 +711,22 @@ public final class SettingsBackupCodec {
 
         int applied = 0;
         for (Map.Entry<String, Object> e : parsed.flatSettings.entrySet()) {
+            String key = e.getKey();
             Object value = e.getValue();
+            if (Keys.LocalPremium.equals(key) && value instanceof Boolean) {
+                continue;
+            }
             if (value instanceof String) {
-                if (Keys.PrivacyShieldData.equals(e.getKey())) {
+                if (Keys.PrivacyShieldData.equals(key)) {
                     value = mergePrivacyShieldDeviceState((String) value, cur);
-                } else if (Keys.AutoReplyData.equals(e.getKey())) {
+                } else if (Keys.AutoReplyData.equals(key)) {
                     value = mergeAutoReplyDeviceState((String) value, cur);
-                } else if (Keys.AutoForwardData.equals(e.getKey())) {
+                } else if (Keys.AutoForwardData.equals(key)) {
                     value = mergeAutoForwardDeviceState((String) value, cur);
                 }
             }
-            writes.put(e.getKey(), value);
-            removals.remove(e.getKey());
+            writes.put(key, value);
+            removals.remove(key);
             applied++;
         }
 
@@ -730,6 +746,18 @@ public final class SettingsBackupCodec {
                     writes.put(childKey, legacyOnline);
                     removals.remove(childKey);
                 }
+            }
+        }
+
+        String localPremiumIntKey = Keys.LocalPremium + "Int";
+        if (!parsed.flatSettings.containsKey(localPremiumIntKey)
+                && parsed.flatSettings.containsKey(Keys.LocalPremium)) {
+            Object legacyPrem = parsed.flatSettings.get(Keys.LocalPremium);
+            if (legacyPrem instanceof Boolean) {
+                writes.put(localPremiumIntKey,
+                        Boolean.TRUE.equals(legacyPrem) ? TelePremium.MODE_SAFE : TelePremium.MODE_OFF);
+                removals.remove(localPremiumIntKey);
+                applied++;
             }
         }
 
