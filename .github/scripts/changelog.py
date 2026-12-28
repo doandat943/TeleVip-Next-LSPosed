@@ -141,10 +141,21 @@ def find_curated_release_notes(
     return None
 
 
-def _append_full_changelog_link(body: str, repo: str, prev_tag: str, current_tag: str) -> str:
+def _append_release_links(
+    body: str,
+    repo: str,
+    prev_tag: str,
+    current_tag: str,
+    patched_apk_url: str = "",
+) -> str:
+    links: list[str] = []
+    if patched_apk_url and "Patched APK" not in body:
+        links.append(f"**Patched APK (Non-Root):** {patched_apk_url}")
     if repo and prev_tag and current_tag and "Full Changelog" not in body:
         compare_url = f"https://github.com/{repo}/compare/{prev_tag}...{current_tag}"
-        body += f"\n\n**Full Changelog**: {compare_url}"
+        links.append(f"**Full Changelog**: {compare_url}")
+    if links:
+        body += "\n\n" + "\n".join(links)
     return body
 
 
@@ -153,6 +164,7 @@ def render_markdown(
     repo: str = "",
     prev_tag: str = "",
     current_tag: str = "",
+    patched_apk_url: str = "",
 ) -> str:
     sections: list[str] = []
     for title, items in (
@@ -171,7 +183,9 @@ def render_markdown(
         sections.append("\n".join(lines))
 
     body = "\n\n".join(sections) if sections else "- Release build"
-    return _append_full_changelog_link(body, repo, prev_tag, current_tag)
+    return _append_release_links(
+        body, repo, prev_tag, current_tag, patched_apk_url=patched_apk_url
+    )
 
 
 def render_release_markdown(
@@ -181,11 +195,24 @@ def render_release_markdown(
     prev_tag: str = "",
     current_tag: str = "",
     curated_md: str | None = None,
+    patched_apk_url: str = "",
 ) -> str:
     """Render release Markdown, preferring curated notes when provided."""
     if curated_md and curated_md.strip():
-        return _append_full_changelog_link(curated_md.strip(), repo, prev_tag, current_tag)
-    return render_markdown(grouped, repo=repo, prev_tag=prev_tag, current_tag=current_tag)
+        return _append_release_links(
+            curated_md.strip(),
+            repo,
+            prev_tag,
+            current_tag,
+            patched_apk_url=patched_apk_url,
+        )
+    return render_markdown(
+        grouped,
+        repo=repo,
+        prev_tag=prev_tag,
+        current_tag=current_tag,
+        patched_apk_url=patched_apk_url,
+    )
 
 
 def _format_inline_markdown_to_telegram_html(text: str) -> str:
@@ -341,6 +368,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate grouped release changelog.")
     parser.add_argument("--output", help="Path to write generated Markdown notes")
     parser.add_argument("--tag", help="Release tag override for curated notes lookup")
+    parser.add_argument(
+        "--patched-apk-url",
+        default=os.environ.get("PATCHED_APK_URL", "").strip(),
+        help="Optional link to Patched APK channel/page",
+    )
     args = parser.parse_args()
 
     current_tag = (args.tag or os.environ.get("GITHUB_REF_NAME", "")).strip()
@@ -353,6 +385,7 @@ def main() -> int:
         prev_tag=prev_tag,
         current_tag=current_tag,
         curated_md=curated_md,
+        patched_apk_url=(args.patched_apk_url or "").strip(),
     )
 
     if args.output:

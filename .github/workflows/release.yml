@@ -40,6 +40,8 @@ jobs:
           fi
 
       - name: Generate Release Notes
+        env:
+          PATCHED_APK_URL: 'https://t.me/televipnext_assets'
         run: python3 .github/scripts/changelog.py --output /tmp/release-notes.md
 
       - name: Create GitHub Release
@@ -61,6 +63,7 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HAS_RELEASE_SIGNING: ${{ steps.build.outputs.has_release_signing }}
+          PATCHED_APK_URL: 'https://t.me/televipnext_assets'
         run: python3 .github/scripts/notify_telegram.py
 
       - name: Patch Telegram Web universal APK

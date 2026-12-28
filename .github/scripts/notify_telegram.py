@@ -41,6 +41,7 @@ def _build_header_and_footer(
     ref_type: str,
     sha: str,
     run_id: str,
+    patched_apk_url: str = "",
 ) -> tuple[str, str]:
     run_url = f"https://github.com/{repo}/actions/runs/{run_id}"
     release_url = f"https://github.com/{repo}/releases/tag/{ref_name}" if ref_type == "tag" else ""
@@ -55,6 +56,8 @@ def _build_header_and_footer(
     footer = f'\n\n<a href="{html.escape(run_url)}">GitHub Actions Run</a>'
     if release_url:
         footer += f'  |  <a href="{html.escape(release_url)}">Release</a>'
+    if patched_apk_url:
+        footer += f'  |  <a href="{html.escape(patched_apk_url)}">Patched APK</a>'
     return header, footer
 
 
@@ -66,8 +69,11 @@ def build_curated_telegram_messages(
     run_id: str,
     curated_md: str,
     message_limit: int = TELEGRAM_MESSAGE_LIMIT,
+    patched_apk_url: str = "",
 ) -> tuple[list[str], str]:
-    header, footer = _build_header_and_footer(repo, ref_name, ref_type, sha, run_id)
+    header, footer = _build_header_and_footer(
+        repo, ref_name, ref_type, sha, run_id, patched_apk_url=patched_apk_url
+    )
     short_caption = f"{header}{footer}"
 
     sections = changelog.parse_curated_markdown_for_telegram(curated_md)
@@ -154,8 +160,11 @@ def build_telegram_messages(
     run_id: str,
     grouped: changelog.GroupedChangelog,
     message_limit: int = TELEGRAM_MESSAGE_LIMIT,
+    patched_apk_url: str = "",
 ) -> tuple[list[str], str]:
-    header, footer = _build_header_and_footer(repo, ref_name, ref_type, sha, run_id)
+    header, footer = _build_header_and_footer(
+        repo, ref_name, ref_type, sha, run_id, patched_apk_url=patched_apk_url
+    )
     short_caption = f"{header}{footer}"
 
     sections, _ = changelog.telegram_sections(grouped, max_items=None)
@@ -731,6 +740,7 @@ def main() -> int:
     sha = os.environ.get("GITHUB_SHA", "")[:7]
     run_id = os.environ.get("GITHUB_RUN_ID", "")
     before = os.environ.get("EVENT_BEFORE", "").strip()
+    patched_apk_url = os.environ.get("PATCHED_APK_URL", "").strip()
 
     curated_md = (
         changelog.find_curated_release_notes(ref_name)
@@ -739,16 +749,20 @@ def main() -> int:
     )
     if curated_md:
         messages, short_caption = build_curated_telegram_messages(
-            repo, ref_name, ref_type, sha, run_id, curated_md
+            repo, ref_name, ref_type, sha, run_id, curated_md,
+            patched_apk_url=patched_apk_url,
         )
     else:
         _, entries = changelog.collect_push_commits(before, ref_type)
         grouped = changelog.group_commits(entries)
         messages, short_caption = build_telegram_messages(
-            repo, ref_name, ref_type, sha, run_id, grouped
+            repo, ref_name, ref_type, sha, run_id, grouped,
+            patched_apk_url=patched_apk_url,
         )
 
-    header, footer = _build_header_and_footer(repo, ref_name, ref_type, sha, run_id)
+    header, footer = _build_header_and_footer(
+        repo, ref_name, ref_type, sha, run_id, patched_apk_url=patched_apk_url
+    )
     compact_only = os.environ.get("COMPACT_CAPTION_ONLY", "false").lower() in ("1", "true", "yes")
     has_signed = os.environ.get("HAS_RELEASE_SIGNING", "false") == "true"
     skip_primary = os.environ.get("SKIP_PRIMARY_APK", "false").lower() == "true"

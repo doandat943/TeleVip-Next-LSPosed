@@ -548,6 +548,40 @@ class TelegramChangelogTests(unittest.TestCase):
         self._assert_valid_chunks(messages, notify_telegram.TELEGRAM_MESSAGE_LIMIT)
         self._assert_valid_chunks([short_caption], notify_telegram.TELEGRAM_CAPTION_LIMIT)
 
+    def test_v201_curated_release_notes_fits_single_caption_with_patched_apk_link(self) -> None:
+        curated = changelog.find_curated_release_notes("v2.0.1")
+        self.assertIsNotNone(curated)
+        assert curated is not None
+        patched_url = "https://t.me/televipnext_assets"
+        md = changelog.render_release_markdown(
+            changelog.GroupedChangelog(),
+            repo="doandat943/TeleVip-Next-LSPosed",
+            prev_tag="v2.0.0",
+            current_tag="v2.0.1",
+            curated_md=curated,
+            patched_apk_url=patched_url,
+        )
+        self.assertIn(f"**Patched APK (Non-Root):** {patched_url}", md)
+        self.assertIn(
+            "**Full Changelog**: https://github.com/doandat943/TeleVip-Next-LSPosed/compare/v2.0.0...v2.0.1",
+            md,
+        )
+
+        messages, short_caption = notify_telegram.build_curated_telegram_messages(
+            "doandat943/TeleVip-Next-LSPosed",
+            "v2.0.1",
+            "tag",
+            "f370367",
+            "52227410000",
+            curated,
+            patched_apk_url=patched_url,
+        )
+        self.assertEqual(1, len(messages))
+        self._assert_valid_chunks(messages, notify_telegram.TELEGRAM_CAPTION_LIMIT)
+        self._assert_valid_chunks([short_caption], notify_telegram.TELEGRAM_CAPTION_LIMIT)
+        self.assertIn(f'<a href="{patched_url}">Patched APK</a>', messages[0])
+        self.assertIn(f'<a href="{patched_url}">Patched APK</a>', short_caption)
+
 
 if __name__ == "__main__":
     unittest.main()
