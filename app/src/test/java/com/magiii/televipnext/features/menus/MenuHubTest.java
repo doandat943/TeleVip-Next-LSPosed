@@ -38,13 +38,16 @@ public class MenuHubTest {
         assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeChatId(15)));
         assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeMainId("msg_groups")));
 
-        // Paired IDs canonicalize cleanly
+        // Paired and fork-aliased IDs canonicalize cleanly
         assertEquals(13, MenuHubConfig.canonicalNativeMsgOptionId(14));
         assertEquals(4, MenuHubConfig.canonicalNativeMsgOptionId(7));
+        assertEquals(29, MenuHubConfig.canonicalNativeMsgOptionId(2008));
         assertEquals(999, MenuHubConfig.canonicalNativeMsgOptionId(999));
         assertEquals("native.msg.13", MenuHubConfig.nativeMsgId(14));
         assertEquals("native.msg.4", MenuHubConfig.nativeMsgId(7));
+        assertEquals("native.msg.29", MenuHubConfig.nativeMsgId(2008));
         assertEquals("native.msg.13", MenuHubConfig.canonicalizeId(MenuHubConfig.Scope.MESSAGE, "native.msg.14"));
+        assertEquals("native.msg.29", MenuHubConfig.canonicalizeId(MenuHubConfig.Scope.MESSAGE, "native.msg.2008"));
         assertEquals(13, MenuHubConfig.parseNativeMsgOptionId("native.msg.13"));
         assertEquals(Integer.MIN_VALUE, MenuHubConfig.parseNativeMsgOptionId("native.msg.abc"));
         assertEquals(15, MenuHubConfig.parseNativeChatMenuId("native.chat.15"));
@@ -522,5 +525,53 @@ public class MenuHubTest {
         assertNull(clean.subtext);
         PopupMenuStyler.HubItemMarker explicit = new PopupMenuStyler.HubItemMarker("custom");
         assertEquals("custom", explicit.subtext);
+    }
+
+    @Test
+    public void forkTranslateOption2008DeduplicatesWithCanonical29AcrossRoutingAndDeserialization() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        String forkTranslateId = MenuHubConfig.nativeMsgId(2008);
+        assertEquals("native.msg.29", forkTranslateId);
+
+        List<String> liveNative = Arrays.asList(
+                MenuHubConfig.nativeMsgId(8),
+                MenuHubConfig.nativeMsgId(27),
+                forkTranslateId,
+                MenuHubConfig.nativeMsgId(2011),
+                MenuHubConfig.nativeMsgId(2012));
+        List<String> ordered = MenuHubConfig.getOrderedIds(s, MenuHubConfig.Scope.MESSAGE, liveNative);
+        assertEquals(1, Collections.frequency(ordered, "native.msg.29"));
+        assertFalse(ordered.contains("native.msg.2008"));
+        int idx27 = ordered.indexOf("native.msg.27");
+        int idx29 = ordered.indexOf("native.msg.29");
+        int idx2011 = ordered.indexOf("native.msg.2011");
+        int idx2012 = ordered.indexOf("native.msg.2012");
+        assertTrue(idx27 >= 0 && idx29 > idx27 && idx29 < idx2011 && idx2011 < idx2012);
+
+        String legacyJson = "{"
+                + "\"messagePinOverrides\":{\"native.msg.2008\":false},"
+                + "\"messageHiddenOverrides\":{\"native.msg.2008\":true},"
+                + "\"messageOrder\":[\"native.msg.8\",\"native.msg.2008\",\"native.msg.29\",\"native.msg.2011\"],"
+                + "\"knownMessageNative\":{"
+                + "\"native.msg.2008\":{\"l\":\"Translate\",\"i\":\"ic_translate\"},"
+                + "\"native.msg.29\":{\"l\":\"\",\"i\":\"\"}"
+                + "}"
+                + "}";
+        MenuHubConfig.State restored = MenuHubConfig.deserialize(legacyJson);
+        assertFalse(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.MESSAGE, "native.msg.29"));
+        assertFalse(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.MESSAGE, "native.msg.2008"));
+        assertTrue(MenuHubConfig.isHidden(restored, MenuHubConfig.Scope.MESSAGE, "native.msg.29"));
+        assertTrue(MenuHubConfig.isHidden(restored, MenuHubConfig.Scope.MESSAGE, "native.msg.2008"));
+        assertEquals(1, Collections.frequency(restored.message.order, "native.msg.29"));
+        assertFalse(restored.message.order.contains("native.msg.2008"));
+        assertFalse(restored.message.knownNative.containsKey("native.msg.2008"));
+        MenuHubConfig.KnownNativeMeta meta = restored.message.knownNative.get("native.msg.29");
+        assertNotNull(meta);
+        assertEquals("Translate", meta.label);
+        assertEquals("ic_translate", meta.iconName);
+
+        String reserialized = MenuHubConfig.serialize(restored);
+        assertTrue(reserialized.contains("\"native.msg.29\""));
+        assertFalse(reserialized.contains("\"native.msg.2008\""));
     }
 }

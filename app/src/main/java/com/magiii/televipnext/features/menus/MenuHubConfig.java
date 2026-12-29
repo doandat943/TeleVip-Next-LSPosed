@@ -375,10 +375,14 @@ public final class MenuHubConfig {
         return id != null && id.startsWith(NATIVE_PREFIX);
     }
 
-    /** Maps paired Telegram native option IDs (Unpin -> Pin, SaveToGallery2 -> SaveToGallery). */
+    /**
+     * Maps paired and fork-aliased Telegram native option IDs
+     * (Unpin -> Pin, SaveToGallery2 -> SaveToGallery, NekoX/Nagram/Momogram/Hihigram Translate 2008 -> 29).
+     */
     public static int canonicalNativeMsgOptionId(int optionId) {
         if (optionId == 14) return 13;
         if (optionId == 7) return 4;
+        if (optionId == 2008) return 29;
         return optionId;
     }
 
@@ -1054,6 +1058,11 @@ public final class MenuHubConfig {
                 JsonObject obj = el.getAsJsonObject();
                 String label = (obj.has("l") && obj.get("l").isJsonPrimitive()) ? obj.get("l").getAsString() : "";
                 String iconName = (obj.has("i") && obj.get("i").isJsonPrimitive()) ? obj.get("i").getAsString() : "";
+                KnownNativeMeta existing = ss.knownNative.get(canon);
+                if (existing != null) {
+                    if (label.trim().isEmpty()) label = existing.label;
+                    if (iconName.trim().isEmpty()) iconName = existing.iconName;
+                }
                 ss.knownNative.put(canon, new KnownNativeMeta(label, iconName));
             }
         }
