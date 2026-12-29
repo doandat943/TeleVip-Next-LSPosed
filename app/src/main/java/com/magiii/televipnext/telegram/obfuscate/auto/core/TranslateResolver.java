@@ -5,7 +5,9 @@ import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -741,6 +743,391 @@ public final class TranslateResolver {
             if (targetMethodName.equals(ref.name)) return true;
         }
         return false;
+    }
+
+    /**
+     * Resolves {@code EditTextEmoji}, {@code CaptionContainerView}, and {@code ChatAttachAlert}
+     * classes and caption fields used by compose-before-send translation on media/file captions.
+     */
+    public static void resolveCaptionComposeTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseFragmentDesc,
+            String userConfigDesc,
+            String photoViewerDesc) {
+        String existingCcvDesc = ctx.classMap.containsKey(ClassNames.CAPTION_CONTAINER_VIEW)
+                ? ctx.resolvedDescOrRaw(ClassNames.CAPTION_CONTAINER_VIEW)
+                : (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Stories/recorder/CaptionContainerView;")
+                        ? "Lorg/telegram/ui/Stories/recorder/CaptionContainerView;"
+                        : null);
+        String photoLayoutDesc = ctx.classMap.containsKey(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT)
+                ? ctx.resolvedDescOrRaw(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT)
+                : (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;")
+                        ? "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;"
+                        : null);
+
+        String caaHintDesc = findChatAttachAlertDesc(scanner, photoLayoutDesc, null);
+        String eteDesc = findEditTextEmojiDesc(scanner, baseFragmentDesc, existingCcvDesc, caaHintDesc);
+        if (eteDesc != null) {
+            ctx.addClass(ClassNames.EDIT_TEXT_EMOJI, eteDesc);
+            resolveEditTextEmojiFields(ctx, scanner, eteDesc, baseFragmentDesc);
+        } else {
+            ctx.addClass(ClassNames.EDIT_TEXT_EMOJI, null);
+        }
+
+        String ccvDesc = resolveCaptionContainerView(
+                ctx, scanner, existingCcvDesc, eteDesc, photoViewerDesc, userConfigDesc);
+        if (ccvDesc == null) {
+            ctx.addClass(ClassNames.CAPTION_CONTAINER_VIEW, null);
+        }
+
+        String caaDesc = (caaHintDesc != null && (eteDesc == null || hasAssignableField(scanner, caaHintDesc, eteDesc)))
+                ? caaHintDesc
+                : findChatAttachAlertDesc(scanner, photoLayoutDesc, eteDesc);
+        if (caaDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ATTACH_ALERT, caaDesc);
+            resolveChatAttachAlertFields(ctx, scanner, caaDesc, eteDesc);
+        } else {
+            ctx.addClass(ClassNames.CHAT_ATTACH_ALERT, null);
+        }
+    }
+
+    private static String findEditTextEmojiDesc(
+            DexScanner scanner,
+            String baseFragmentDesc,
+            String ccvHintDesc,
+            String caaHintDesc) {
+        String rawDesc = "Lorg/telegram/ui/Components/EditTextEmoji;";
+        if (MappingContext.hasClass(scanner, rawDesc)) {
+            return rawDesc;
+        }
+        String fromCcv = findEditTextEmojiFromHolder(scanner, ccvHintDesc, baseFragmentDesc);
+        if (fromCcv != null) return fromCcv;
+        String fromCaa = findEditTextEmojiFromHolder(scanner, caaHintDesc, baseFragmentDesc);
+        if (fromCaa != null) return fromCaa;
+
+        return scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+            if (!isEditTextEmojiClass(scanner, desc, fields, baseFragmentDesc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.usesString("emoji_big_size") || m.usesString("keyboard_height")) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    private static String findEditTextEmojiFromHolder(
+            DexScanner scanner, String holderDesc, String baseFragmentDesc) {
+        if (holderDesc == null) return null;
+        for (DexScanner.FieldInfo fi : scanner.getFields(holderDesc)) {
+            if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+            if (!scanner.isSubclassOf(fi.typeDesc, "Landroid/widget/FrameLayout;")) continue;
+            String cur = fi.typeDesc;
+            for (int hop = 0; hop < 6 && cur != null && !"Landroid/widget/FrameLayout;".equals(cur); hop++) {
+                String sup = scanner.getSuperClass(cur);
+                if ("Landroid/widget/FrameLayout;".equals(sup)
+                        && isEditTextEmojiClass(scanner, cur, scanner.getFields(cur), baseFragmentDesc)) {
+                    return cur;
+                }
+                cur = sup;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isEditTextEmojiClass(
+            DexScanner scanner,
+            String desc,
+            List<DexScanner.FieldInfo> fields,
+            String baseFragmentDesc) {
+        boolean hasEditText = false;
+        boolean hasBaseFragment = baseFragmentDesc == null;
+        for (DexScanner.FieldInfo fi : fields) {
+            if (fi.isStatic || fi.typeDesc == null) continue;
+            if ("Landroid/widget/EditText;".equals(fi.typeDesc)
+                    || scanner.isSubclassOf(fi.typeDesc, "Landroid/widget/EditText;")) {
+                hasEditText = true;
+            }
+            if (baseFragmentDesc != null && baseFragmentDesc.equals(fi.typeDesc)) {
+                hasBaseFragment = true;
+            }
+        }
+        return hasEditText && hasBaseFragment;
+    }
+
+    private static void resolveEditTextEmojiFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String eteDesc,
+            String baseFragmentDesc) {
+        String editTextField = MappingContext.hasFieldNamed(scanner, eteDesc, "editText") ? "editText" : null;
+        if (editTextField == null) {
+            String candidate = null;
+            int count = 0;
+            for (DexScanner.FieldInfo fi : scanner.getFields(eteDesc)) {
+                if (fi.isStatic || fi.typeDesc == null) continue;
+                if ("Landroid/widget/EditText;".equals(fi.typeDesc)
+                        || scanner.isSubclassOf(fi.typeDesc, "Landroid/widget/EditText;")) {
+                    candidate = fi.name;
+                    count++;
+                }
+            }
+            if (count == 1) {
+                editTextField = candidate;
+            }
+        }
+        ctx.addField("EditTextEmoji", "editText", editTextField);
+
+        String parentFragField = MappingContext.hasFieldNamed(scanner, eteDesc, "parentFragment")
+                ? "parentFragment"
+                : (baseFragmentDesc != null ? scanner.findSingleField(eteDesc, false, baseFragmentDesc) : null);
+        ctx.addField("EditTextEmoji", "parentFragment", parentFragField);
+
+        String currentStyleField = MappingContext.hasFieldNamed(scanner, eteDesc, "currentStyle")
+                ? "currentStyle"
+                : resolveEditTextEmojiCurrentStyleField(scanner, eteDesc);
+        ctx.addField("EditTextEmoji", "currentStyle", currentStyleField);
+    }
+
+    private static String resolveEditTextEmojiCurrentStyleField(DexScanner scanner, String eteDesc) {
+        Set<String> intWrittenInCtor = new LinkedHashSet<>();
+        Set<String> intWrittenOutsideCtor = new HashSet<>();
+        Map<String, Integer> intReadCounts = new LinkedHashMap<>();
+
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(eteDesc);
+        for (DexScanner.MethodInfo m : methods) {
+            if ("<init>".equals(m.name)) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(eteDesc, m.name, m.paramDescs, eteDesc)) {
+                    if ("I".equals(wf.typeDesc)) {
+                        intWrittenInCtor.add(wf.name);
+                    }
+                }
+            } else {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(eteDesc, m.name, m.paramDescs, eteDesc)) {
+                    if ("I".equals(wf.typeDesc)) {
+                        intWrittenOutsideCtor.add(wf.name);
+                    }
+                }
+            }
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(eteDesc, m.name, m.paramDescs, eteDesc)) {
+                if ("I".equals(rf.typeDesc)) {
+                    intReadCounts.put(rf.name, intReadCounts.getOrDefault(rf.name, 0) + 1);
+                }
+            }
+        }
+
+        if (intWrittenInCtor.isEmpty()) return null;
+        String bestCtorOnly = null;
+        int bestCtorOnlyReads = -1;
+        String bestAny = null;
+        int bestAnyReads = -1;
+        for (String name : intWrittenInCtor) {
+            int reads = intReadCounts.getOrDefault(name, 0);
+            if (!intWrittenOutsideCtor.contains(name)) {
+                if (bestCtorOnly == null || reads > bestCtorOnlyReads) {
+                    bestCtorOnly = name;
+                    bestCtorOnlyReads = reads;
+                }
+            }
+            if (bestAny == null || reads > bestAnyReads) {
+                bestAny = name;
+                bestAnyReads = reads;
+            }
+        }
+        return bestCtorOnly != null ? bestCtorOnly : bestAny;
+    }
+
+    private static String resolveCaptionContainerView(
+            MappingContext ctx,
+            DexScanner scanner,
+            String existingCcvDesc,
+            String eteDesc,
+            String photoViewerDesc,
+            String userConfigDesc) {
+        String ccvDesc = existingCcvDesc;
+        if (ccvDesc == null && eteDesc != null) {
+            Set<String> pvFieldTypes = new HashSet<>();
+            if (photoViewerDesc != null) {
+                for (DexScanner.FieldInfo fi : scanner.getFields(photoViewerDesc)) {
+                    if (!fi.isStatic && fi.typeDesc != null && fi.typeDesc.startsWith("L")) {
+                        pvFieldTypes.add(fi.typeDesc);
+                    }
+                }
+            }
+            final String[] fallbackMatch = new String[1];
+            ccvDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+                if (fields.size() < 40) return false;
+                boolean hasEteField = false;
+                for (DexScanner.FieldInfo fi : fields) {
+                    if (!fi.isStatic && fi.typeDesc != null
+                            && (eteDesc.equals(fi.typeDesc) || scanner.isSubclassOf(fi.typeDesc, eteDesc))) {
+                        hasEteField = true;
+                        break;
+                    }
+                }
+                if (!hasEteField) return false;
+                if (fallbackMatch[0] == null) {
+                    fallbackMatch[0] = desc;
+                }
+                for (String pvType : pvFieldTypes) {
+                    if (desc.equals(pvType) || scanner.isSubclassOf(pvType, desc)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (ccvDesc == null) {
+                ccvDesc = fallbackMatch[0];
+            }
+        }
+        if (ccvDesc == null) return null;
+
+        ctx.addClass(ClassNames.CAPTION_CONTAINER_VIEW, ccvDesc);
+
+        String dialogIdField = MappingContext.hasFieldNamed(scanner, ccvDesc, "dialogId")
+                ? "dialogId"
+                : scanner.findSingleField(ccvDesc, false, "J");
+        ctx.addField("CaptionContainerView", "dialogId", dialogIdField);
+
+        String currentAccountField = MappingContext.hasFieldNamed(scanner, ccvDesc, "currentAccount")
+                ? "currentAccount"
+                : resolveCaptionContainerAccountField(ctx, scanner, ccvDesc, userConfigDesc);
+        ctx.addField("CaptionContainerView", "currentAccount", currentAccountField);
+        return ccvDesc;
+    }
+
+    private static String resolveCaptionContainerAccountField(
+            MappingContext ctx,
+            DexScanner scanner,
+            String ccvDesc,
+            String userConfigDesc) {
+        String[][] targets = new String[][]{
+                {userConfigDesc, ctx.methodMap.get("UserConfig#getInstance")},
+                {ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER), ctx.methodMap.get("MessagesController#getInstance")},
+                {ctx.resolvedDescOrRaw(ClassNames.NOTIFICATION_CENTER), ctx.methodMap.get("NotificationCenter#getInstance")}
+        };
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(ccvDesc);
+        for (String[] target : targets) {
+            String ownerDesc = target[0];
+            String getInstMethod = target[1];
+            if (ownerDesc == null || getInstMethod == null) continue;
+            for (DexScanner.MethodInfo m : methods) {
+                String found = scanner.findReadFieldBeforeCall(
+                        ccvDesc, m.name, m.paramDescs, ccvDesc, "I", ownerDesc, getInstMethod);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String findChatAttachAlertDesc(
+            DexScanner scanner, String photoLayoutDesc, String eteDesc) {
+        String rawDesc = "Lorg/telegram/ui/Components/ChatAttachAlert;";
+        if (MappingContext.hasClass(scanner, rawDesc)) {
+            return rawDesc;
+        }
+        if (photoLayoutDesc == null) return null;
+        return scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (!scanner.isSubclassOf(desc, "Landroid/app/Dialog;")) return false;
+            boolean hasPhotoLayout = false;
+            boolean hasEte = (eteDesc == null);
+            for (DexScanner.FieldInfo fi : fields) {
+                if (fi.isStatic || fi.typeDesc == null) continue;
+                if (photoLayoutDesc.equals(fi.typeDesc)) {
+                    hasPhotoLayout = true;
+                }
+                if (!hasEte && (eteDesc.equals(fi.typeDesc) || scanner.isSubclassOf(fi.typeDesc, eteDesc))) {
+                    hasEte = true;
+                }
+                if (hasPhotoLayout && hasEte) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    private static boolean hasAssignableField(DexScanner scanner, String ownerDesc, String targetTypeDesc) {
+        for (DexScanner.FieldInfo fi : scanner.getFields(ownerDesc)) {
+            if (!fi.isStatic && fi.typeDesc != null
+                    && (targetTypeDesc.equals(fi.typeDesc) || scanner.isSubclassOf(fi.typeDesc, targetTypeDesc))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void resolveChatAttachAlertFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String caaDesc,
+            String eteDesc) {
+        String commentField = MappingContext.hasFieldNamed(scanner, caaDesc, "commentTextView")
+                ? "commentTextView" : null;
+        String topCommentField = MappingContext.hasFieldNamed(scanner, caaDesc, "topCommentTextView")
+                ? "topCommentTextView" : null;
+
+        if ((commentField == null || topCommentField == null) && eteDesc != null) {
+            Set<String> eteFieldNames = new LinkedHashSet<>();
+            for (DexScanner.FieldInfo fi : scanner.getFields(caaDesc)) {
+                if (!fi.isStatic && fi.typeDesc != null
+                        && (eteDesc.equals(fi.typeDesc) || scanner.isSubclassOf(fi.typeDesc, eteDesc))) {
+                    eteFieldNames.add(fi.name);
+                }
+            }
+            if (!eteFieldNames.isEmpty()) {
+                List<String> ctorWriteOrder = new ArrayList<>();
+                Map<String, Integer> readCounts = new LinkedHashMap<>();
+                for (String name : eteFieldNames) {
+                    readCounts.put(name, 0);
+                }
+                for (DexScanner.MethodInfo m : scanner.getMethods(caaDesc)) {
+                    if ("<init>".equals(m.name)) {
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(caaDesc, m.name, m.paramDescs, caaDesc)) {
+                            if (eteFieldNames.contains(wf.name) && !ctorWriteOrder.contains(wf.name)) {
+                                ctorWriteOrder.add(wf.name);
+                            }
+                        }
+                    }
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(caaDesc, m.name, m.paramDescs, caaDesc)) {
+                        if (readCounts.containsKey(rf.name)) {
+                            readCounts.put(rf.name, readCounts.get(rf.name) + 1);
+                        }
+                    }
+                }
+
+                List<String> byReads = new ArrayList<>(eteFieldNames);
+                byReads.sort((a, b) -> Integer.compare(readCounts.getOrDefault(b, 0), readCounts.getOrDefault(a, 0)));
+
+                if (commentField == null) {
+                    commentField = !ctorWriteOrder.isEmpty() ? ctorWriteOrder.get(0) : byReads.get(0);
+                }
+                if (topCommentField == null && eteFieldNames.size() >= 2) {
+                    for (String written : ctorWriteOrder) {
+                        if (!written.equals(commentField)) {
+                            topCommentField = written;
+                            break;
+                        }
+                    }
+                    if (topCommentField == null) {
+                        for (String cand : byReads) {
+                            if (!cand.equals(commentField)) {
+                                topCommentField = cand;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ctx.addField("ChatAttachAlert", "commentTextView", commentField);
+        if (topCommentField != null) {
+            ctx.addField("ChatAttachAlert", "topCommentTextView", topCommentField);
+        }
     }
 
 }

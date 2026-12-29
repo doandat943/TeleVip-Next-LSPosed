@@ -13,6 +13,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyExtrasResolver
 import com.magiii.televipnext.telegram.obfuscate.auto.core.SharedConfigResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.SystemHooksResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ThemeResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.TranslateResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver;
@@ -122,6 +123,12 @@ public final class MappingPipeline {
                 pc.msgObjDesc,
                 ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER),
                 ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL));
+        TranslateResolver.resolveCaptionComposeTargets(
+                ctx,
+                scanner,
+                base.baseFragmentDesc,
+                ctrl.userConfigDesc,
+                ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER));
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, base.baseFragmentDesc);
         LoginAuthResolver.resolveLoginAndAuth(
                 ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));
