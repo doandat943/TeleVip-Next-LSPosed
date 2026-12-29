@@ -318,4 +318,44 @@ public class LocalPinnedChatsTest {
             com.magiii.televipnext.core.config.ConfigManager.unlimitedPinnedChats = prev;
         }
     }
+
+    @Test
+    public void reconcileServerPinUpdatePreservesLocalPinOnServerUnpinAndPromotesOnServerPin() {
+        assertEquals(
+                Arrays.asList(6L, 7L, 8L),
+                LocalPinnedChats.reconcileServerPinUpdate(Arrays.asList(6L, 7L, 8L), 7L, false));
+        assertEquals(
+                Arrays.asList(6L, 8L),
+                LocalPinnedChats.reconcileServerPinUpdate(Arrays.asList(6L, 7L, 8L), 7L, true));
+        assertEquals(
+                Arrays.asList(6L, 7L),
+                LocalPinnedChats.reconcileServerPinUpdate(Arrays.asList(6L, 7L), 99L, false));
+    }
+
+    @Test
+    public void planReorderPreservingUnloadedKeepsUnloadedLocalPinsWithoutResurrectingLoadedUnpinned() {
+        List<Long> lastCloud = Arrays.asList(1L, 2L, 3L, 4L, 5L);
+        List<Long> prevLocal = Arrays.asList(6L, 7L, 8L, 9L);
+        Set<Long> loaded = new HashSet<>(Arrays.asList(1L, 2L, 3L, 4L, 5L, 6L, 7L));
+        List<Long> visualPinned = Arrays.asList(1L, 2L, 3L, 4L, 5L, 6L);
+
+        LocalPinnedChats.ReorderPlan plan = LocalPinnedChats.planReorderPreservingUnloaded(
+                visualPinned, prevLocal, loaded, lastCloud, 5, Collections.emptySet());
+        assertEquals(lastCloud, plan.newCloud);
+        assertEquals(Arrays.asList(6L, 8L, 9L), plan.newLocal);
+        assertFalse(plan.shouldSendCloudRpc);
+
+        // If an unloaded id somehow appears in newCloud, do not duplicate it in newLocal
+        List<Long> cloudWithEight = Arrays.asList(1L, 2L, 3L, 4L, 8L);
+        LocalPinnedChats.ReorderPlan noDup = LocalPinnedChats.planReorderPreservingUnloaded(
+                Arrays.asList(1L, 2L, 3L, 4L, 8L, 6L),
+                prevLocal,
+                loaded,
+                lastCloud,
+                5,
+                Collections.emptySet());
+        assertEquals(cloudWithEight, noDup.newCloud);
+        assertEquals(Arrays.asList(6L, 9L), noDup.newLocal);
+        assertTrue(noDup.shouldSendCloudRpc);
+    }
 }
