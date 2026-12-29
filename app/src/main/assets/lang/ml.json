@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "അസാധുവായ HTTP/HTTPS URL",
   "FilterImportNone": "ഇമ്പോർട്ട് ചെയ്യാൻ പുതിയ നിയമങ്ങളില്ല",
   "FilterImportResult": "%d ഇനങ്ങൾ ഇമ്പോർട്ട് ചെയ്തു",
+  "FilterImportTurrit": "Turrit-ൽ നിന്ന് ഇമ്പോർട്ട്",
   "FilterKeywordHelper": "ബ്ലോക്ക് ചെയ്യാൻ + ടാപ്പ് ചെയ്യുക · അനുവദിക്കാൻ + അമർത്തിപ്പിടിക്കുക",
   "FilterKeywordInputHint": "വാക്ക്, വാചകം അല്ലെങ്കിൽ വൈൽഡ്കാർഡ് (* ഉം ?)...",
   "FilterKeywordsTitle": "കീവേഡുകൾ",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Érvénytelen HTTP/HTTPS URL",
   "FilterImportNone": "Nem található új szabály",
   "FilterImportResult": "%d elem importálva",
+  "FilterImportTurrit": "Importálás a Turritból",
   "FilterKeywordHelper": "+ érintése: tiltás · + nyomva tartása: engedélyezés",
   "FilterKeywordInputHint": "Szó, kifejezés vagy helyettesítő (* és ?)...",
   "FilterKeywordsTitle": "Kulcsszavak",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Liên kết HTTP/HTTPS không hợp lệ",
   "FilterImportNone": "Không tìm thấy quy tắc mới nào để nhập",
   "FilterImportResult": "Đã nhập %d mục",
+  "FilterImportTurrit": "Nhập từ Turrit",
   "FilterKeywordHelper": "Bấm + để chặn · Giữ + để thêm ngoại lệ",
   "FilterKeywordInputHint": "Từ khóa, cụm từ hoặc ký tự đại diện (* và ?)...",
   "FilterKeywordsTitle": "Từ khóa",

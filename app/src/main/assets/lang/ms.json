@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "URL HTTP/HTTPS tidak sah",
   "FilterImportNone": "Tiada peraturan baharu untuk diimport",
   "FilterImportResult": "Diimport %d item",
+  "FilterImportTurrit": "Import dari Turrit",
   "FilterKeywordHelper": "Ketik + untuk sekat · Tahan + untuk benarkan",
   "FilterKeywordInputHint": "Perkataan, frasa atau kad bebas (* dan ?)...",
   "FilterKeywordsTitle": "Kata kunci",

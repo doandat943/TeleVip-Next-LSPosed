@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Некоректний HTTP/HTTPS URL",
   "FilterImportNone": "Нових правил для імпорту не знайдено",
   "FilterImportResult": "Імпортовано: %d",
+  "FilterImportTurrit": "Імпорт із Turrit",
   "FilterKeywordHelper": "Натисніть + для блокування · Утримуйте +, щоб дозволити",
   "FilterKeywordInputHint": "Слово, фраза або шаблон (* та ?)...",
   "FilterKeywordsTitle": "Ключові слова",

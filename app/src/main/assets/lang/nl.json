@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Ongeldige HTTP/HTTPS-URL",
   "FilterImportNone": "Geen nieuwe regels om te importeren",
   "FilterImportResult": "%d item(s) geïmporteerd",
+  "FilterImportTurrit": "Importeren uit Turrit",
   "FilterKeywordHelper": "Tik op + om te blokkeren · Houd + ingedrukt om toe te staan",
   "FilterKeywordInputHint": "Woord, zin of joker (* en ?)...",
   "FilterKeywordsTitle": "Trefwoorden",

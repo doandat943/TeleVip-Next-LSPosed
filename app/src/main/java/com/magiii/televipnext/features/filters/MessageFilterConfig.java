@@ -1197,7 +1197,7 @@ public final class MessageFilterConfig {
         }
     }
 
-    private static ImportResult mergeRulesIntoState(State target, List<FilterRule> incoming) {
+    static ImportResult mergeRulesIntoState(State target, List<FilterRule> incoming) {
         Set<String> seenKeys = new LinkedHashSet<>();
         for (FilterRule r : target.rules) {
             if (r != null) seenKeys.add(r.dedupKey());

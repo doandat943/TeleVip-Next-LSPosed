@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "رابط HTTP/HTTPS غير صالح",
   "FilterImportNone": "لا توجد قواعد جديدة للاستيراد",
   "FilterImportResult": "تم استيراد %d عنصر",
+  "FilterImportTurrit": "استيراد من Turrit",
   "FilterKeywordHelper": "اضغط + للحظر · اضغط مطولاً على + للسماح",
   "FilterKeywordInputHint": "كلمة أو عبارة أو حرف بدل (* و ?)...",
   "FilterKeywordsTitle": "الكلمات المفتاحية",

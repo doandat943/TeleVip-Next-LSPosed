@@ -22,11 +22,13 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
+import com.magiii.televipnext.features.filters.TurritFilterImporter;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -60,7 +62,9 @@ final class MessageFilterOptionsTab {
         final UiDesign.PillSwitchView swBlockReact;
         final UiDesign.PillSwitchView swPublicSearch;
         final TextView impFileBtn;
+        final TextView impTurritBtn;
         final AtomicBoolean fileImportBusy = new AtomicBoolean(false);
+        final AtomicBoolean turritImportBusy = new AtomicBoolean(false);
 
         Refs(
                 LinearLayout displayCard,
@@ -77,7 +81,8 @@ final class MessageFilterOptionsTab {
                 UiDesign.PillSwitchView swQuoteMask,
                 UiDesign.PillSwitchView swBlockReact,
                 UiDesign.PillSwitchView swPublicSearch,
-                TextView impFileBtn) {
+                TextView impFileBtn,
+                TextView impTurritBtn) {
             this.displayCard = displayCard;
             this.behaviorCard = behaviorCard;
             this.whitelistChatsCard = whitelistChatsCard;
@@ -93,6 +98,7 @@ final class MessageFilterOptionsTab {
             this.swBlockReact = swBlockReact;
             this.swPublicSearch = swPublicSearch;
             this.impFileBtn = impFileBtn;
+            this.impTurritBtn = impTurritBtn;
         }
     }
 
@@ -236,7 +242,9 @@ final class MessageFilterOptionsTab {
                 sheet.showToast(Translator.get(Keys.FilterImportNone));
                 return;
             }
-            ImportResult res = MessageFilterConfig.importFromJson(clip);
+            ImportResult res = TurritFilterImporter.isTurritJson(clip)
+                    ? TurritFilterImporter.importIntoConfigFromJson(clip, MessageSnapshotExtractor::resolveLocalPeerTitle)
+                    : MessageFilterConfig.importFromJson(clip);
             if (res.totalAdded() > 0 && !MessageFilterConfig.isEnabled()) {
                 MessageFilterConfig.setEnabled(true);
                 MessageFilterHooks.init();
@@ -274,11 +282,17 @@ final class MessageFilterOptionsTab {
         final TextView[] impFileBtnHolder = {impFileBtn};
         final AtomicBoolean[] busyHolder = new AtomicBoolean[1];
 
+        File filesDir = activity.getFilesDir();
+        TextView impTurritBtn = TurritFilterImporter.hasLocalTurritFiles(filesDir)
+                ? MessageFilterSheetWidgets.makeActionPill(
+                        activity, p, mediumTf, Translator.get(Keys.FilterImportTurrit), false)
+                : null;
+
         Refs refs = new Refs(
                 displayCard, behaviorCard, whitelistChatsCard, ioCard,
                 whitelistChatsList, displayModeVals, dmChips,
                 swMaskList, swBlockMedia, swNotif, swOwn, swQuoteMask, swBlockReact, swPublicSearch,
-                impFileBtn);
+                impFileBtn, impTurritBtn);
         busyHolder[0] = refs.fileImportBusy;
 
         impFileBtn.setOnClickListener(v -> {
@@ -287,15 +301,15 @@ final class MessageFilterOptionsTab {
                 if (uri == null || !busyHolder[0].compareAndSet(false, true)) return;
                 impFileBtnHolder[0].setEnabled(false);
                 impFileBtnHolder[0].setAlpha(0.55f);
-                Thread worker = new Thread(() -> {
+                FilterListImporter.runBackground(() -> {
                     ImportResult res = null;
                     try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                         if (is != null) {
-                            byte[] buf = new byte[Math.min(8192, FilterListImporter.MAX_REMOTE_BYTES)];
+                            byte[] buf = new byte[8192];
                             ByteArrayOutputStream baos = new ByteArrayOutputStream();
                             int n;
-                            while ((n = is.read(buf)) > 0 && baos.size() < FilterListImporter.MAX_REMOTE_BYTES) {
-                                baos.write(buf, 0, Math.min(n, FilterListImporter.MAX_REMOTE_BYTES - baos.size()));
+                            while ((n = is.read(buf)) > 0 && baos.size() < TurritFilterImporter.MAX_LOCAL_FILE_BYTES) {
+                                baos.write(buf, 0, Math.min(n, TurritFilterImporter.MAX_LOCAL_FILE_BYTES - baos.size()));
                             }
                             String text = new String(baos.toByteArray(), StandardCharsets.UTF_8);
                             res = FilterListImporter.importFromTextOrJson(text, "File");
@@ -321,9 +335,7 @@ final class MessageFilterOptionsTab {
                             sheet.showToast(Translator.get(Keys.FilterImportNone));
                         }
                     });
-                }, "tv-filter-file-import");
-                worker.setDaemon(true);
-                worker.start();
+                });
             });
         });
 
@@ -363,6 +375,41 @@ final class MessageFilterOptionsTab {
         ioBtnRow2.addView(impFileBtn, io2Lp1);
         ioBtnRow2.addView(impUrlBtn, io2Lp2);
         ioBody.addView(ioBtnRow2, UiSheetComponents.topMarginLp(activity, 8));
+
+        if (impTurritBtn != null) {
+            impTurritBtn.setOnClickListener(v -> {
+                if (!refs.turritImportBusy.compareAndSet(false, true)) return;
+                impTurritBtn.setEnabled(false);
+                impTurritBtn.setAlpha(0.55f);
+                FilterListImporter.runBackground(() -> {
+                    ImportResult res = null;
+                    try {
+                        res = TurritFilterImporter.importIntoConfigFromLocalFiles(
+                                filesDir, MessageSnapshotExtractor::resolveLocalPeerTitle);
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                    final ImportResult finalRes = res;
+                    MainThread.post(() -> {
+                        refs.turritImportBusy.set(false);
+                        if (dismissed.get() || activity.isFinishing()) return;
+                        impTurritBtn.setEnabled(MessageFilterConfig.isEnabled());
+                        impTurritBtn.setAlpha(1f);
+                        if (finalRes != null && finalRes.totalAdded() > 0) {
+                            if (!MessageFilterConfig.isEnabled()) {
+                                MessageFilterConfig.setEnabled(true);
+                                MessageFilterHooks.init();
+                            }
+                            notifyChanged.run();
+                            sheet.showToast(Translator.get(Keys.FilterImportResult, finalRes.totalAdded()));
+                        } else {
+                            sheet.showToast(Translator.get(Keys.FilterImportNone));
+                        }
+                    });
+                });
+            });
+            ioBody.addView(impTurritBtn, UiSheetComponents.topMarginLp(activity, 8));
+        }
 
         ioCard.addView(ioBody, UiSheetComponents.matchWrap());
 
@@ -452,6 +499,9 @@ final class MessageFilterOptionsTab {
         MessageFilterSheetWidgets.applyMasterEnabledState(refs.ioCard, masterOn);
         if (refs.fileImportBusy.get()) {
             refs.impFileBtn.setEnabled(false);
+        }
+        if (refs.impTurritBtn != null && refs.turritImportBusy.get()) {
+            refs.impTurritBtn.setEnabled(false);
         }
     }
 }

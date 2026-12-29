@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "غلط HTTP/HTTPS URL",
   "FilterImportNone": "درآمد کے لیے کوئی نیا اصول نہیں ملا",
   "FilterImportResult": "%d آئٹمز درآمد ہوئے",
+  "FilterImportTurrit": "Turrit سے درآمد کریں",
   "FilterKeywordHelper": "بلاک کرنے کے لیے + دبائیں · اجازت دینے کے لیے + دبائے رکھیں",
   "FilterKeywordInputHint": "لفظ، جملہ یا وائلڈ کارڈ (* اور ?)...",
   "FilterKeywordsTitle": "کلیدی الفاظ",

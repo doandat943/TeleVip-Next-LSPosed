@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Yanlış HTTP/HTTPS URL",
   "FilterImportNone": "İdxal üçün yeni qayda tapılmadı",
   "FilterImportResult": "%d element idxal edildi",
+  "FilterImportTurrit": "Turrit-dən idxal",
   "FilterKeywordHelper": "Bloklamaq üçün + toxunun · İcazə vermək üçün + basılı saxlayın",
   "FilterKeywordInputHint": "Söz, ifadə və ya əvəzləyici (* və ?)...",
   "FilterKeywordsTitle": "Açar sözlər",

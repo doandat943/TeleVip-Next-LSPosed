@@ -132,10 +132,12 @@ public final class MessageFilterEngine {
     private static final class CompiledTerm {
         final String literal;
         final String globPattern;
+        final boolean[] globLiteralMask;
 
-        CompiledTerm(String literal, String globPattern) {
+        CompiledTerm(String literal, String globPattern, boolean[] globLiteralMask) {
             this.literal = literal;
             this.globPattern = globPattern;
+            this.globLiteralMask = globLiteralMask;
         }
     }
 
@@ -658,7 +660,7 @@ public final class MessageFilterEngine {
                 ? normHaystack.substring(0, MAX_HAYSTACK_CHARS) : normHaystack;
         for (CompiledTerm term : terms) {
             if (term.globPattern != null) {
-                if (matchesGlobSubstring(bounded, term.globPattern)) {
+                if (matchesGlobSubstring(bounded, term.globPattern, term.globLiteralMask)) {
                     return true;
                 }
             } else if (term.literal != null && !term.literal.isEmpty() && bounded.contains(term.literal)) {
@@ -673,6 +675,10 @@ public final class MessageFilterEngine {
      * {@code ?} (1 any char). Immune to ReDoS regardless of consecutive wildcards.
      */
     static boolean matchesGlobSubstring(String text, String pattern) {
+        return matchesGlobSubstring(text, pattern, null);
+    }
+
+    private static boolean matchesGlobSubstring(String text, String pattern, boolean[] literalMask) {
         int n = text.length();
         int m = pattern.length();
         if (m == 0) return true;
@@ -682,11 +688,12 @@ public final class MessageFilterEngine {
         int matchIdx = 0;
         while (pi < m) {
             char pc = pattern.charAt(pi);
-            if (pc == '*') {
+            boolean isEscaped = literalMask != null && literalMask[pi];
+            if (!isEscaped && pc == '*') {
                 starIdx = pi;
                 matchIdx = ti;
                 pi++;
-            } else if (ti < n && (pc == '?' || pc == text.charAt(ti))) {
+            } else if (ti < n && ((!isEscaped && pc == '?') || pc == text.charAt(ti))) {
                 ti++;
                 pi++;
             } else if (ti < n) {
@@ -784,14 +791,141 @@ public final class MessageFilterEngine {
         for (String raw : rawPattern.split("[|\\r\\n]+")) {
             String t = raw.trim();
             if (t.isEmpty()) continue;
-            String normalized = caseSensitive ? t : t.toLowerCase(Locale.US);
-            if (normalized.indexOf('*') >= 0 || normalized.indexOf('?') >= 0) {
-                terms.add(new CompiledTerm(normalized, normalizeGlob(normalized)));
-            } else {
-                terms.add(new CompiledTerm(normalized, null));
+            CompiledTerm compiled = compileSingleTerm(t, caseSensitive);
+            if (compiled != null) {
+                terms.add(compiled);
             }
         }
         return terms;
+    }
+
+    private static CompiledTerm compileSingleTerm(String token, boolean caseSensitive) {
+        int len = token.length();
+        StringBuilder decoded = new StringBuilder(len);
+        boolean[] escapedFlags = null;
+        boolean hasUnescapedWildcard = false;
+        boolean hasEscapedWildcard = false;
+
+        for (int i = 0; i < len; i++) {
+            char c = token.charAt(i);
+            if (c == '\\' && i + 1 < len) {
+                char next = token.charAt(i + 1);
+                if (next == '\\' || next == '*' || next == '?') {
+                    if (next == '*' || next == '?') {
+                        hasEscapedWildcard = true;
+                        if (escapedFlags == null) escapedFlags = new boolean[len];
+                        escapedFlags[decoded.length()] = true;
+                    }
+                    decoded.append(next);
+                    i++;
+                    continue;
+                }
+                if (next == 'r') {
+                    decoded.append('\r');
+                    i++;
+                    continue;
+                }
+                if (next == 'n') {
+                    decoded.append('\n');
+                    i++;
+                    continue;
+                }
+                if (next == 'x' && i + 3 < len) {
+                    int hex = parseHex(token, i + 2, 2);
+                    if (hex >= 0) {
+                        char ch = (char) hex;
+                        if (ch == '*' || ch == '?') {
+                            hasEscapedWildcard = true;
+                            if (escapedFlags == null) escapedFlags = new boolean[len];
+                            escapedFlags[decoded.length()] = true;
+                        }
+                        decoded.append(ch);
+                        i += 3;
+                        continue;
+                    }
+                }
+                if (next == 'u' && i + 5 < len) {
+                    int hex = parseHex(token, i + 2, 4);
+                    if (hex >= 0) {
+                        char ch = (char) hex;
+                        if (ch == '*' || ch == '?') {
+                            hasEscapedWildcard = true;
+                            if (escapedFlags == null) escapedFlags = new boolean[len];
+                            escapedFlags[decoded.length()] = true;
+                        }
+                        decoded.append(ch);
+                        i += 5;
+                        continue;
+                    }
+                }
+            }
+            if (c == '*' || c == '?') {
+                hasUnescapedWildcard = true;
+            }
+            decoded.append(c);
+        }
+
+        if (decoded.length() == 0) return null;
+        if (!hasUnescapedWildcard) {
+            String literal = caseSensitive ? decoded.toString() : decoded.toString().toLowerCase(Locale.US);
+            return new CompiledTerm(literal, null, null);
+        }
+        if (!hasEscapedWildcard) {
+            String normalized = caseSensitive ? decoded.toString() : decoded.toString().toLowerCase(Locale.US);
+            return new CompiledTerm(normalized, normalizeGlob(normalized), null);
+        }
+        return compileMixedGlob(decoded, escapedFlags, caseSensitive);
+    }
+
+    private static CompiledTerm compileMixedGlob(
+            StringBuilder decoded, boolean[] escapedFlags, boolean caseSensitive) {
+        int len = decoded.length();
+        StringBuilder glob = new StringBuilder(len);
+        boolean[] mask = new boolean[len * 2];
+        int outLen = 0;
+        for (int i = 0; i < len; i++) {
+            char c = decoded.charAt(i);
+            boolean esc = escapedFlags != null && i < escapedFlags.length && escapedFlags[i];
+            if (!esc && c == '*') {
+                if (outLen > 0 && glob.charAt(outLen - 1) == '*' && !mask[outLen - 1]) {
+                    continue;
+                }
+                if (outLen >= mask.length) mask = java.util.Arrays.copyOf(mask, mask.length * 2);
+                glob.append('*');
+                mask[outLen++] = false;
+            } else if (!esc && c == '?') {
+                if (outLen >= mask.length) mask = java.util.Arrays.copyOf(mask, mask.length * 2);
+                glob.append('?');
+                mask[outLen++] = false;
+            } else if (esc) {
+                if (outLen >= mask.length) mask = java.util.Arrays.copyOf(mask, mask.length * 2);
+                glob.append(c);
+                mask[outLen++] = true;
+            } else if (caseSensitive || c < 128) {
+                if (outLen >= mask.length) mask = java.util.Arrays.copyOf(mask, mask.length * 2);
+                glob.append(caseSensitive ? c : Character.toLowerCase(c));
+                mask[outLen++] = false;
+            } else {
+                String lowered = String.valueOf(c).toLowerCase(Locale.US);
+                for (int j = 0; j < lowered.length(); j++) {
+                    if (outLen >= mask.length) mask = java.util.Arrays.copyOf(mask, mask.length * 2);
+                    glob.append(lowered.charAt(j));
+                    mask[outLen++] = false;
+                }
+            }
+        }
+        String pattern = glob.toString();
+        return new CompiledTerm(pattern, pattern, java.util.Arrays.copyOf(mask, outLen));
+    }
+
+    private static int parseHex(String s, int start, int digits) {
+        int val = 0;
+        for (int i = 0; i < digits; i++) {
+            int d = Character.digit(s.charAt(start + i), 16);
+            if (d < 0) return -1;
+            val = (val << 4) | d;
+        }
+        return val;
     }
 
     private static String normalizeGlob(String term) {

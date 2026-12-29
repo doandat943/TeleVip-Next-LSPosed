@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "अमान्य HTTP/HTTPS URL",
   "FilterImportNone": "आयात के लिए कोई नया नियम नहीं मिला",
   "FilterImportResult": "%d आइटम आयात किए गए",
+  "FilterImportTurrit": "Turrit से आयात करें",
   "FilterKeywordHelper": "ब्लॉक करने के लिए + टैप करें · अनुमति देने के लिए + दबाए रखें",
   "FilterKeywordInputHint": "शब्द, वाक्यांश या वाइल्डकार्ड (* और ?)...",
   "FilterKeywordsTitle": "कीवर्ड",

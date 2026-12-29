@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "无效的 HTTP/HTTPS 网址",
   "FilterImportNone": "未发现可导入的新规则",
   "FilterImportResult": "已导入 %d 项",
+  "FilterImportTurrit": "从 Turrit 导入",
   "FilterKeywordHelper": "点击 + 屏蔽 · 长按 + 允许",
   "FilterKeywordInputHint": "输入关键词、短语或通配符（* 和 ?）...",
   "FilterKeywordsTitle": "关键词",

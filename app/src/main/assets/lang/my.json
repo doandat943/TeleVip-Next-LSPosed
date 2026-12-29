@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "HTTP/HTTPS URL မမှန်ကန်ပါ",
   "FilterImportNone": "သွင်းယူရန် စည်းမျဉ်းအသစ် မတွေ့ပါ",
   "FilterImportResult": "အရာ %d ခု သွင်းယူပြီး",
+  "FilterImportTurrit": "Turrit မှ သွင်းယူရန်",
   "FilterKeywordHelper": "ပိတ်ရန် + နှိပ်ပါ · ခွင့်ပြုရန် + ကို ဖိထားပါ",
   "FilterKeywordInputHint": "စကားလုံး၊ စကားစု သို့မဟုတ် wildcard (* နှင့် ?)...",
   "FilterKeywordsTitle": "စကားလုံးများ",

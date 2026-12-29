@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "URL HTTP/HTTPS nevalid",
   "FilterImportNone": "Nu s-au găsit reguli noi",
   "FilterImportResult": "Importate %d elemente",
+  "FilterImportTurrit": "Importă din Turrit",
   "FilterKeywordHelper": "Atinge + pentru blocare · Ține apăsat + pentru permitere",
   "FilterKeywordInputHint": "Cuvânt, expresie sau wildcard (* și ?)...",
   "FilterKeywordsTitle": "Cuvinte cheie",

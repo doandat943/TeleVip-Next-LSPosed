@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "כתובת HTTP/HTTPS לא תקינה",
   "FilterImportNone": "לא נמצאו כללים חדשים לייבוא",
   "FilterImportResult": "יובאו %d פריטים",
+  "FilterImportTurrit": "ייבא מ-Turrit",
   "FilterKeywordHelper": "הקש + לחסימה · לחץ ארוכות על + להתרה",
   "FilterKeywordInputHint": "מילה, ביטוי או תו כללי (* ו-?)...",
   "FilterKeywordsTitle": "מילות מפתח",

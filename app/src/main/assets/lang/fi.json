@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Virheellinen HTTP/HTTPS-osoite",
   "FilterImportNone": "Uusia sääntöjä ei löytynyt",
   "FilterImportResult": "Tuotu %d kohdetta",
+  "FilterImportTurrit": "Tuo Turritista",
   "FilterKeywordHelper": "Napauta + estääksesi · Pidä + pohjassa salliaksesi",
   "FilterKeywordInputHint": "Sana, lause tai jokerimerkki (* ja ?)...",
   "FilterKeywordsTitle": "Avainsanat",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Geçersiz HTTP/HTTPS URL'si",
   "FilterImportNone": "İçe aktarılacak yeni kural bulunamadı",
   "FilterImportResult": "%d öğe içe aktarıldı",
+  "FilterImportTurrit": "Turrit'ten İçe Aktar",
   "FilterKeywordHelper": "Engellemek için + dokunun · İzin vermek için + basılı tutun",
   "FilterKeywordInputHint": "Kelime, ifade veya joker (* ve ?)...",
   "FilterKeywordsTitle": "Anahtar kelimeler",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Невалиден HTTP/HTTPS URL адрес",
   "FilterImportNone": "Няма нови правила за импорт",
   "FilterImportResult": "Импортирани %d елемента",
+  "FilterImportTurrit": "Импорт от Turrit",
   "FilterKeywordHelper": "Докоснете + за блокиране · Задръжте + за разрешаване",
   "FilterKeywordInputHint": "Дума, фраза или шаблон (* и ?)...",
   "FilterKeywordsTitle": "Ключови думи",

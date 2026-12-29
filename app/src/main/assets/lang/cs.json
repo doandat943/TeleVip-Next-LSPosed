@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Neplatná adresa URL HTTP/HTTPS",
   "FilterImportNone": "Nenalezena žádná nová pravidla",
   "FilterImportResult": "Importováno %d položek",
+  "FilterImportTurrit": "Importovat z Turrit",
   "FilterKeywordHelper": "Klepněte na + pro blokování · Podržte + pro povolení",
   "FilterKeywordInputHint": "Slovo, fráze nebo zástupný znak (* a ?)...",
   "FilterKeywordsTitle": "Klíčová slova",

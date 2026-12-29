@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Жарамсыз HTTP/HTTPS сілтемесі",
   "FilterImportNone": "Импорттауға жаңа ереже табылмады",
   "FilterImportResult": "%d элемент импортталды",
+  "FilterImportTurrit": "Turrit-тен импорттау",
   "FilterKeywordHelper": "Бұғаттау үшін + түртіңіз · Рұқсат беру үшін + ұстап тұрыңыз",
   "FilterKeywordInputHint": "Сөз, тіркес немесе үлгі (* және ?)...",
   "FilterKeywordsTitle": "Кілт сөздер",

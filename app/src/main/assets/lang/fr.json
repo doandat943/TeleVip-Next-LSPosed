@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "URL HTTP/HTTPS invalide",
   "FilterImportNone": "Aucune nouvelle règle à importer",
   "FilterImportResult": "%d élément(s) importé(s)",
+  "FilterImportTurrit": "Importer depuis Turrit",
   "FilterKeywordHelper": "Appuyez sur + pour bloquer · Maintenez + pour autoriser",
   "FilterKeywordInputHint": "Mot, phrase ou joker (* et ?)...",
   "FilterKeywordsTitle": "Mots-clés",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "చెల్లని HTTP/HTTPS URL",
   "FilterImportNone": "దిగుమతి చేయడానికి కొత్త నియమాలు లేవు",
   "FilterImportResult": "%d అంశాలు దిగుమతి అయ్యాయి",
+  "FilterImportTurrit": "Turrit నుండి దిగుమతి",
   "FilterKeywordHelper": "బ్లాక్ చేయడానికి + నొక్కండి · అనుమతించడానికి + నొక్కి పట్టుకోండి",
   "FilterKeywordInputHint": "పదం, వాక్యం లేదా వైల్డ్‌కార్డ్ (* మరియు ?)...",
   "FilterKeywordsTitle": "కీవర్డ్‌లు",

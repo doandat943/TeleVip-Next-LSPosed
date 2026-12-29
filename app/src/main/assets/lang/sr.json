@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Неисправан HTTP/HTTPS URL",
   "FilterImportNone": "Nema novih pravila za uvoz",
   "FilterImportResult": "Uvezeno %d stavki",
+  "FilterImportTurrit": "Uvezi iz Turrit-a",
   "FilterKeywordHelper": "Додирните + за блокирање · Задржите + за дозвољавање",
   "FilterKeywordInputHint": "Реч, фраза или џокер (* и ?)...",
   "FilterKeywordsTitle": "Ključne reči",

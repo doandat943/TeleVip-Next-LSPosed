@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "نشانی HTTP/HTTPS نامعتبر است",
   "FilterImportNone": "قانون جدیدی برای ورود پیدا نشد",
   "FilterImportResult": "%d مورد وارد شد",
+  "FilterImportTurrit": "ورود از Turrit",
   "FilterKeywordHelper": "ضربه روی + برای مسدودسازی · نگه داشتن + برای مجاز کردن",
   "FilterKeywordInputHint": "کلمه، عبارت یا الگوی عام (* و ?)...",
   "FilterKeywordsTitle": "کلیدواژه‌ها",

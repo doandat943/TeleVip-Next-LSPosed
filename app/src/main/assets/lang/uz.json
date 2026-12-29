@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Yaroqsiz HTTP/HTTPS havola",
   "FilterImportNone": "Import qilish uchun yangi qoida topilmadi",
   "FilterImportResult": "%d ta element import qilindi",
+  "FilterImportTurrit": "Turrit-dan import",
   "FilterKeywordHelper": "Bloklash uchun + bosing · Ruxsat berish uchun + bosib turing",
   "FilterKeywordInputHint": "So'z, ibora yoki belgi (* va ?)...",
   "FilterKeywordsTitle": "Kalit so'zlar",

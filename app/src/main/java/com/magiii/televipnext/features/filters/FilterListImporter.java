@@ -72,14 +72,25 @@ public final class FilterListImporter {
     }
 
     /**
-     * Imports either a TeleVip JSON export or a plain-text wordlist (.txt) into {@link MessageFilterConfig}.
+     * Imports TeleVip Next JSON, Turrit shield/user_config JSON, or a plain-text wordlist (.txt)
+     * into {@link MessageFilterConfig}.
      */
     public static ImportResult importFromTextOrJson(String rawText, String optionalLabel) {
         if (rawText == null || rawText.trim().isEmpty()) {
             return new ImportResult(0, 0, 0, 0, 0);
         }
         String trimmed = rawText.trim();
+        if (trimmed.startsWith("\uFEFF")) {
+            trimmed = trimmed.substring(1).trim();
+        }
+        if (trimmed.isEmpty()) {
+            return new ImportResult(0, 0, 0, 0, 0);
+        }
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+            if (TurritFilterImporter.isTurritJson(trimmed)) {
+                return TurritFilterImporter.importIntoConfigFromJson(
+                        trimmed, MessageSnapshotExtractor::resolveLocalPeerTitle);
+            }
             ImportResult jsonRes = MessageFilterConfig.importFromJson(trimmed);
             if (jsonRes.totalAdded() > 0 || jsonRes.duplicatesSkipped > 0
                     || MessageFilterConfig.isTeleVipFilterJson(trimmed)) {
@@ -107,6 +118,12 @@ public final class FilterListImporter {
         }
         int addedRules = MessageFilterConfig.addImportedRules(candidateRules);
         return new ImportResult(addedRules, 0, 0, 0, 0);
+    }
+
+    /** Runs a filter import I/O task on the shared single-threaded daemon executor. */
+    public static void runBackground(Runnable task) {
+        if (task == null) return;
+        IO_EXEC.execute(task);
     }
 
     /** Downloads a remote filter list URL (.txt or .json) on a background thread and merges it cleanly. */

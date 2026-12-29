@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "செல்லாத HTTP/HTTPS URL",
   "FilterImportNone": "இறக்குமதி செய்ய புதிய விதிகள் இல்லை",
   "FilterImportResult": "%d உருப்படிகள் இறக்குமதியானது",
+  "FilterImportTurrit": "Turrit இல் இருந்து இறக்கு",
   "FilterKeywordHelper": "தடுக்க + தட்டவும் · அனுமதிக்க + அழுத்திப் பிடிக்கவும்",
   "FilterKeywordInputHint": "சொல், சொற்றொடர் அல்லது வைல்டுகார்டு (* மற்றும் ?)...",
   "FilterKeywordsTitle": "முக்கியச்சொற்கள்",

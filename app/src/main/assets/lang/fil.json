@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Hindi wastong HTTP/HTTPS URL",
   "FilterImportNone": "Walang bagong panuntunan na mai-import",
   "FilterImportResult": "Nag-import ng %d item",
+  "FilterImportTurrit": "I-import mula sa Turrit",
   "FilterKeywordHelper": "I-tap ang + upang harangin · Pindutin nang matagal ang + upang payagan",
   "FilterKeywordInputHint": "Salita, parirala, o wildcard (* at ?)...",
   "FilterKeywordsTitle": "Mga Keyword",

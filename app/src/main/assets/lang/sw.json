@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "URL ya HTTP/HTTPS si halali",
   "FilterImportNone": "Hakuna kanuni mpya za kuingiza",
   "FilterImportResult": "Vipengee %d vimeingizwa",
+  "FilterImportTurrit": "Ingiza kutoka Turrit",
   "FilterKeywordHelper": "Gusa + kuzuia · Shikilia + kuruhusu",
   "FilterKeywordInputHint": "Neno, kifungu au wildcard (* na ?)...",
   "FilterKeywordsTitle": "Maneno makuu",

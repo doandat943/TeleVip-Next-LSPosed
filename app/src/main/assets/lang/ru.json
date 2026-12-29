@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Некорректный HTTP/HTTPS URL",
   "FilterImportNone": "Новых правил для импорта не найдено",
   "FilterImportResult": "Импортировано: %d",
+  "FilterImportTurrit": "Импорт из Turrit",
   "FilterKeywordHelper": "Нажмите + для блокировки · Удерживайте +, чтобы разрешить",
   "FilterKeywordInputHint": "Слово, фраза или шаблон (* и ?)...",
   "FilterKeywordsTitle": "Ключевые слова",

@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Μη έγκυρο URL HTTP/HTTPS",
   "FilterImportNone": "Δεν βρέθηκαν νέοι κανόνες",
   "FilterImportResult": "Εισήχθησαν %d στοιχεία",
+  "FilterImportTurrit": "Εισαγωγή από Turrit",
   "FilterKeywordHelper": "Πατήστε + για αποκλεισμό · Κρατήστε πατημένο το + για αποδοχή",
   "FilterKeywordInputHint": "Λέξη, φράση ή μπαλαντέρ (* και ?)...",
   "FilterKeywordsTitle": "Λέξεις-κλειδιά",

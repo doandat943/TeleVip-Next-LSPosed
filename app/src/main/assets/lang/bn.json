@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "অবৈধ HTTP/HTTPS URL",
   "FilterImportNone": "ইম্পোর্ট করার নতুন নিয়ম নেই",
   "FilterImportResult": "%d আইটেম ইম্পোর্ট হয়েছে",
+  "FilterImportTurrit": "Turrit থেকে ইম্পোর্ট",
   "FilterKeywordHelper": "ব্লক করতে + ট্যাপ করুন · অনুমোদন করতে + চেপে ধরুন",
   "FilterKeywordInputHint": "শব্দ, বাক্যাংশ বা ওয়াইল্ডকার্ড (* এবং ?)...",
   "FilterKeywordsTitle": "কীওয়ার্ড",

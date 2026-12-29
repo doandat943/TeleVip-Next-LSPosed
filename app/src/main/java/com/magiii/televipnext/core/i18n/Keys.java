@@ -608,6 +608,7 @@ public class Keys {
     public static final String FilterWhitelistedChats = "FilterWhitelistedChats";
     public static final String FilterImportExport = "FilterImportExport";
     public static final String FilterImportClipboard = "FilterImportClipboard";
+    public static final String FilterImportTurrit = "FilterImportTurrit";
     public static final String FilterImportResult = "FilterImportResult";
     public static final String FilterImportNone = "FilterImportNone";
     public static final String FilterExportJson = "FilterExportJson";

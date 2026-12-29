@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "URL แบบ HTTP/HTTPS ไม่ถูกต้อง",
   "FilterImportNone": "ไม่พบกฎใหม่สำหรับนำเข้า",
   "FilterImportResult": "นำเข้า %d รายการแล้ว",
+  "FilterImportTurrit": "นำเข้าจาก Turrit",
   "FilterKeywordHelper": "แตะ + เพื่อบล็อก · กดค้าง + เพื่ออนุญาต",
   "FilterKeywordInputHint": "คำ วลี หรือไวลด์การ์ด (* และ ?)...",
   "FilterKeywordsTitle": "คำสำคัญ",

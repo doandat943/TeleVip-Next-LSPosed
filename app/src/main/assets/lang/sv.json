@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "Ogiltig HTTP/HTTPS-adress",
   "FilterImportNone": "Inga nya regler att importera",
   "FilterImportResult": "Importerade %d objekt",
+  "FilterImportTurrit": "Importera från Turrit",
   "FilterKeywordHelper": "Tryck + för att blockera · Håll + för att tillåta",
   "FilterKeywordInputHint": "Ord, fras eller jokertecken (* och ?)...",
   "FilterKeywordsTitle": "Nyckelord",

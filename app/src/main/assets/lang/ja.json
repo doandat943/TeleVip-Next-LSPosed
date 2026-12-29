@@ -997,6 +997,7 @@
   "FilterImportInvalidUrl": "無効な HTTP/HTTPS URL です",
   "FilterImportNone": "インポートできる新しいルールが見つかりませんでした。",
   "FilterImportResult": "%d件の項目をインポートしました。",
+  "FilterImportTurrit": "Turritからインポート",
   "FilterKeywordHelper": "「+」をタップしてブロック · 長押しして許可",
   "FilterKeywordInputHint": "単語、フレーズ、またはワイルドカード (* と ?)...",
   "FilterKeywordsTitle": "キーワード",
