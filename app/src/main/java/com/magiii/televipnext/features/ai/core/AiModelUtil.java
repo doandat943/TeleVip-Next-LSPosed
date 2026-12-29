@@ -102,7 +102,7 @@ public final class AiModelUtil {
         }
     }
 
-    /** Parses a dotted-quad IPv4 literal, or returns null for hostnames/other forms. */
+    /** Parses a strict decimal dotted-quad IPv4 literal, or returns null for hostnames/other forms. */
     private static int[] parseIpv4Literal(String host) {
         String[] parts = host.split("\\.", -1);
         if (parts.length != 4) return null;
@@ -110,8 +110,10 @@ public final class AiModelUtil {
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i];
             if (part.isEmpty() || part.length() > 3) return null;
+            if (part.length() > 1 && part.charAt(0) == '0') return null;
             for (int j = 0; j < part.length(); j++) {
-                if (!Character.isDigit(part.charAt(j))) return null;
+                char c = part.charAt(j);
+                if (c < '0' || c > '9') return null;
             }
             int value = Integer.parseInt(part);
             if (value > 255) return null;

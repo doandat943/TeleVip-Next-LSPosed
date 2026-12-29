@@ -58,6 +58,12 @@ public class AiCoreTest {
         assertFalse(AiModelUtil.isLocalUrl("https://172.16.attacker.com/v1"));
         assertFalse(AiModelUtil.isLocalUrl("http://172.32.0.1:11434/v1"));
         assertFalse(AiModelUtil.isLocalUrl("http://8.8.8.8:11434/v1"));
+        // Reject leading-zero octal-ambiguous octets and non-ASCII digits.
+        assertTrue(AiModelUtil.isLocalUrl("http://0.0.0.0:11434/v1"));
+        assertFalse(AiModelUtil.isLocalUrl("http://010.0.0.1:11434/v1"));
+        assertFalse(AiModelUtil.isLocalUrl("http://012.0.0.1:11434/v1"));
+        assertFalse(AiModelUtil.isLocalUrl("http://127.0.0.01:11434/v1"));
+        assertFalse(AiModelUtil.isLocalUrl("http://\u0661\u0662\u0667.0.0.1:11434/v1"));
 
         assertTrue(AiModelUtil.isTextGenerationModel("gpt-4.1-mini"));
         assertTrue(AiModelUtil.isTextGenerationModel("gemini-2.5-flash"));
