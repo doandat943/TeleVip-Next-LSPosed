@@ -9,7 +9,9 @@ import org.junit.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
@@ -87,12 +89,34 @@ public class ClassLoadTest {
         public int pts;
     }
 
+    public static class SampleNoArgTl {
+        public ArrayList<String> emptyList;
+        public ArrayList<String> seededList;
+
+        public SampleNoArgTl() {
+            seededList = new ArrayList<>(Collections.singletonList("keep"));
+        }
+    }
+
+    public static class SampleByteDiscTl {
+        public byte a;
+        public ArrayList<String> emptyList;
+        public ArrayList<String> seededList;
+
+        public SampleByteDiscTl(byte a) {
+            this.a = a;
+            seededList = new ArrayList<>(Collections.singletonList("keep"));
+        }
+    }
+
     @Test
     public void instantiateTlClassHandlesR8StrippedZeroConstructorSubclasses() throws Exception {
         final String className = "com.magiii.televipnext.core.classes.R8StrippedTlStub";
         byte[] bytecode = buildZeroConstructorSubclassBytes(
                 className.replace('.', '/'),
-                SampleTlBase.class.getName().replace('.', '/'));
+                SampleTlBase.class.getName().replace('.', '/'),
+                "ownResults",
+                "ownUsers");
         ClassLoader loader = new ClassLoader(ClassLoadTest.class.getClassLoader()) {
             @Override
             protected Class<?> findClass(String name) throws ClassNotFoundException {
@@ -112,25 +136,63 @@ public class ClassLoadTest {
         assertNotNull(base.items);
         assertTrue(base.items.isEmpty());
         assertEquals(0, base.pts);
+
+        Field ownResults = strippedCls.getDeclaredField("ownResults");
+        Field ownUsers = strippedCls.getDeclaredField("ownUsers");
+        Object resultsVal = ownResults.get(inst);
+        Object usersVal = ownUsers.get(inst);
+        assertTrue(resultsVal instanceof ArrayList && ((ArrayList<?>) resultsVal).isEmpty());
+        assertTrue(usersVal instanceof ArrayList && ((ArrayList<?>) usersVal).isEmpty());
     }
 
-    private static byte[] buildZeroConstructorSubclassBytes(String internalName, String superInternalName)
+    @Test
+    public void instantiateTlClassInitializesNullListsWithoutOverwritingPopulatedLists() {
+        SampleNoArgTl noArg = (SampleNoArgTl) ClassLoad.instantiateTlClass(SampleNoArgTl.class, null);
+        assertNotNull(noArg);
+        assertNotNull(noArg.emptyList);
+        assertTrue(noArg.emptyList.isEmpty());
+        assertEquals(Collections.singletonList("keep"), noArg.seededList);
+
+        SampleByteDiscTl disc = (SampleByteDiscTl) ClassLoad.instantiateTlClass(SampleByteDiscTl.class, "a:3");
+        assertNotNull(disc);
+        assertEquals(3, disc.a);
+        assertNotNull(disc.emptyList);
+        assertTrue(disc.emptyList.isEmpty());
+        assertEquals(Collections.singletonList("keep"), disc.seededList);
+    }
+
+    private static byte[] buildZeroConstructorSubclassBytes(
+            String internalName, String superInternalName, String... ownArrayListFields)
             throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(baos);
         out.writeInt(0xCAFEBABE);
         out.writeShort(0);
         out.writeShort(52);
-        out.writeShort(5);
+        int fieldCount = ownArrayListFields != null ? ownArrayListFields.length : 0;
+        int cpCount = fieldCount == 0 ? 5 : 6 + fieldCount;
+        out.writeShort(cpCount);
         out.writeByte(7); out.writeShort(2);
         out.writeByte(1); out.writeUTF(internalName);
         out.writeByte(7); out.writeShort(4);
         out.writeByte(1); out.writeUTF(superInternalName);
+        if (fieldCount > 0) {
+            out.writeByte(1); out.writeUTF("Ljava/util/ArrayList;");
+            for (String fName : ownArrayListFields) {
+                out.writeByte(1); out.writeUTF(fName);
+            }
+        }
         out.writeShort(0x0021);
         out.writeShort(1);
         out.writeShort(3);
         out.writeShort(0);
-        out.writeShort(0);
+        out.writeShort(fieldCount);
+        for (int i = 0; i < fieldCount; i++) {
+            out.writeShort(0x0001);
+            out.writeShort(6 + i);
+            out.writeShort(5);
+            out.writeShort(0);
+        }
         out.writeShort(0);
         out.writeShort(0);
         out.flush();

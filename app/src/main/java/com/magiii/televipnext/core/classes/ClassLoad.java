@@ -283,9 +283,15 @@ public class ClassLoad {
         if (parsed == null) return null;
 
         Object inst = tryConstructWithArg(cls, byte.class, (byte) parsed.value);
-        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) return inst;
+        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) {
+            initNullArrayListFields(inst, cls);
+            return inst;
+        }
         inst = tryConstructWithArg(cls, int.class, parsed.value);
-        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) return inst;
+        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) {
+            initNullArrayListFields(inst, cls);
+            return inst;
+        }
 
         try {
             inst = instantiateNoArgOrR8Stripped(cls);
@@ -310,18 +316,26 @@ public class ClassLoad {
         try {
             Constructor<?> c = cls.getDeclaredConstructor();
             c.setAccessible(true);
-            return c.newInstance();
+            Object inst = c.newInstance();
+            if (inst != null) {
+                initNullArrayListFields(inst, cls);
+            }
+            return inst;
         } catch (NoSuchMethodException ignored) {
             int mods = cls.getModifiers();
             if (!Modifier.isAbstract(mods) && !cls.isInterface()
                     && cls.getDeclaredConstructors().length == 0) {
                 Object allocated = allocateViaUnsafe(cls);
                 if (allocated != null) {
-                    initSuperArrayListFields(allocated, cls);
+                    initNullArrayListFields(allocated, cls);
                     return allocated;
                 }
             }
-            return ReflectHelper.newInstance(cls);
+            Object fallback = ReflectHelper.newInstance(cls);
+            if (fallback != null) {
+                initNullArrayListFields(fallback, cls);
+            }
+            return fallback;
         } catch (Throwable t) {
             Logger.e(t);
             return null;
@@ -358,8 +372,8 @@ public class ClassLoad {
         }
     }
 
-    private static void initSuperArrayListFields(Object instance, Class<?> cls) {
-        for (Class<?> cur = cls.getSuperclass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+    private static void initNullArrayListFields(Object instance, Class<?> cls) {
+        for (Class<?> cur = cls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
             for (Field f : cur.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getType() != ArrayList.class) continue;
                 try {
