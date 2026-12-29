@@ -1356,6 +1356,140 @@ public final class ProfileResolver {
         return false;
     }
 
+    /**
+     * Resolves group member menu hooks across {@code ProfileActivity#onMemberClick},
+     * {@code ItemOptions#makeOptions}, {@code ChatUsersActivity#createMenuForParticipant},
+     * {@code ChatUsersActivity} state fields, and {@code TLRPC$ChannelParticipant#peer}.
+     */
+    public static void resolveMemberMenuTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseFragmentDesc,
+            String msgCtrlDesc) {
+        if (baseFragmentDesc == null) return;
+        String ioJava = ctx.classMap.get(ClassNames.ITEM_OPTIONS);
+        String ioDesc = ioJava != null ? DexScanner.javaToDesc(ioJava) : null;
+        if (ioDesc == null) return;
+
+        String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
+        String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        String tlChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        String peerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Peer");
+
+        // 1. ProfileActivity#onMemberClick(ChatParticipant, Z, Z, View)Z + ItemOptions#makeOptions(BaseFragment, View)
+        String onMemberClickM = null;
+        String makeOptionsM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 4) continue;
+            if (!"Z".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])
+                    || !"Landroid/view/View;".equals(m.paramDescs[3])) {
+                continue;
+            }
+            if (!scanner.isSubclassOf(m.paramDescs[0], tlObjDesc)) continue;
+            for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                    profileDesc, m.name, m.paramDescs, ioDesc)) {
+                if (ioDesc.equals(r.returnDesc) && r.paramDescs.length == 2
+                        && baseFragmentDesc.equals(r.paramDescs[0])
+                        && "Landroid/view/View;".equals(r.paramDescs[1])) {
+                    onMemberClickM = m.name;
+                    makeOptionsM = r.name;
+                    break;
+                }
+            }
+            if (onMemberClickM != null) break;
+        }
+        ctx.addMethod("ProfileActivity", "onMemberClick", onMemberClickM);
+        ctx.addMethod("ItemOptions", "makeOptions", makeOptionsM);
+
+        // 2. ChatUsersActivity + createMenuForParticipant(TLObject, Z, View)Z + state fields + ChannelParticipant#peer
+        final String[] cuaHolder = new String[8];
+        String getChatM = ctx.methodMap.get("MessagesController#getChat");
+        scanner.findClassByPredicate(null, baseFragmentDesc, (desc, fs, ms) -> {
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                if (!tlObjDesc.equals(m.paramDescs[0])
+                        || !"Z".equals(m.paramDescs[1])
+                        || !"Landroid/view/View;".equals(m.paramDescs[2])) {
+                    continue;
+                }
+                if (m.getInsnsSize() < 300) continue;
+                boolean usesIo = false;
+                for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, ioDesc)) {
+                    usesIo = true;
+                    break;
+                }
+                if (!usesIo) continue;
+
+                cuaHolder[0] = desc;
+                cuaHolder[1] = m.name;
+                cuaHolder[2] = MappingContext.hasFieldNamed(scanner, desc, "currentChat")
+                        ? "currentChat"
+                        : scanner.findSingleField(desc, false, tlChatDesc);
+
+                if (MappingContext.hasFieldNamed(scanner, desc, "chatId")) {
+                    cuaHolder[3] = "chatId";
+                } else if (msgCtrlDesc != null && getChatM != null) {
+                    for (DexScanner.MethodInfo cm : ms) {
+                        if (cm.codeOff == 0) continue;
+                        String cf = scanner.findReadFieldBeforeCall(
+                                desc, cm.name, cm.paramDescs, "J", msgCtrlDesc, getChatM);
+                        if (cf != null) {
+                            cuaHolder[3] = cf;
+                            break;
+                        }
+                    }
+                }
+
+                List<DexScanner.FieldInfo> selfReads = scanner.getReadInstanceFieldsInMethod(
+                        desc, m.name, m.paramDescs, desc);
+                if (MappingContext.hasFieldNamed(scanner, desc, "isChannel")) {
+                    cuaHolder[4] = "isChannel";
+                } else {
+                    Set<String> boolReads = new LinkedHashSet<>();
+                    for (DexScanner.FieldInfo rf : selfReads) {
+                        if ("Z".equals(rf.typeDesc)) boolReads.add(rf.name);
+                    }
+                    if (boolReads.size() == 1) {
+                        cuaHolder[4] = boolReads.iterator().next();
+                    }
+                }
+
+                if (MappingContext.hasFieldNamed(scanner, desc, "selectType")) {
+                    cuaHolder[5] = "selectType";
+                } else {
+                    for (DexScanner.FieldInfo rf : selfReads) {
+                        if ("I".equals(rf.typeDesc)) {
+                            cuaHolder[5] = rf.name;
+                            break;
+                        }
+                    }
+                }
+
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        desc, m.name, m.paramDescs, null)) {
+                    if (peerDesc != null && peerDesc.equals(rf.typeDesc)) {
+                        cuaHolder[6] = rf.ownerDesc;
+                        cuaHolder[7] = rf.name;
+                        break;
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+
+        ctx.addClass(ClassNames.CHAT_USERS_ACTIVITY, cuaHolder[0]);
+        ctx.addMethod("ChatUsersActivity", "createMenuForParticipant", cuaHolder[1]);
+        ctx.addField("ChatUsersActivity", "currentChat", cuaHolder[2]);
+        ctx.addField("ChatUsersActivity", "chatId", cuaHolder[3]);
+        ctx.addField("ChatUsersActivity", "isChannel", cuaHolder[4]);
+        ctx.addField("ChatUsersActivity", "selectType", cuaHolder[5]);
+        if (cuaHolder[6] != null && cuaHolder[7] != null) {
+            ctx.addClass(ClassNames.TLRPC_CHANNEL_PARTICIPANT, cuaHolder[6]);
+            ctx.addField("TLRPC$ChannelParticipant", "peer", cuaHolder[7]);
+        }
+    }
+
     private static String resolveProfileStatusTextField(
             DexScanner scanner,
             String profileDesc,

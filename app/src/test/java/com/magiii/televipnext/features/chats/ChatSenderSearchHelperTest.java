@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ChatSenderSearchHelperTest {
@@ -108,5 +109,33 @@ public class ChatSenderSearchHelperTest {
         assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
                 ChatSenderSearchHelper.SenderMediaFilter.LINKS,
                 false, false, false, "", false, false, false, false, false, true));
+    }
+
+    @Test
+    public void autoListSessionIsOneShotAndNeverFightsManualShowAsChatToggle() {
+        ChatSenderSearchHelper.AutoListSession session = new ChatSenderSearchHelper.AutoListSession();
+        int gen1 = ChatSenderSearchHelper.beginAutoListSession(session);
+        assertEquals(1, gen1);
+
+        // Synthetic calls from our own helper must not cancel the one-shot post-open check
+        ChatSenderSearchHelper.recordObservedShowListCall(session, true, true);
+        ChatSenderSearchHelper.recordObservedShowListCall(session, false, true);
+        assertTrue(ChatSenderSearchHelper.consumeDeferredAutoListCheck(session, gen1));
+        // One-shot: second consume for the same generation returns false
+        assertFalse(ChatSenderSearchHelper.consumeDeferredAutoListCheck(session, gen1));
+
+        // New sender filter starts a fresh generation; manual "Show as Chat" (false, non-synthetic)
+        // immediately cancels pending verification so we never re-open list view against the user.
+        int gen2 = ChatSenderSearchHelper.beginAutoListSession(session);
+        assertEquals(2, gen2);
+        assertFalse(ChatSenderSearchHelper.consumeDeferredAutoListCheck(session, gen1));
+        ChatSenderSearchHelper.recordObservedShowListCall(session, false, false);
+        assertFalse(ChatSenderSearchHelper.consumeDeferredAutoListCheck(session, gen2));
+
+        // Subsequent sender filter resets userToggledOff cleanly for the new search
+        int gen3 = ChatSenderSearchHelper.beginAutoListSession(session);
+        assertEquals(3, gen3);
+        ChatSenderSearchHelper.recordObservedShowListCall(session, true, false);
+        assertTrue(ChatSenderSearchHelper.consumeDeferredAutoListCheck(session, gen3));
     }
 }

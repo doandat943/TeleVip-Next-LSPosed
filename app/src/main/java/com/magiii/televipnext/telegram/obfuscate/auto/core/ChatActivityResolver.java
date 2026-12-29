@@ -359,6 +359,91 @@ public final class ChatActivityResolver {
 
         String openChatM = findOpenSearchMethod(scanner, chatActDesc, chatDesc, "openSearchWithChat");
         ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
+
+        String showListM = findShowMessagesSearchListViewMethod(ctx, scanner, chatActDesc);
+        ctx.addMethod("ChatActivity", "showMessagesSearchListView", showListM);
+    }
+
+    private static String findShowMessagesSearchListViewMethod(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        if (chatActDesc == null) return null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.isStatic && "showMessagesSearchListView".equals(m.name)
+                    && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                return m.name;
+            }
+        }
+        String msgObjDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+        String msgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        String msgOwnerFld = ctx.fieldMap.getOrDefault("MessageObject#messageOwner", "messageOwner");
+        String msgIdFld = ctx.fieldMap.getOrDefault("TLRPC$Message#id", "id");
+        String chatLvFld = ctx.fieldMap.get("ChatActivity#chatListView");
+
+        String matched = null;
+        int matchCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) {
+                continue;
+            }
+            int sz = m.getInsnsSize();
+            if (sz < 100 || sz > 500) continue;
+
+            boolean readsOwner = false;
+            for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                    chatActDesc, m.name, m.paramDescs, msgObjDesc)) {
+                if (msgOwnerFld.equals(fi.name)) {
+                    readsOwner = true;
+                    break;
+                }
+            }
+            if (!readsOwner) continue;
+
+            boolean readsMsgId = false;
+            for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                    chatActDesc, m.name, m.paramDescs, msgDesc)) {
+                if (msgIdFld.equals(fi.name)) {
+                    readsMsgId = true;
+                    break;
+                }
+            }
+            if (!readsMsgId) continue;
+
+            if (chatLvFld != null) {
+                boolean readsChatLv = false;
+                for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                        chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                    if (chatLvFld.equals(fi.name)) {
+                        readsChatLv = true;
+                        break;
+                    }
+                }
+                if (!readsChatLv) continue;
+            }
+
+            boolean callsGetHeight = false;
+            boolean callsArrGet = false;
+            boolean callsAdapterGetItem = false;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    chatActDesc, m.name, m.paramDescs, null)) {
+                if ("getHeight".equals(mr.name) && mr.paramDescs.length == 0 && "I".equals(mr.returnDesc)) {
+                    callsGetHeight = true;
+                } else if ("Ljava/util/ArrayList;".equals(mr.ownerDesc) && "get".equals(mr.name)) {
+                    callsArrGet = true;
+                } else if (mr.paramDescs.length == 1 && "I".equals(mr.paramDescs[0])
+                        && mr.returnDesc.startsWith("L")
+                        && !mr.ownerDesc.startsWith("Ljava/") && !mr.ownerDesc.startsWith("Landroid/")) {
+                    callsAdapterGetItem = true;
+                }
+            }
+            if (callsGetHeight && callsArrGet && callsAdapterGetItem) {
+                matched = m.name;
+                matchCount++;
+            }
+        }
+        return matchCount == 1 ? matched : null;
     }
 
     private static String findOpenSearchMethod(

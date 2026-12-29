@@ -740,6 +740,52 @@ public final class ThemeResolver {
             ctx.addMethod("BaseFragment", "finishPreviewFragment", finishPrevM);
         }
 
+        // BaseFragment#removeSelfFromStack(boolean) -> V
+        String remSelfBoolM = null;
+        for (DexScanner.MethodInfo mi : scanner.getMethods(baseFragmentDesc)) {
+            if (!mi.isStatic && "removeSelfFromStack".equals(mi.name)
+                    && "V".equals(mi.returnDesc) && mi.paramDescs.length == 1 && "Z".equals(mi.paramDescs[0])) {
+                remSelfBoolM = mi.name;
+                break;
+            }
+        }
+        if (remSelfBoolM == null && parentLayoutType != null) {
+            String candidate = null;
+            int count = 0;
+            for (DexScanner.MethodInfo mi : scanner.getMethods(baseFragmentDesc)) {
+                if (mi.isStatic || !"V".equals(mi.returnDesc)
+                        || mi.paramDescs.length != 1 || !"Z".equals(mi.paramDescs[0])) {
+                    continue;
+                }
+                int sz = mi.getInsnsSize();
+                if (sz < 10 || sz > 40) continue;
+                boolean callsDismiss = false;
+                boolean callsRemoveOnLayout = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        baseFragmentDesc, mi.name, mi.paramDescs, null)) {
+                    if ("dismiss".equals(mr.name) && mr.paramDescs.length == 0
+                            && ("Landroid/app/Dialog;".equals(mr.ownerDesc)
+                                    || scanner.isSubclassOf(mr.ownerDesc, "Landroid/app/Dialog;"))) {
+                        callsDismiss = true;
+                    } else if ((parentLayoutType.equals(mr.ownerDesc) || ablDesc.equals(mr.ownerDesc))
+                            && "V".equals(mr.returnDesc)
+                            && mr.paramDescs.length == 2
+                            && baseFragmentDesc.equals(mr.paramDescs[0])
+                            && "Z".equals(mr.paramDescs[1])) {
+                        callsRemoveOnLayout = true;
+                    }
+                }
+                if (callsDismiss && callsRemoveOnLayout) {
+                    candidate = mi.name;
+                    count++;
+                }
+            }
+            if (count == 1) {
+                remSelfBoolM = candidate;
+            }
+        }
+        ctx.addMethod("BaseFragment", "removeSelfFromStackBool", remSelfBoolM);
+
         String expandPrevM = MappingContext.hasZeroArgMethodNamed(scanner, ablDesc, "expandPreviewFragment")
                 ? "expandPreviewFragment" : null;
         if (expandPrevM == null) {

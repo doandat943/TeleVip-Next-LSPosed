@@ -35,7 +35,11 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -45,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -74,6 +79,19 @@ public final class ChatSenderSearchHelper {
                 }
             });
     private static final int TL_SEARCH_FLAG_TOP_MSG_ID = 1 << 1;
+    // Strictly > Telegram's 200ms hint-hide deferral inside openSearchWithUser/openSearchWithChat.
+    private static final long AUTO_LIST_VERIFY_DELAY_MS = 260L;
+
+    static final class AutoListSession {
+        int generation;
+        boolean pendingVerify;
+        boolean userToggledOff;
+    }
+
+    private static final Map<Object, AutoListSession> AUTO_LIST_SESSIONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Boolean> IN_SYNTHETIC_SHOW_LIST = new ThreadLocal<>();
+    private static volatile boolean searchListObserverHooked = false;
 
     public enum SenderMediaFilter {
         PHOTOS_VIDEOS(ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO, Keys.SearchMediaFilterPhotosVideos),
@@ -159,6 +177,66 @@ public final class ChatSenderSearchHelper {
         return topicId > 0L ? (TL_SEARCH_FLAG_FROM_ID | TL_SEARCH_FLAG_TOP_MSG_ID) : TL_SEARCH_FLAG_FROM_ID;
     }
 
+    static int beginAutoListSession(AutoListSession session) {
+        if (session == null) return 0;
+        session.generation++;
+        session.pendingVerify = true;
+        session.userToggledOff = false;
+        return session.generation;
+    }
+
+    static void recordObservedShowListCall(AutoListSession session, boolean show, boolean syntheticCall) {
+        if (session == null || syntheticCall) return;
+        if (!show) {
+            session.userToggledOff = true;
+            session.pendingVerify = false;
+        }
+    }
+
+    static boolean consumeDeferredAutoListCheck(AutoListSession session, int expectedGeneration) {
+        if (session == null
+                || session.generation != expectedGeneration
+                || !session.pendingVerify
+                || session.userToggledOff) {
+            return false;
+        }
+        session.pendingVerify = false;
+        return true;
+    }
+
+    public static void ensureSearchListObserverHooked() {
+        if (searchListObserverHooked) return;
+        synchronized (ChatSenderSearchHelper.class) {
+            if (searchListObserverHooked) return;
+            Class<?> caCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (caCls == null) return;
+            Method showListM = findShowMessagesSearchListViewMethod(caCls);
+            if (showListM == null) return;
+            searchListObserverHooked = true;
+            try {
+                HMethod.hookMethod(showListM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_SYNTHETIC_SHOW_LIST.get())) return;
+                        if (param.thisObject == null || param.args == null || param.args.length < 1
+                                || !(param.args[0] instanceof Boolean)) {
+                            return;
+                        }
+                        AutoListSession session = AUTO_LIST_SESSIONS.get(param.thisObject);
+                        if (session != null) {
+                            synchronized (session) {
+                                recordObservedShowListCall(session, (Boolean) param.args[0], false);
+                            }
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                searchListObserverHooked = false;
+                Logger.e(t);
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Sender resolution & in-chat search launch
     // -------------------------------------------------------------------------
@@ -182,26 +260,29 @@ public final class ChatSenderSearchHelper {
     public static void triggerSearchBySender(Object chatFrag, int account, long senderId) {
         if (chatFrag == null || senderId == 0L) return;
         try {
+            ensureSearchListObserverHooked();
             MessagesController mc = MessagesController.getInstance(account);
             if (mc == null) return;
 
             Class<?> caCls = chatFrag.getClass();
+            boolean opened = false;
             if (senderId > 0L) {
                 Object user = mc.getUser(senderId);
                 if (user != null) {
                     String mName = Obfuscate.getMethodName("ChatActivity", "openSearchWithUser");
-                    if (invokeSingleArgSearch(chatFrag, caCls, mName, "openSearchWithUser", user)) {
-                        return;
-                    }
+                    opened = invokeSingleArgSearch(chatFrag, caCls, mName, "openSearchWithUser", user);
                 }
             } else {
                 Object chat = mc.getChat(-senderId);
                 if (chat != null) {
                     String mName = Obfuscate.getMethodName("ChatActivity", "openSearchWithChat");
-                    if (invokeSingleArgSearch(chatFrag, caCls, mName, "openSearchWithChat", chat)) {
-                        return;
-                    }
+                    opened = invokeSingleArgSearch(chatFrag, caCls, mName, "openSearchWithChat", chat);
                 }
+            }
+
+            if (opened) {
+                activateFilteredListView(chatFrag);
+                return;
             }
 
             MainThread.post(() -> {
@@ -215,21 +296,92 @@ public final class ChatSenderSearchHelper {
         }
     }
 
+    private static void activateFilteredListView(Object chatFrag) {
+        if (chatFrag == null) return;
+        AutoListSession session;
+        synchronized (AUTO_LIST_SESSIONS) {
+            session = AUTO_LIST_SESSIONS.get(chatFrag);
+            if (session == null) {
+                session = new AutoListSession();
+                AUTO_LIST_SESSIONS.put(chatFrag, session);
+            }
+        }
+        final int expectedGen;
+        synchronized (session) {
+            expectedGen = beginAutoListSession(session);
+        }
+        if (!invokeShowMessagesSearchListView(chatFrag, true)) {
+            synchronized (session) {
+                session.pendingVerify = false;
+            }
+            return;
+        }
+        final WeakReference<Object> fragRef = new WeakReference<>(chatFrag);
+        final AutoListSession targetSession = session;
+        MainThread.postDelayed(() -> {
+            Object frag = fragRef.get();
+            if (frag == null) return;
+            synchronized (targetSession) {
+                if (!consumeDeferredAutoListCheck(targetSession, expectedGen)) {
+                    return;
+                }
+            }
+            if (!isFragmentViewAttached(frag)) return;
+            invokeShowMessagesSearchListView(frag, true);
+        }, AUTO_LIST_VERIFY_DELAY_MS);
+    }
+
+    private static boolean isFragmentViewAttached(Object fragment) {
+        if (fragment == null) return false;
+        Object view = MappedReflect.getObject(fragment, "BaseFragment", "fragmentView");
+        return view instanceof View;
+    }
+
+    static Method findShowMessagesSearchListViewMethod(Class<?> caCls) {
+        if (caCls == null) return null;
+        String mapped = Obfuscate.getMethodName("ChatActivity", "showMessagesSearchListView");
+        for (String candidate : new String[]{mapped, "showMessagesSearchListView"}) {
+            if (candidate == null || candidate.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodInHierarchy(caCls, candidate, boolean.class);
+            if (m != null) return m;
+        }
+        return null;
+    }
+
+    static boolean invokeShowMessagesSearchListView(Object chatFrag, boolean show) {
+        if (chatFrag == null) return false;
+        Method m = findShowMessagesSearchListViewMethod(chatFrag.getClass());
+        if (m == null) return false;
+        IN_SYNTHETIC_SHOW_LIST.set(Boolean.TRUE);
+        try {
+            m.setAccessible(true);
+            m.invoke(chatFrag, show);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        } finally {
+            IN_SYNTHETIC_SHOW_LIST.remove();
+        }
+    }
+
     private static boolean invokeSingleArgSearch(
             Object chatFrag, Class<?> caCls, String mappedName, String rawName, Object peerObj) {
         if (peerObj == null) return false;
         for (String candidate : new String[]{mappedName, rawName}) {
             if (candidate == null || candidate.isEmpty()) continue;
-            for (Method m : caCls.getDeclaredMethods()) {
-                if (candidate.equals(m.getName())
-                        && m.getParameterCount() == 1
-                        && m.getParameterTypes()[0].isInstance(peerObj)) {
-                    try {
-                        m.setAccessible(true);
-                        m.invoke(chatFrag, peerObj);
-                        return true;
-                    } catch (Throwable t) {
-                        Logger.e(t);
+            for (Class<?> cur = caCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+                for (Method m : cur.getDeclaredMethods()) {
+                    if (candidate.equals(m.getName())
+                            && m.getParameterCount() == 1
+                            && m.getParameterTypes()[0].isInstance(peerObj)) {
+                        try {
+                            m.setAccessible(true);
+                            m.invoke(chatFrag, peerObj);
+                            return true;
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
                     }
                 }
             }

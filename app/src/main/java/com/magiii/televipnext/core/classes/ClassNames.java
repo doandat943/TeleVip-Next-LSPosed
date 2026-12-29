@@ -4,6 +4,7 @@ public class ClassNames {
     public static final String MESSAGE_OBJECT = "org.telegram.messenger.MessageObject";
     public static final String CHAT_ACTIVITY = "org.telegram.ui.ChatActivity";
     public static final String PROFILE_ACTIVITY = "org.telegram.ui.ProfileActivity";
+    public static final String CHAT_USERS_ACTIVITY = "org.telegram.ui.ChatUsersActivity";
     public static final String DRAWABLE = "org.telegram.messenger.R$drawable";
     public static final String MESSAGES_CONTROLLER = "org.telegram.messenger.MessagesController";
     public static final String CONTACTS_CONTROLLER = "org.telegram.messenger.ContactsController";
@@ -305,6 +306,8 @@ public class ClassNames {
     public static final String RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView";
     public static final String RECYCLER_VIEW_ADAPTER = "androidx.recyclerview.widget.RecyclerView$Adapter";
     public static final String DIALOGS_MOVE_OWNER = "org.telegram.ui.Adapters.DialogsAdapter$MoveOwner";
+    public static final String TLRPC_CHANNEL_PARTICIPANT = "org.telegram.tgnet.TLRPC$ChannelParticipant";
+    public static final String TLRPC_CHAT_PARTICIPANT = "org.telegram.tgnet.TLRPC$ChatParticipant";
     public static final String TL_CHANNEL_PARTICIPANT_CREATOR = "org.telegram.tgnet.TLRPC$TL_channelParticipantCreator";
     public static final String TL_CHANNEL_PARTICIPANT_ADMIN = "org.telegram.tgnet.TLRPC$TL_channelParticipantAdmin";
     public static final String TL_CHAT_PARTICIPANT_CREATOR = "org.telegram.tgnet.TLRPC$TL_chatParticipantCreator";

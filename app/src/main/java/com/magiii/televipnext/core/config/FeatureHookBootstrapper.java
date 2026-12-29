@@ -8,6 +8,7 @@ import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
+import com.magiii.televipnext.features.chats.GroupMemberMessagesHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostMode;
 import com.magiii.televipnext.features.ghost.GhostPolicy;
@@ -117,6 +118,7 @@ public final class FeatureHookBootstrapper {
             ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
             ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
             ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
+            ensureHooked("GroupMemberMessagesHooks", GroupMemberMessagesHooks::init);
             ensureHooked("ReadingCheckpointRenderer", ReadingCheckpointRenderer::init);
             ensureHooked("SettingsDeepLinkHooks", SettingsDeepLinkHooks::init);
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
