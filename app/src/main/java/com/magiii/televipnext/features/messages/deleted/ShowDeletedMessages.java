@@ -281,6 +281,7 @@ public class ShowDeletedMessages {
         if (msObj == null) return false;
 
         Method target = null;
+        boolean reorderedArgs = false;
         String mappedName = Obfuscate.getMethodName("MessagesStorage", "updateDialogsWithDeletedMessages");
         for (Method m : msObj.getClass().getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers())) continue;
@@ -290,12 +291,18 @@ public class ShowDeletedMessages {
                 continue;
             }
             Class<?>[] pt = m.getParameterTypes();
-            if (pt.length == 4
-                    && pt[0] == long.class
+            if (pt.length != 4) continue;
+            boolean standardOrder = pt[0] == long.class
                     && pt[1] == long.class
                     && ArrayList.class.isAssignableFrom(pt[2])
-                    && ArrayList.class.isAssignableFrom(pt[3])) {
+                    && ArrayList.class.isAssignableFrom(pt[3]);
+            boolean telegraphOrder = pt[0] == long.class
+                    && ArrayList.class.isAssignableFrom(pt[1])
+                    && ArrayList.class.isAssignableFrom(pt[2])
+                    && pt[3] == long.class;
+            if (standardOrder || telegraphOrder) {
                 target = m;
+                reorderedArgs = telegraphOrder;
                 if (mappedName != null && mappedName.equals(name)) break;
             }
         }
@@ -313,7 +320,11 @@ public class ShowDeletedMessages {
         IN_NATIVE_REPLAY.set(Boolean.TRUE);
         try {
             target.setAccessible(true);
-            target.invoke(msObj, signedDialogId, posChannelId, ids, effAffected);
+            if (reorderedArgs) {
+                target.invoke(msObj, signedDialogId, ids, effAffected, posChannelId);
+            } else {
+                target.invoke(msObj, signedDialogId, posChannelId, ids, effAffected);
+            }
             return true;
         } catch (Throwable t) {
             Logger.e(t);

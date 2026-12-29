@@ -284,6 +284,10 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x208e68c9, ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
         ctorTargets.put(0xcab35e18, ClassNames.TLRPC_TL_USER_CONTACT_OLD2);
         ctorTargets.put(0x43c57c48, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO);
+        ctorTargets.put(0x34b22519, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO);
+        ctorTargets.put(0xccbbce30, ClassNames.TL_HELP_APP_UPDATE);
+        ctorTargets.put(0x7da07ec9, "org.telegram.tgnet.TLRPC$TL_inputPeerSelf");
+        ctorTargets.put(0xbaf39d8b, ClassNames.TL_IV_RICH_MESSAGE);
         ctorTargets.put(0x9852f9c6, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO);
         ctorTargets.put(0x11b58939, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED);
         ctorTargets.put(0x6319d612, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER);
@@ -351,6 +355,10 @@ public final class TgnetConstructorResolver {
             boolean hasMultipleTargets = targets != null && targets.size() > 1;
             boolean isMerged = (probe != null && (probe.switchInfo != null || probe.distinctCtors > 1))
                     || hasMultipleTargets;
+            if (isMerged && probe != null && probe.switchInfo == null
+                    && !hasMultipleTargets && hasSingleConstGetName(scanner, desc)) {
+                isMerged = false;
+            }
 
             if (!isMerged) {
                 ctx.addClass(key, desc);
@@ -1043,6 +1051,7 @@ public final class TgnetConstructorResolver {
         TgnetFieldResolver.resolveObfuscatedMediaFields(ctx, scanner, tlObjectDesc);
         resolveSaveGifTlFields(ctx, scanner, tlObjectDesc, found);
         resolveReplyInlineMarkupFields(ctx, scanner, tlObjectDesc, msgDescResolved, found);
+        resolveObfuscatedWebPage(ctx, scanner);
 
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
     }
@@ -1437,6 +1446,42 @@ public final class TgnetConstructorResolver {
         TlMergeProbe(DexScanner.TlSwitchInfo switchInfo, int distinctCtors) {
             this.switchInfo = switchInfo;
             this.distinctCtors = distinctCtors;
+        }
+    }
+
+    private static boolean hasSingleConstGetName(DexScanner scanner, String desc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (!m.isStatic && "getName".equals(m.name)
+                    && m.paramDescs.length == 0
+                    && "Ljava/lang/String;".equals(m.returnDesc)
+                    && m.codeOff != 0 && m.getInsnsSize() > 0 && m.getInsnsSize() <= 4) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void resolveObfuscatedWebPage(MappingContext ctx, DexScanner scanner) {
+        if (ctx.classMap.containsKey("org.telegram.tgnet.TLRPC$WebPage")
+                || MappingContext.hasClass(scanner, "Lorg/telegram/tgnet/TLRPC$WebPage;")) {
+            return;
+        }
+        String mmDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_MESSAGE_MEDIA);
+        if (!MappingContext.hasClass(scanner, mmDesc)) {
+            mmDesc = "Lorg/telegram/tgnet/TLRPC$MessageMedia;";
+        }
+        if (!MappingContext.hasClass(scanner, mmDesc)) return;
+        for (DexScanner.FieldInfo f : scanner.getFields(mmDesc)) {
+            if (!f.isStatic && "webpage".equals(f.name) && f.typeDesc != null
+                    && f.typeDesc.startsWith("L")
+                    && !f.typeDesc.startsWith("Ljava/")
+                    && !f.typeDesc.startsWith("Landroid/")) {
+                ctx.addClass("org.telegram.tgnet.TLRPC$WebPage", f.typeDesc);
+                if (MappingContext.hasFieldNamed(scanner, f.typeDesc, "url")) {
+                    ctx.addField("TLRPC$WebPage", "url", "url");
+                }
+                return;
+            }
         }
     }
 
@@ -1972,7 +2017,10 @@ public final class TgnetConstructorResolver {
         if (savedDlgBase == null) savedDlgBase = savedDlgDesc;
         if (savedDlgBase != null) {
             ctx.addClass(ClassNames.TL_SAVED_DIALOG_BASE, savedDlgBase);
-            if (!MappingContext.hasFieldNamed(scanner, savedDlgBase, "flags")) {
+            if (MappingContext.hasFieldNamed(scanner, savedDlgBase, "flags")
+                    || (savedDlgDesc != null && MappingContext.hasFieldNamed(scanner, savedDlgDesc, "flags"))) {
+                ctx.addField("TLRPC$savedDialog", "flags", "flags");
+            } else {
                 String fFld = findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, "I", 0);
                 if (fFld != null) ctx.addField("TLRPC$savedDialog", "flags", fFld);
             }
@@ -2006,9 +2054,16 @@ public final class TgnetConstructorResolver {
         if (favedBase == null) favedBase = favedDesc;
         if (favedBase != null) {
             ctx.addClass(ClassNames.TL_MESSAGES_FAVED_STICKERS_BASE, favedBase);
-            if (!MappingContext.hasFieldNamed(scanner, favedBase, "stickers")) {
+            if (MappingContext.hasFieldNamed(scanner, favedBase, "stickers")
+                    || (favedDesc != null && MappingContext.hasFieldNamed(scanner, favedDesc, "stickers"))) {
+                ctx.addField("TLRPC$messages_FavedStickers", "stickers", "stickers");
+            } else {
                 String stickersFld = findNthReadFieldInSerialize(
                         scanner, favedDesc, favedBase, "Ljava/util/ArrayList;", 1);
+                if (stickersFld == null && favedDesc != null && !favedDesc.equals(favedBase)) {
+                    stickersFld = findNthReadFieldInSerialize(
+                            scanner, favedDesc, favedDesc, "Ljava/util/ArrayList;", 1);
+                }
                 if (stickersFld != null) {
                     ctx.addField("TLRPC$messages_FavedStickers", "stickers", stickersFld);
                 }

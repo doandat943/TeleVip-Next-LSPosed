@@ -129,6 +129,23 @@ public class DexScanner {
             return false;
         }
 
+        public boolean instantiatesClass(String typeDesc) {
+            if (typeDesc == null) return false;
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return false;
+            int insnsOff = codeOff + 16;
+            int k = 0;
+            while (k < insnsSize) {
+                int op = dex.buf.getShort(insnsOff + k * 2) & 0xFF;
+                if (op == 0x22 && k + 1 < insnsSize) { // new-instance vAA, type@BBBB (21c)
+                    int typeIdx = dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (typeDesc.equals(dex.getType(typeIdx))) return true;
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
+            return false;
+        }
+
         public boolean containsConstInt(int target) {
             int insnsSize = validInsnsSize(dex, codeOff);
             if (insnsSize == 0) return false;

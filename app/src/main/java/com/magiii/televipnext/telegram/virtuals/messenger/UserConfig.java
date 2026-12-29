@@ -105,6 +105,11 @@ public class UserConfig {
                 }
             } else if (isSparseArrayField(mappedInstance)) {
                 return resolveSparseArrayAccountCount(mappedInstance, client);
+            } else {
+                Method customGet = resolveCustomAccountMapGetMethod(mappedInstance.getType());
+                if (customGet != null) {
+                    return resolveCustomAccountMapCount(mappedInstance, customGet);
+                }
             }
         }
 
@@ -150,6 +155,18 @@ public class UserConfig {
             if (ucCls == null) return account < MIN_ACCOUNT_COUNT;
             Field instanceField = resolveStaticField(
                     ucCls, MappingKeys.OWNER_USER_CONFIG, MappingKeys.FIELD_INSTANCE);
+            if (instanceField != null
+                    && !isUserConfigArrayField(instanceField, ucCls)
+                    && !isSparseArrayField(instanceField)) {
+                Method customGet = resolveCustomAccountMapGetMethod(instanceField.getType());
+                if (customGet != null) {
+                    instanceField.setAccessible(true);
+                    Object raw = instanceField.get(null);
+                    if (raw == null) return account < MIN_ACCOUNT_COUNT;
+                    customGet.setAccessible(true);
+                    return customGet.invoke(raw, account) != null;
+                }
+            }
             if (instanceField == null
                     || (!isUserConfigArrayField(instanceField, ucCls) && !isSparseArrayField(instanceField))) {
                 instanceField = findStaticFieldByKind(ucCls, true);
@@ -258,6 +275,39 @@ public class UserConfig {
                         if (key > maxKey) {
                             maxKey = key;
                         }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        int estimated = Math.max(activeCount + 4, maxKey + 4);
+        return clampAccountCount(Math.max(16, estimated));
+    }
+
+    private static Method resolveCustomAccountMapGetMethod(Class<?> mapCls) {
+        if (mapCls == null) return null;
+        String mapped = Obfuscate.getMethodName("UserConfigInstanceMap", "get");
+        if (mapped == null || mapped.isEmpty()) return null;
+        try {
+            Method m = mapCls.getDeclaredMethod(mapped, int.class);
+            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Object.class) {
+                return m;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int resolveCustomAccountMapCount(Field mapField, Method getMethod) {
+        int activeCount = 0;
+        int maxKey = -1;
+        try {
+            mapField.setAccessible(true);
+            Object raw = mapField.get(null);
+            if (raw != null) {
+                getMethod.setAccessible(true);
+                for (int i = 0; i < MAX_ACCOUNT_COUNT_CAP; i++) {
+                    if (getMethod.invoke(raw, i) != null) {
+                        activeCount++;
+                        maxKey = i;
                     }
                 }
             }

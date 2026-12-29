@@ -167,6 +167,9 @@ public final class ControllersResolver {
         String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
         ctx.addMethod(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_GET_INSTANCE, getInstName);
         String instField = resolveUserConfigInstanceField(scanner, userConfigDesc, getInstName);
+        if (instField == null) {
+            instField = resolveCustomUserConfigInstanceField(ctx, scanner, userConfigDesc, getInstName);
+        }
         ctx.addField(MappingKeys.OWNER_USER_CONFIG, MappingKeys.FIELD_INSTANCE, instField);
         String selectedAccField = resolveSelectedAccountField(
                 scanner, userConfigDesc, getInstName);
@@ -380,7 +383,22 @@ public final class ControllersResolver {
             }
         }
         if (smallWrapper != null) return smallWrapper;
-        return internalName;
+        if (internalName != null) return internalName;
+        // Telegraph 13.4.6.3 reorders parameters to (long dialogId, ArrayList ids, ArrayList affectedDialogs, long channelId).
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 4) continue;
+            if (!"J".equals(m.paramDescs[0])
+                    || !"Ljava/util/ArrayList;".equals(m.paramDescs[1])
+                    || !"Ljava/util/ArrayList;".equals(m.paramDescs[2])
+                    || !"J".equals(m.paramDescs[3])) {
+                continue;
+            }
+            if (m.codeOff != 0 && !m.name.startsWith("lambda$")
+                    && m.usesStringContaining("UPDATE dialogs SET (last_mid, last_mid_group)")) {
+                return m.name;
+            }
+        }
+        return null;
     }
 
     private static String resolveMessagesController(
@@ -1313,7 +1331,7 @@ public final class ControllersResolver {
             if (lsiaCount != 1 || lsiaField == null) continue;
             List<DexScanner.MethodRef> blockCalls = scanner.getCalledMethodsInMethod(
                     msgCtrlDesc, m.name, m.paramDescs, blockReqDesc);
-            if (!blockCalls.isEmpty()) {
+            if (m.instantiatesClass(blockReqDesc) || !blockCalls.isEmpty()) {
                 ctx.addField("MessagesController", "blockePeers", lsiaField);
                 return;
             }
@@ -1429,6 +1447,50 @@ public final class ControllersResolver {
             }
         }
         return hasLiteralInstance ? MappingKeys.FIELD_INSTANCE : null;
+    }
+
+    private static String resolveCustomUserConfigInstanceField(
+            MappingContext ctx, DexScanner scanner, String userConfigDesc, String getInstName) {
+        if (scanner == null || userConfigDesc == null || getInstName == null) return null;
+        String[] getParams = new String[]{"I"};
+        List<DexScanner.MethodRef> calls = scanner.getCalledMethodsInMethod(
+                userConfigDesc, getInstName, getParams, null);
+        java.util.Map<String, String> ownerToGet = new java.util.LinkedHashMap<>();
+        java.util.Set<String> ownersWithPut = new java.util.HashSet<>();
+        for (DexScanner.MethodRef ref : calls) {
+            String owner = ref.ownerDesc;
+            if (owner == null || !owner.startsWith("L") || owner.startsWith("[")
+                    || owner.startsWith("Ljava/") || owner.startsWith("Landroid/")
+                    || owner.startsWith("Landroidx/") || owner.equals(userConfigDesc)) {
+                continue;
+            }
+            if ("Ljava/lang/Object;".equals(ref.returnDesc)
+                    && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])) {
+                ownerToGet.putIfAbsent(owner, ref.name);
+            } else if ("V".equals(ref.returnDesc)
+                    && ref.paramDescs.length == 2 && "I".equals(ref.paramDescs[0])
+                    && "Ljava/lang/Object;".equals(ref.paramDescs[1])) {
+                ownersWithPut.add(owner);
+            }
+        }
+        String matchedMapDesc = null;
+        String matchedGetMethod = null;
+        for (java.util.Map.Entry<String, String> e : ownerToGet.entrySet()) {
+            if (ownersWithPut.contains(e.getKey())) {
+                matchedMapDesc = e.getKey();
+                matchedGetMethod = e.getValue();
+                break;
+            }
+        }
+        if (matchedMapDesc == null || matchedGetMethod == null) return null;
+        for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                userConfigDesc, getInstName, getParams, userConfigDesc)) {
+            if (matchedMapDesc.equals(rf.typeDesc)) {
+                ctx.addMethod("UserConfigInstanceMap", "get", matchedGetMethod);
+                return rf.name;
+            }
+        }
+        return null;
     }
 
     /**

@@ -109,6 +109,44 @@ public class TelePremiumAccountGatesTest {
     private static class FakeEmptyUserConfig {
     }
 
+    @SuppressWarnings("unused")
+    private static class FakeCustomAccountMap {
+        private final Map<Integer, Object> entries = new HashMap<>();
+        boolean removeCalled;
+
+        FakeCustomAccountMap() {
+            entries.put(0, new Object());
+            entries.put(19, new Object());
+        }
+
+        Object b(int key) {
+            return entries.get(key);
+        }
+
+        Object f(int key) {
+            removeCalled = true;
+            return entries.remove(key);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeCustomMapUserConfig {
+        public static FakeCustomAccountMap o0 = new FakeCustomAccountMap();
+    }
+
+    @Test
+    public void resolveMaxAccountCountUsesMappedCustomAccountMapGetterOnly() {
+        Map<String, String> fields = Collections.singletonMap(
+                MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.FIELD_INSTANCE), "o0");
+        Map<String, String> methods = Collections.singletonMap("UserConfigInstanceMap#get", "b");
+        ObfuscationManager.setCurrentForTest(
+                ClientObfuscationData.fromMaps(null, fields, methods, null));
+
+        assertEquals(23, UserConfig.resolveMaxAccountCountFromClass(
+                FakeCustomMapUserConfig.class, ClientManager.Client.Telegraph));
+        assertFalse(FakeCustomMapUserConfig.o0.removeCalled);
+    }
+
     @Test
     public void resolveMaxAccountCountHandlesArraysObfuscationSparseArraysAndFallbacks() {
         assertEquals(4, UserConfig.resolveMaxAccountCountFromClass(null, ClientManager.Client.Telegram));

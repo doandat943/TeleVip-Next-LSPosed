@@ -503,14 +503,22 @@ public final class ProfileResolver {
                 }
                 boolean loadsChannelParticipants = false;
                 String getPartDesc = ctx.resolvedDescOrRaw(ClassNames.TL_CHANNELS_GET_PARTICIPANTS);
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
-                    if ("<init>".equals(mr.name)
-                            && ("Lorg/telegram/tgnet/TLRPC$TL_channelParticipantsRecent;".equals(mr.ownerDesc)
-                                    || "Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;".equals(mr.ownerDesc)
-                                    || "Lorg/telegram/tlgen/TLMethod_channels_getParticipants;".equals(mr.ownerDesc)
-                                    || (getPartDesc != null && getPartDesc.equals(mr.ownerDesc)))) {
-                        loadsChannelParticipants = true;
-                        break;
+                if (m.instantiatesClass("Lorg/telegram/tgnet/TLRPC$TL_channelParticipantsRecent;")
+                        || m.instantiatesClass("Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;")
+                        || m.instantiatesClass("Lorg/telegram/tlgen/TLMethod_channels_getParticipants;")
+                        || (getPartDesc != null && m.instantiatesClass(getPartDesc))) {
+                    loadsChannelParticipants = true;
+                }
+                if (!loadsChannelParticipants) {
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
+                        if ("<init>".equals(mr.name)
+                                && ("Lorg/telegram/tgnet/TLRPC$TL_channelParticipantsRecent;".equals(mr.ownerDesc)
+                                        || "Lorg/telegram/tgnet/TLRPC$TL_channels_getParticipants;".equals(mr.ownerDesc)
+                                        || "Lorg/telegram/tlgen/TLMethod_channels_getParticipants;".equals(mr.ownerDesc)
+                                        || (getPartDesc != null && getPartDesc.equals(mr.ownerDesc)))) {
+                            loadsChannelParticipants = true;
+                            break;
+                        }
                     }
                 }
                 if (!loadsChannelParticipants) continue;

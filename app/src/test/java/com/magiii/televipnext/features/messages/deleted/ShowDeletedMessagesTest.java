@@ -979,4 +979,36 @@ public class ShowDeletedMessagesTest {
         assertTrue(DeletedMessageStorage.collectMediaDeleteRows(null).isEmpty());
         assertTrue(DeletedMessageStorage.collectMediaDeleteRows(Collections.emptyMap()).isEmpty());
     }
+
+    @Test
+    public void replayNativeUpdateDialogsSupportsReorderedTelegraphSignature() {
+        final Object[] captured = new Object[4];
+        Object fakeMsObj = new Object() {
+            @SuppressWarnings("unused")
+            void W1(long dialogId, ArrayList<Integer> ids, ArrayList<Long> affectedDialogs, long channelId) {
+                captured[0] = dialogId;
+                captured[1] = ids;
+                captured[2] = affectedDialogs;
+                captured[3] = channelId;
+            }
+        };
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
+        ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(
+                null,
+                null,
+                Collections.singletonMap("MessagesStorage#updateDialogsWithDeletedMessages", "W1"),
+                null));
+        try {
+            ArrayList<Integer> ids = new ArrayList<>(Arrays.asList(101, 102));
+            ArrayList<Long> affected = new ArrayList<>(Collections.singletonList(-100777L));
+            assertTrue(ShowDeletedMessages.replayNativeUpdateDialogsWithDeletedMessages(
+                    new MessagesStorage(fakeMsObj), 777L, -100777L, ids, affected));
+            assertEquals(-100777L, captured[0]);
+            assertEquals(ids, captured[1]);
+            assertEquals(affected, captured[2]);
+            assertEquals(100777L, captured[3]);
+        } finally {
+            ObfuscationManager.setCurrentForTest(prev);
+        }
+    }
 }

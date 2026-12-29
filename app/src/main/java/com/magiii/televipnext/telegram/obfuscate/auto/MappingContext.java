@@ -103,6 +103,17 @@ public final class MappingContext {
         return null;
     }
 
+    public static boolean instantiatesOrCallsInit(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m, String targetDesc) {
+        if (scanner == null || ownerDesc == null || m == null || targetDesc == null) return false;
+        if (m.instantiatesClass(targetDesc)) return true;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, m.name, m.paramDescs, targetDesc)) {
+            if ("<init>".equals(ref.name)) return true;
+        }
+        return false;
+    }
+
     public static boolean hasClass(DexScanner scanner, String desc) {
         return scanner.getSuperClass(desc) != null
                 || !scanner.getMethods(desc).isEmpty()

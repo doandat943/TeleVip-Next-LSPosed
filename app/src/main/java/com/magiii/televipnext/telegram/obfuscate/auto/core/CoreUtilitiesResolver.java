@@ -351,26 +351,49 @@ public final class CoreUtilitiesResolver {
                 List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
                         fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
                 int intWrites = 0;
+                List<String> uniqInts = new ArrayList<>();
                 for (DexScanner.FieldInfo wf : writes) {
-                    if (isNumericIntLike(wf.typeDesc)) intWrites++;
+                    if (isNumericIntLike(wf.typeDesc)) {
+                        intWrites++;
+                        if (!uniqInts.contains(wf.name)) {
+                            uniqInts.add(wf.name);
+                        }
+                    }
                 }
-                if (intWrites >= 4) {
+                if (intWrites >= 4 && uniqInts.size() >= 4) {
                     paramsMethod = m;
                     ctx.addMethod("FileLoadOperation", "updateParams", m.name);
+                    if (!hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", uniqInts.get(0));
+                    if (!hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", uniqInts.get(1));
+                    if (!hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", uniqInts.get(2));
+                    if (!hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", uniqInts.get(3));
+                    paramsFields.addAll(uniqInts.subList(0, 4));
+                    break;
+                }
+            }
+        }
+        if (paramsMethod == null) {
+            // Telegram 13.5.0+ inlines maxCdnParts, leaving 3 numeric field writes in updateParams().
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && m.getInsnsSize() > 15 && m.getInsnsSize() < 200
+                        && (m.containsConstInt(524288) || m.containsConstInt(131072))) {
                     List<String> uniqInts = new ArrayList<>();
-                    for (DexScanner.FieldInfo wf : writes) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc)) {
                         if (isNumericIntLike(wf.typeDesc) && !uniqInts.contains(wf.name)) {
                             uniqInts.add(wf.name);
                         }
                     }
-                    if (uniqInts.size() >= 4) {
+                    if (uniqInts.size() == 3) {
+                        paramsMethod = m;
+                        ctx.addMethod("FileLoadOperation", "updateParams", m.name);
                         if (!hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", uniqInts.get(0));
                         if (!hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", uniqInts.get(1));
                         if (!hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", uniqInts.get(2));
-                        if (!hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", uniqInts.get(3));
-                        paramsFields.addAll(uniqInts.subList(0, 4));
+                        paramsFields.addAll(uniqInts);
+                        break;
                     }
-                    break;
                 }
             }
         }

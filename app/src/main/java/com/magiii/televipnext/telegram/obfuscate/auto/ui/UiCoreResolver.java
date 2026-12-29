@@ -639,6 +639,14 @@ public final class UiCoreResolver {
             if (recoveredDlc != null) dlcDesc = recoveredDlc;
         }
         if (!MappingContext.hasClass(scanner, dlaDesc)) {
+            if (launchActDesc != null && MappingContext.hasClass(scanner, dlcDesc)) {
+                String dlcField = MappingContext.hasFieldNamed(scanner, launchActDesc, "drawerLayoutContainer")
+                        ? "drawerLayoutContainer"
+                        : scanner.findSingleField(launchActDesc, false, dlcDesc);
+                if (dlcField != null) {
+                    ctx.addField("LaunchActivity", "drawerLayoutContainer", dlcField);
+                }
+            }
             return;
         }
         ctx.addClass(ClassNames.DRAWER_LAYOUT_ADAPTER, dlaDesc);

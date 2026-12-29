@@ -386,7 +386,7 @@ public final class LocalPremiumResolver {
             for (DexScanner.MethodInfo m : fsaMethods) {
                 if (!"V".equals(m.returnDesc)) continue;
                 if (clickMethod == null && toggleTagsDesc != null
-                        && callsMethod(scanner, fsaDesc, m, toggleTagsDesc, "<init>")
+                        && MappingContext.instantiatesOrCallsInit(scanner, fsaDesc, m, toggleTagsDesc)
                         && callsUserConfigIsPremiumOrLocal(scanner, fsaDesc, m, ucDesc, isPremMethod)) {
                     clickOwnerDesc = fsaDesc;
                     clickMethod = m.name;
@@ -414,7 +414,7 @@ public final class LocalPremiumResolver {
                         }
                         for (DexScanner.MethodInfo lm : scanner.getMethods(mr.ownerDesc)) {
                             if ("V".equals(lm.returnDesc) && lm.containsConstInt(35)
-                                    && callsMethod(scanner, mr.ownerDesc, lm, toggleTagsDesc, "<init>")
+                                    && MappingContext.instantiatesOrCallsInit(scanner, mr.ownerDesc, lm, toggleTagsDesc)
                                     && callsUserConfigIsPremiumOrLocal(scanner, mr.ownerDesc, lm, ucDesc, isPremMethod)) {
                                 clickOwnerDesc = mr.ownerDesc;
                                 clickMethod = lm.name;
@@ -446,7 +446,7 @@ public final class LocalPremiumResolver {
             fcaDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
                 if (baseFragDesc != null && !scanner.isSubclassOf(desc, baseFragDesc)) return false;
                 for (DexScanner.MethodInfo m : methods) {
-                    if (callsMethod(scanner, desc, m, updateFilterDesc, "<init>")) {
+                    if (MappingContext.instantiatesOrCallsInit(scanner, desc, m, updateFilterDesc)) {
                         return true;
                     }
                 }

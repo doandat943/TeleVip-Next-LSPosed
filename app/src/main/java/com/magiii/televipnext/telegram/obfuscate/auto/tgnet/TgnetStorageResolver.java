@@ -643,14 +643,10 @@ public final class TgnetStorageResolver {
                     pinDialogMethod = m;
                     break;
                 }
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        msgCtrlDesc, m.name, m.paramDescs, togglePinDesc)) {
-                    if ("<init>".equals(ref.name)) {
-                        pinDialogMethod = m;
-                        break;
-                    }
+                if (MappingContext.instantiatesOrCallsInit(scanner, msgCtrlDesc, m, togglePinDesc)) {
+                    pinDialogMethod = m;
+                    break;
                 }
-                if (pinDialogMethod != null) break;
             }
         }
         if (pinDialogMethod != null) {
@@ -701,14 +697,10 @@ public final class TgnetStorageResolver {
                 reorderMethod = m;
                 break;
             }
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    msgCtrlDesc, m.name, m.paramDescs, reorderPinDesc)) {
-                if ("<init>".equals(ref.name)) {
-                    reorderMethod = m;
-                    break;
-                }
+            if (MappingContext.instantiatesOrCallsInit(scanner, msgCtrlDesc, m, reorderPinDesc)) {
+                reorderMethod = m;
+                break;
             }
-            if (reorderMethod != null) break;
         }
         if (reorderMethod != null) {
             ctx.addMethod("MessagesController", "reorderPinnedDialogs", reorderMethod.name);
@@ -1025,14 +1017,7 @@ public final class TgnetStorageResolver {
                         || m.paramDescs.length != 1 || !"Ljava/util/ArrayList;".equals(m.paramDescs[0])) {
                     continue;
                 }
-                boolean callsReorderInit = false;
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, reorderDesc)) {
-                    if ("<init>".equals(mr.name)) {
-                        callsReorderInit = true;
-                        break;
-                    }
-                }
-                if (!callsReorderInit) continue;
+                if (!MappingContext.instantiatesOrCallsInit(scanner, desc, m, reorderDesc)) continue;
                 methodHolder[0] = m.name;
                 for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, desc)) {
                     if ("Z".equals(inner.returnDesc) && inner.paramDescs.length == 2
@@ -1086,14 +1071,7 @@ public final class TgnetStorageResolver {
                         || !"Z".equals(m.paramDescs[4])) {
                     continue;
                 }
-                boolean callsFaveInit = false;
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, faveReqDesc)) {
-                    if ("<init>".equals(mr.name)) {
-                        callsFaveInit = true;
-                        break;
-                    }
-                }
-                if (!callsFaveInit) continue;
+                if (!MappingContext.instantiatesOrCallsInit(scanner, desc, m, faveReqDesc)) continue;
                 holder[0] = m.name;
                 for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
                     if ("[Ljava/util/ArrayList;".equals(rf.typeDesc)) {
@@ -1164,11 +1142,9 @@ public final class TgnetStorageResolver {
                     || "V".equals(m.returnDesc) || m.returnDesc.length() <= 1) {
                 continue;
             }
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(msgCtrlDesc, m.name, m.paramDescs, reqDesc)) {
-                if ("<init>".equals(ref.name)) {
-                    ctx.addMethod("MessagesController", "getSponsoredMessages", m.name);
-                    return;
-                }
+            if (MappingContext.instantiatesOrCallsInit(scanner, msgCtrlDesc, m, reqDesc)) {
+                ctx.addMethod("MessagesController", "getSponsoredMessages", m.name);
+                return;
             }
         }
     }
