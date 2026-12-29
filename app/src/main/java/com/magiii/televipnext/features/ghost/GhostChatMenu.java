@@ -83,6 +83,8 @@ public final class GhostChatMenu {
             Collections.synchronizedSet(new HashSet<>());
     private static final Map<Class<?>, List<Field>> ACTION_BAR_CUSTOM_FIELDS_CACHE =
             new ConcurrentHashMap<>();
+    private static final Object MISSING_FIELD_SENTINEL = new Object();
+    private static final Map<String, Object> NAMED_FIELD_CACHE = new ConcurrentHashMap<>();
 
     private static final class HeaderBadgeEntry {
         final int account;
@@ -278,6 +280,115 @@ public final class GhostChatMenu {
         syncHeaderBadge(entry);
     }
 
+    private static View resolveVisibleMenuAnchor(HeaderBadgeEntry entry) {
+        if (entry == null) return null;
+        View headerAnchor = entry.getHeaderAnchor();
+        ViewGroup menu = entry.getMenu();
+        View badgeView = entry.getBadgeView();
+        ViewGroup actionBar = (menu != null && menu.getParent() instanceof ViewGroup)
+                ? (ViewGroup) menu.getParent() : null;
+        View avatar = entry.getAvatarContainer();
+        int rightMargin = 0;
+        if (avatar != null && avatar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            rightMargin = Math.max(0, ((ViewGroup.MarginLayoutParams) avatar.getLayoutParams()).rightMargin);
+        }
+        boolean headerVisible = isAnchorVisible(headerAnchor);
+        if (shouldSuppressHeaderBadgeForFloatingAvatar(
+                actionBar, avatar, rightMargin, headerAnchor, headerVisible)) {
+            return null;
+        }
+        return findVisibleMenuAnchor(headerAnchor, menu, badgeView);
+    }
+
+    static boolean shouldSuppressHeaderBadgeForFloatingAvatar(
+            Object actionBar,
+            Object avatarContainer,
+            int avatarRightMargin,
+            Object headerAnchor,
+            boolean headerAnchorVisible) {
+        if (actionBar == null || headerAnchor == null) {
+            return false;
+        }
+        Boolean forceHidden = readBooleanField(headerAnchor, "forceHidden");
+        if (hasCherrygramMenuPillAvatar(actionBar)
+                && (!headerAnchorVisible || Boolean.TRUE.equals(forceHidden))) {
+            return true;
+        }
+        if (Boolean.TRUE.equals(forceHidden)) {
+            return hasCenteredSecondaryAvatarOnActionBar(actionBar, avatarContainer, avatarRightMargin)
+                    || hasAvatarOptionsMenuItem(avatarContainer, headerAnchor);
+        }
+        return forceHidden == null
+                && !headerAnchorVisible
+                && hasCenteredSecondaryAvatarOnActionBar(actionBar, avatarContainer, avatarRightMargin);
+    }
+
+    private static boolean hasCherrygramMenuPillAvatar(Object actionBar) {
+        return readObjectField(actionBar, "cgMenuPillAvatar") != null
+                || readObjectField(actionBar, "cgMenuPillAvatarContainer") != null;
+    }
+
+    private static boolean hasCenteredSecondaryAvatarOnActionBar(
+            Object actionBar, Object avatarContainer, int avatarRightMargin) {
+        if (readObjectField(actionBar, "chatAvatarContainer2") != null
+                || readObjectField(actionBar, "cgMenuPillAvatarContainer") != null) {
+            return true;
+        }
+        return avatarContainer != null
+                && isCenteredSecondaryAvatarContainer(actionBar, avatarContainer, avatarRightMargin);
+    }
+
+    private static boolean hasAvatarOptionsMenuItem(Object avatarContainer, Object headerAnchor) {
+        if (avatarContainer == null || headerAnchor == null) return false;
+        Object wired = readObjectField(avatarContainer, "avatarOptionsMenuItem");
+        return wired != null && wired == headerAnchor;
+    }
+
+    private static Field findCachedDeclaredField(Class<?> cls, String fieldName) {
+        if (cls == null || fieldName == null) return null;
+        String key = cls.getName() + "#" + fieldName;
+        Object cached = NAMED_FIELD_CACHE.get(key);
+        if (cached == MISSING_FIELD_SENTINEL) return null;
+        if (cached instanceof Field) return (Field) cached;
+        for (Class<?> cur = cls; cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
+            try {
+                Field f = cur.getDeclaredField(fieldName);
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                NAMED_FIELD_CACHE.put(key, f);
+                return f;
+            } catch (NoSuchFieldException ignored) {
+            } catch (Throwable ignored) {
+                break;
+            }
+        }
+        NAMED_FIELD_CACHE.put(key, MISSING_FIELD_SENTINEL);
+        return null;
+    }
+
+    private static Object readObjectField(Object target, String fieldName) {
+        if (target == null) return null;
+        Field f = findCachedDeclaredField(target.getClass(), fieldName);
+        if (f == null) return null;
+        try {
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Boolean readBooleanField(Object target, String fieldName) {
+        if (target == null) return null;
+        Field f = findCachedDeclaredField(target.getClass(), fieldName);
+        if (f == null || (f.getType() != boolean.class && f.getType() != Boolean.class)) return null;
+        try {
+            Object val = f.get(target);
+            return val instanceof Boolean ? (Boolean) val : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static View findVisibleMenuAnchor(View headerAnchor, ViewGroup menu, View badgeView) {
         if (isAnchorVisible(headerAnchor)) {
             return headerAnchor;
@@ -310,7 +421,7 @@ public final class GhostChatMenu {
             View badgeView = entry.getBadgeView();
             View headerAnchor = entry.getHeaderAnchor();
             if (badgeView == null || headerAnchor == null) return;
-            View activeAnchor = findVisibleMenuAnchor(headerAnchor, menu, badgeView);
+            View activeAnchor = resolveVisibleMenuAnchor(entry);
             boolean wantVisible = shouldDisplayBadge(entry) && activeAnchor != null;
             int targetVis = wantVisible ? View.VISIBLE : View.GONE;
             if (badgeView.getVisibility() != targetVis) {
@@ -356,7 +467,7 @@ public final class GhostChatMenu {
 
         View activeAnchor = headerAnchor == null
                 ? null
-                : findVisibleMenuAnchor(headerAnchor, menu, badgeView);
+                : resolveVisibleMenuAnchor(entry);
         boolean anchorShown = headerAnchor == null || activeAnchor != null;
         if (!shouldDisplayBadge(entry) || !anchorShown) {
             badgeView.setVisibility(View.GONE);

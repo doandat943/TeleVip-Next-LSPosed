@@ -764,10 +764,10 @@ public final class PrivacyExtrasResolver {
             }
         }
 
-        // EmulatorDetector (org.telegram.messenger.EmuDetector) — verified 19/19 APKs
+        // EmulatorDetector (org.telegram.messenger.EmuDetector) — verified 25/25 APKs
         String emuCls = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/EmuDetector;")
                 ? "Lorg/telegram/messenger/EmuDetector;"
-                : scanner.findClassByStrings(null, null, "goldfish", "ranchu", "vbox86");
+                : scanner.findClassByStrings(null, null, "fstab.nox", "init.nox.rc", "droid4x");
         if (emuCls != null) {
             ctx.addClass(ClassNames.EMULATOR_DETECTOR, emuCls);
             String detectM = MappingContext.hasZeroArgMethodNamed(scanner, emuCls, "detect")

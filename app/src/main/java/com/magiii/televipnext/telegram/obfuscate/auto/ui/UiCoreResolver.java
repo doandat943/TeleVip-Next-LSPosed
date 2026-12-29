@@ -337,6 +337,41 @@ public final class UiCoreResolver {
                 if (iconField != null) {
                     ctx.addField("SettingsActivity$SettingCell", "iconView", iconField);
                 }
+
+                String titleField = MappingContext.hasFieldNamed(scanner, settingCellDesc, "titleView")
+                        ? "titleView" : null;
+                if (titleField == null && bestSet != null) {
+                    for (DexScanner.FieldInfo f : scanner.getReadInstanceFieldsInMethod(
+                            settingCellDesc, bestSet.name, bestSet.paramDescs, settingCellDesc)) {
+                        if (!f.isStatic && ("Landroid/widget/TextView;".equals(f.typeDesc)
+                                || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;"))) {
+                            titleField = f.name;
+                            break;
+                        }
+                    }
+                }
+                if (titleField == null && factoryBindName[0] != null && factoryBindParams != null) {
+                    for (DexScanner.FieldInfo f : scanner.getReadInstanceFieldsInMethod(
+                            factoryDesc, factoryBindName[0], factoryBindParams, settingCellDesc)) {
+                        if (!f.isStatic && ("Landroid/widget/TextView;".equals(f.typeDesc)
+                                || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;"))) {
+                            titleField = f.name;
+                            break;
+                        }
+                    }
+                }
+                if (titleField == null) {
+                    for (DexScanner.FieldInfo f : cellFields) {
+                        if (!f.isStatic && ("Landroid/widget/TextView;".equals(f.typeDesc)
+                                || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;"))) {
+                            titleField = f.name;
+                            break;
+                        }
+                    }
+                }
+                if (titleField != null) {
+                    ctx.addField("SettingsActivity$SettingCell", "titleView", titleField);
+                }
             }
         }
 

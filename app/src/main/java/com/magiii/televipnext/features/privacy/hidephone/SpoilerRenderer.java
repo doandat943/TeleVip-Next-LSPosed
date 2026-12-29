@@ -234,7 +234,7 @@ final class SpoilerRenderer {
         Object spoilerSpan = createTelegramSpoilerSpan();
         if (spoilersTextViewClass != null && spoilerSpan != null) {
             if (!spoilersTextViewClass.isInstance(tv)) {
-                TextView swapped = swapWithSpoilersTextView(owner, field, tv);
+                TextView swapped = swapWithSpoilersTextView(owner, field, tv, false);
                 if (swapped != null) {
                     tv = swapped;
                 }
@@ -257,6 +257,36 @@ final class SpoilerRenderer {
         clearSettingsSpoilerToggleOnly(tv);
         applyFallbackBlur(tv, phonePart, restPart);
         installSettingsSpoilerListeners(tv, false);
+    }
+
+    static void applyCellSpoilerOrBlur(
+            Object owner, Field field, TextView tv, String phoneText) {
+        if (tv == null || phoneText == null) return;
+        ensureSpoilerReflection();
+        Object spoilerSpan = createTelegramSpoilerSpan();
+        if (spoilersTextViewClass != null && spoilerSpan != null) {
+            if (!spoilersTextViewClass.isInstance(tv)) {
+                TextView swapped = swapWithSpoilersTextView(owner, field, tv, true);
+                if (swapped != null) {
+                    tv = swapped;
+                }
+            }
+            if (spoilersTextViewClass.isInstance(tv)) {
+                clearFallbackBlur(tv);
+                SpoilerViewState state = getOrCreateState(tv);
+                state.modifiedByHidePhone = true;
+                state.spoilerActive = true;
+                state.phonePart = phoneText;
+                state.restPart = "";
+                tv.setText(buildSpoilerText(phoneText, "", spoilerSpan));
+                tv.setVisibility(View.VISIBLE);
+                tv.requestLayout();
+                tv.invalidate();
+                return;
+            }
+        }
+        clearSettingsSpoilerToggleOnly(tv);
+        applyFallbackBlur(tv, phoneText, "");
     }
 
     static void recoverSpoilerView(TextView tv) {
@@ -310,7 +340,7 @@ final class SpoilerRenderer {
     }
 
     private static TextView swapWithSpoilersTextView(
-            Object owner, Field field, TextView oldTv) {
+            Object owner, Field field, TextView oldTv, boolean preserveLayout) {
         if (spoilersTextViewCtor == null || oldTv == null || field == null || owner == null) {
             return null;
         }
@@ -326,7 +356,9 @@ final class SpoilerRenderer {
             float density = oldTv.getResources().getDisplayMetrics().density;
             int dp2 = Math.round(2f * (density > 0f ? density : 1f));
             ViewGroup.LayoutParams origLp = oldTv.getLayoutParams();
-            ViewGroup.LayoutParams lp = copyAdjustedLayoutParams(oldTv);
+            ViewGroup.LayoutParams lp = preserveLayout
+                    ? copyExactLayoutParams(origLp)
+                    : copyAdjustedLayoutParams(oldTv);
 
             TextView replacement = (TextView) spoilersTextViewCtor.newInstance(oldTv.getContext());
             replacement.setId(oldTv.getId());
@@ -338,7 +370,7 @@ final class SpoilerRenderer {
                 replacement.setTextColor(oldTv.getTextColors());
             }
             replacement.setTypeface(oldTv.getTypeface());
-            if (lp.width == ViewGroup.LayoutParams.WRAP_CONTENT) {
+            if (!preserveLayout && lp.width == ViewGroup.LayoutParams.WRAP_CONTENT) {
                 replacement.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             } else {
                 replacement.setGravity(oldTv.getGravity());
@@ -348,14 +380,17 @@ final class SpoilerRenderer {
             replacement.setSingleLine(true);
             replacement.setHorizontallyScrolling(false);
             replacement.setEllipsize(oldTv.getEllipsize());
+            int padBottom = preserveLayout
+                    ? oldTv.getPaddingBottom()
+                    : Math.max(oldTv.getPaddingBottom(), dp2);
             if (oldTv.isPaddingRelative()) {
                 replacement.setPaddingRelative(
                         oldTv.getPaddingStart(), oldTv.getPaddingTop(),
-                        oldTv.getPaddingEnd(), Math.max(oldTv.getPaddingBottom(), dp2));
+                        oldTv.getPaddingEnd(), padBottom);
             } else {
                 replacement.setPadding(
                         oldTv.getPaddingLeft(), oldTv.getPaddingTop(),
-                        oldTv.getPaddingRight(), Math.max(oldTv.getPaddingBottom(), dp2));
+                        oldTv.getPaddingRight(), padBottom);
             }
             replacement.setAlpha(oldTv.getAlpha());
             replacement.setVisibility(oldTv.getVisibility());
@@ -410,6 +445,21 @@ final class SpoilerRenderer {
             Logger.e(t);
             return null;
         }
+    }
+
+    private static ViewGroup.LayoutParams copyExactLayoutParams(ViewGroup.LayoutParams orig) {
+        if (orig instanceof FrameLayout.LayoutParams) {
+            return new FrameLayout.LayoutParams((FrameLayout.LayoutParams) orig);
+        }
+        if (orig instanceof LinearLayout.LayoutParams) {
+            return new LinearLayout.LayoutParams((LinearLayout.LayoutParams) orig);
+        }
+        if (orig instanceof ViewGroup.MarginLayoutParams) {
+            return new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) orig);
+        }
+        return orig != null
+                ? new ViewGroup.LayoutParams(orig)
+                : new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private static ViewGroup.LayoutParams copyAdjustedLayoutParams(TextView oldTv) {

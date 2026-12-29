@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ZalgoSanitizerTest {
@@ -144,5 +145,41 @@ public class ZalgoSanitizerTest {
         assertNotSame(origEnt, updated);
         assertEquals(raw.indexOf("bold"), origEnt.offset);
         assertEquals("bold", msg.message.substring(updated.offset, updated.offset + updated.length));
+    }
+
+    @Test
+    public void sanitizeNonEmptyNamePreventsDeletedAccountFallbackWhileKeepingDeletedEmpty() {
+        // Genuinely empty or null names (e.g. Deleted Account) must stay untouched.
+        assertNull(ZalgoFilterHooks.sanitizeNonEmptyName(null));
+        assertEquals("", ZalgoFilterHooks.sanitizeNonEmptyName(""));
+
+        // Invisible-only / filler / whitespace / orphan-Zalgo names must never collapse to empty.
+        String[] invisibleOnlyNames = {
+                "\u115F",
+                "\u1160",
+                "\u115F\u1160",
+                "\u034F",
+                "\uFEFF",
+                "\u0300\u0301\u0302\u0303\u0304",
+                "\u0489\u20DD\u202E",
+                "   ",
+                "\n\t ",
+                " \u115F\u034F\uFEFF "
+        };
+        for (String name : invisibleOnlyNames) {
+            String sanitized = ZalgoFilterHooks.sanitizeNonEmptyName(name);
+            assertEquals("Expected Braille blank fallback for invisible name", "\u2800", sanitized);
+            assertFalse("Fallback must survive trim()", sanitized.trim().isEmpty());
+            assertFalse("Fallback must be idempotent under ZalgoSanitizer",
+                    ZalgoSanitizer.needsSanitization(sanitized, true));
+        }
+
+        // Fallback itself stays stable and normal Zalgo+text names still strip Zalgo cleanly.
+        assertEquals("\u2800", ZalgoFilterHooks.sanitizeNonEmptyName("\u2800"));
+        assertEquals("Alice", ZalgoFilterHooks.sanitizeNonEmptyName("Alice"));
+        assertEquals("A\u0300\u0301lice",
+                ZalgoFilterHooks.sanitizeNonEmptyName("A\u0300\u0301\u0302\u0303\u0304lice"));
+        assertEquals("Даня", ZalgoFilterHooks.sanitizeNonEmptyName("Д\u0489а\u0489н\u0489я\u0489"));
+        assertEquals("Line1 Line2", ZalgoFilterHooks.sanitizeNonEmptyName("Line1\n\u115FLine2"));
     }
 }

@@ -39,8 +39,9 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
- * Hides or spoilers the signed-in user's own phone number across SettingsActivity
- * and ProfileActivity (updateRowsIds / TextDetailCell) without mutating TLRPC$User#phone.
+ * Hides, spoilers, or replaces the signed-in user's own phone number across SettingsActivity,
+ * UserInfoActivity (Telegram 13.4+ account settings), ProfileActivity (updateRowsIds /
+ * TextDetailCell), and VALIDATE_PHONE_NUMBER suggestion banners without mutating TLRPC$User#phone.
  */
 public class HidePhone {
 
@@ -75,7 +76,13 @@ public class HidePhone {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> PROFILE_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> USER_INFO_ADAPTERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> SETTINGS_ADAPTERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Optional<Field>> TEXT_DETAIL_TEXT_VIEW_FIELDS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Optional<Field>> SETTING_CELL_TITLE_FIELDS =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> SETTINGS_SUBTITLE_FALLBACK_FIELDS =
             new ConcurrentHashMap<>();
@@ -147,6 +154,9 @@ public class HidePhone {
                 if (!loaded) {
                     loaded = true;
                     hookSettingsHeader();
+                    hookSettingsValidatePhoneBanner();
+                    hookUserInfoActivity();
+                    hookSettingCellBindView();
                     hookProfilePhoneRow();
                     hookProfilePhoneCell();
                 }
@@ -166,7 +176,16 @@ public class HidePhone {
         synchronized (PROFILE_ACTIVITIES) {
             hasProfiles = hasProfiles || !PROFILE_ACTIVITIES.isEmpty();
         }
-        if (!hasSettings && !hasProfiles) {
+        boolean hasAdapters;
+        synchronized (USER_INFO_ADAPTERS) {
+            hasAdapters = !USER_INFO_ADAPTERS.isEmpty();
+        }
+        if (!hasAdapters) {
+            synchronized (SETTINGS_ADAPTERS) {
+                hasAdapters = !SETTINGS_ADAPTERS.isEmpty();
+            }
+        }
+        if (!hasSettings && !hasProfiles && !hasAdapters) {
             return;
         }
 
@@ -250,7 +269,53 @@ public class HidePhone {
                     }
                 }
             }
+            refreshTrackedUniversalAdapters(USER_INFO_ADAPTERS);
+            refreshTrackedUniversalAdapters(SETTINGS_ADAPTERS);
         });
+    }
+
+    private static void refreshTrackedUniversalAdapters(Map<Object, Boolean> registry) {
+        List<Object> snapshot;
+        synchronized (registry) {
+            if (registry.isEmpty()) return;
+            snapshot = new ArrayList<>(registry.keySet());
+        }
+        for (Object adapter : snapshot) {
+            if (adapter == null) continue;
+            try {
+                Method upd = findUniversalAdapterUpdateMethod(adapter.getClass());
+                if (upd != null) {
+                    upd.setAccessible(true);
+                    upd.invoke(adapter, false);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    static Method findUniversalAdapterUpdateMethod(Class<?> adapterClass) {
+        if (adapterClass == null) return null;
+        String mapped = Obfuscate.getMethodName("UniversalAdapter", "update");
+        if (!TextUtils.isEmpty(mapped)) {
+            Method m = ReflectHelper.findMethodInHierarchy(adapterClass, mapped, boolean.class);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        if (!"update".equals(mapped)) {
+            Method m = ReflectHelper.findMethodInHierarchy(adapterClass, "update", boolean.class);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        for (Method m : adapterClass.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class
+                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
+                return m;
+            }
+        }
+        return null;
     }
 
     private static void notifyAdapterDataSetChanged(Object adapter) {
@@ -480,6 +545,387 @@ public class HidePhone {
             settingsNativeHidePhoneSearched = true;
         }
         return settingsNativeHidePhoneField;
+    }
+
+    interface PhonePredicate {
+        boolean isOwnPhone(CharSequence text);
+    }
+
+    interface PhoneSpanFinder {
+        int[] findOwnPhoneSpan(CharSequence text);
+    }
+
+    private static void hookUserInfoActivity() {
+        try {
+            Class<?> userInfoCls = ClassLoad.getClass(ClassNames.USER_INFO_ACTIVITY, Utils.classLoader, false);
+            if (userInfoCls == null) return;
+            String mappedFill = Obfuscate.getMethodName("UserInfoActivity", "fillItems");
+            Method fillMethod = findUserInfoFillItemsMethod(userInfoCls, mappedFill);
+            if (fillMethod == null) return;
+
+            HMethod.hookMethod(fillMethod, new BaseMethodHook() {
+                @Override
+                @SuppressWarnings("unchecked")
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.hasThrowable() || param.args == null || param.args.length < 2) return;
+                    Object adapter = param.args[1];
+                    if (adapter != null) {
+                        USER_INFO_ADAPTERS.put(adapter, Boolean.TRUE);
+                    }
+                    int mode = getMode();
+                    if (mode == MODE_OFF || !(param.args[0] instanceof List)) return;
+                    List<Object> items = (List<Object>) param.args[0];
+                    if (items.isEmpty()) return;
+                    Class<?> uItemCls = resolveUItemClass(items);
+                    if (uItemCls == null) return;
+                    Field textField = findFieldWithFallback(uItemCls, "UItem", "text", "text");
+                    if (textField == null) return;
+                    applyUserInfoItems(items, mode, getCustomPhone(), textField,
+                            AccountPhoneMatcher::isCurrentUserPhone);
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static Method findUserInfoFillItemsMethod(Class<?> userInfoCls, String mappedName) {
+        if (userInfoCls == null) return null;
+        if (mappedName != null && !mappedName.isEmpty()) {
+            for (Method m : userInfoCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                if (!mappedName.equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 2 && pt[0] == ArrayList.class && !pt[1].isPrimitive()) {
+                    return m;
+                }
+            }
+        }
+        Method unique = null;
+        int matchCount = 0;
+        for (Method m : userInfoCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 2 && pt[0] == ArrayList.class && !pt[1].isPrimitive()) {
+                if ("fillItems".equals(m.getName())) {
+                    return m;
+                }
+                unique = m;
+                matchCount++;
+            }
+        }
+        return matchCount == 1 ? unique : null;
+    }
+
+    static boolean applyUserInfoItems(
+            List<Object> items,
+            int mode,
+            String customPhone,
+            Field textField,
+            PhonePredicate phonePredicate) {
+        if (items == null || items.isEmpty() || mode == MODE_OFF || mode == MODE_SPOILER
+                || textField == null || phonePredicate == null) {
+            return false;
+        }
+        boolean modified = false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Object item = items.get(i);
+            if (item == null || !textField.getDeclaringClass().isInstance(item)) continue;
+            CharSequence text = readCharSequenceField(item, textField);
+            if (text == null || !phonePredicate.isOwnPhone(text)) continue;
+            if (mode == MODE_HIDE) {
+                items.remove(i);
+                modified = true;
+            } else if (mode == MODE_CUSTOM) {
+                try {
+                    textField.set(item, resolveCustomDisplayPhone(customPhone));
+                    modified = true;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return modified;
+    }
+
+    private static void hookSettingCellBindView() {
+        try {
+            Class<?> factoryCls = ReflectHelper.findClassIfExists(
+                    Obfuscate.getClassName("org.telegram.ui.SettingsActivity$SettingCell$Factory"),
+                    Utils.classLoader);
+            if (factoryCls == null) return;
+            String mappedBind = Obfuscate.getMethodName("SettingsActivity$SettingCell$Factory", "bindView");
+            List<Method> bindMethods = findSettingCellBindViewMethods(factoryCls, mappedBind);
+            if (bindMethods.isEmpty()) return;
+
+            BaseMethodHook hook = new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.hasThrowable() || param.args == null || param.args.length < 2) return;
+                    if (!(param.args[0] instanceof View) || param.args[1] == null) return;
+                    applySettingCellBind(param.args[0], param.args[1]);
+                }
+            };
+            for (Method m : bindMethods) {
+                HMethod.hookMethod(m, hook);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static List<Method> findSettingCellBindViewMethods(Class<?> factoryCls, String mappedName) {
+        List<Method> out = new ArrayList<>();
+        if (factoryCls == null) return out;
+        for (Method m : factoryCls.getDeclaredMethods()) {
+            if (m.isBridge() || m.isSynthetic() || Modifier.isStatic(m.getModifiers())
+                    || m.getReturnType() != void.class) {
+                continue;
+            }
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 3 || pt[0] != View.class || pt[2] != boolean.class) continue;
+            if ((mappedName != null && !mappedName.isEmpty() && mappedName.equals(m.getName()))
+                    || "bindView".equals(m.getName())) {
+                out.add(m);
+            }
+        }
+        if (!out.isEmpty()) return out;
+        for (Method m : factoryCls.getDeclaredMethods()) {
+            if (m.isBridge() || m.isSynthetic() || Modifier.isStatic(m.getModifiers())
+                    || m.getReturnType() != void.class) {
+                continue;
+            }
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length >= 3 && pt[0] == View.class && pt[2] == boolean.class) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    private static void applySettingCellBind(Object cell, Object uItem) {
+        try {
+            Field uTextField = findFieldWithFallback(uItem.getClass(), "UItem", "text", "text");
+            CharSequence uItemText = uTextField != null ? readCharSequenceField(uItem, uTextField) : null;
+            Field titleField = resolveSettingCellTitleViewField(cell, uItemText);
+            TextView titleView = readSettingsSubtitleView(cell, titleField);
+            if (titleView == null) return;
+
+            CharSequence rawCs = titleView.getText();
+            CharSequence checkCs = !TextUtils.isEmpty(uItemText) ? uItemText : rawCs;
+            int mode = getMode();
+            if (mode == MODE_OFF || !AccountPhoneMatcher.isCurrentUserPhone(checkCs)) {
+                if (SpoilerRenderer.isModifiedByHidePhone(titleView)) {
+                    SpoilerRenderer.clearAllAndRestoreIfSwapped(
+                            cell, titleField, titleView, rawCs != null ? rawCs.toString() : "");
+                }
+                return;
+            }
+
+            if (mode == MODE_HIDE) {
+                TextView target = SpoilerRenderer.clearAllAndRestoreIfSwapped(cell, titleField, titleView, null);
+                SpoilerRenderer.markModifiedByHidePhone(target);
+                target.setText("");
+                return;
+            }
+
+            if (mode == MODE_CUSTOM) {
+                TextView target = SpoilerRenderer.clearAllAndRestoreIfSwapped(cell, titleField, titleView, null);
+                SpoilerRenderer.markModifiedByHidePhone(target);
+                target.setText(resolveCustomDisplayPhone(getCustomPhone()));
+                return;
+            }
+
+            // MODE_SPOILER
+            SpoilerRenderer.applyCellSpoilerOrBlur(cell, titleField, titleView, checkCs.toString());
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static Field resolveSettingCellTitleViewField(Object cell, CharSequence expectedText) {
+        if (cell == null) return null;
+        Class<?> cls = cell.getClass();
+        Optional<Field> cached = SETTING_CELL_TITLE_FIELDS.get(cls);
+        if (cached != null) {
+            return cached.orElse(null);
+        }
+        Field mapped = findFieldWithFallback(cls, "SettingsActivity$SettingCell", "titleView", "titleView");
+        if (mapped != null && TextView.class.isAssignableFrom(mapped.getType())) {
+            SETTING_CELL_TITLE_FIELDS.putIfAbsent(cls, Optional.of(mapped));
+            return mapped;
+        }
+        if (expectedText != null && expectedText.length() > 0) {
+            String expected = expectedText.toString();
+            Field matched = findMatchingInstanceField(cell, TextView.class, null, (f, val) -> {
+                CharSequence tvText = ((TextView) val).getText();
+                return tvText != null && expected.equals(tvText.toString());
+            });
+            if (matched != null) {
+                SETTING_CELL_TITLE_FIELDS.putIfAbsent(cls, Optional.of(matched));
+                return matched;
+            }
+            return null;
+        }
+        Field firstTv = findMatchingInstanceField(cell, TextView.class, null, (f, val) -> true);
+        if (firstTv != null) {
+            SETTING_CELL_TITLE_FIELDS.putIfAbsent(cls, Optional.of(firstTv));
+        }
+        return firstTv;
+    }
+
+    private static void hookSettingsValidatePhoneBanner() {
+        try {
+            Class<?> settingsCls = ClassLoad.getClass(ClassNames.SETTINGS_ACTIVITY, Utils.classLoader, false);
+            Class<?> fillLambdaCls = ReflectHelper.findClassIfExists(
+                    Obfuscate.getClassName("org.telegram.ui.SettingsActivity$FillItemsLambda"),
+                    Utils.classLoader);
+            Class<?> targetCls = fillLambdaCls != null ? fillLambdaCls : settingsCls;
+            if (targetCls == null) return;
+            String fillName = fillLambdaCls != null
+                    ? Obfuscate.getMethodName("SettingsActivity$FillItemsLambda", "fillItems")
+                    : Obfuscate.getMethodName("SettingsActivity", "fillItems");
+            if (TextUtils.isEmpty(fillName)) return;
+
+            for (Method m : targetCls.getDeclaredMethods()) {
+                if (!fillName.equals(m.getName())) continue;
+                boolean takesArrayList = false;
+                for (Class<?> pt : m.getParameterTypes()) {
+                    if (pt == ArrayList.class) {
+                        takesArrayList = true;
+                        break;
+                    }
+                }
+                if (!takesArrayList) continue;
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    @SuppressWarnings("unchecked")
+                    protected void afterMethod(MethodHookParam param) {
+                        if (param.hasThrowable() || param.args == null) return;
+                        List<Object> items = null;
+                        Object adapter = null;
+                        for (Object arg : param.args) {
+                            if (arg instanceof ArrayList && items == null) {
+                                items = (List<Object>) arg;
+                            } else if (arg != null && (settingsCls == null || !settingsCls.isInstance(arg))
+                                    && adapter == null) {
+                                adapter = arg;
+                            }
+                        }
+                        if (adapter != null) {
+                            SETTINGS_ADAPTERS.put(adapter, Boolean.TRUE);
+                        }
+                        int mode = getMode();
+                        if (mode == MODE_OFF || items == null || items.isEmpty()) return;
+                        Class<?> uItemCls = resolveUItemClass(items);
+                        if (uItemCls == null) return;
+                        Field idField = findFieldWithFallback(uItemCls, "UItem", "id", "id");
+                        Field textField = findFieldWithFallback(uItemCls, "UItem", "text", "text");
+                        Field subtextField = findFieldWithFallback(uItemCls, "UItem", "subtext", "subtext");
+                        if (textField == null) return;
+                        applySettingsBannerItems(items, mode, getCustomPhone(), idField, textField, subtextField,
+                                AccountPhoneMatcher::findCurrentUserPhoneSpan);
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static boolean applySettingsBannerItems(
+            List<Object> items,
+            int mode,
+            String customPhone,
+            Field idField,
+            Field textField,
+            Field subtextField,
+            PhoneSpanFinder spanFinder) {
+        if (items == null || items.isEmpty() || mode == MODE_OFF
+                || textField == null || spanFinder == null) {
+            return false;
+        }
+        boolean modified = false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Object item = items.get(i);
+            if (item == null || !textField.getDeclaringClass().isInstance(item)) continue;
+            CharSequence text = readCharSequenceField(item, textField);
+            if (text == null || text.length() == 0) continue;
+            int[] span = spanFinder.findOwnPhoneSpan(text);
+            if (span == null) continue;
+            if (mode == MODE_HIDE) {
+                items.remove(i);
+                if (i < items.size() && isEmptyShadowUItem(items.get(i), idField, textField, subtextField)) {
+                    items.remove(i);
+                }
+                modified = true;
+            } else if (mode == MODE_CUSTOM) {
+                String updated = replacePhoneSpan(text, span, resolveCustomDisplayPhone(customPhone));
+                try {
+                    textField.set(item, updated);
+                    modified = true;
+                } catch (Throwable ignored) {}
+            } else if (mode == MODE_SPOILER) {
+                String masked = AccountPhoneMatcher.maskPhonePreservingFormat(
+                        text.subSequence(span[0], span[1]));
+                String updated = replacePhoneSpan(text, span, masked);
+                try {
+                    textField.set(item, updated);
+                    modified = true;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return modified;
+    }
+
+    static String replacePhoneSpan(CharSequence text, int[] span, String replacement) {
+        if (text == null || span == null || span.length < 2) {
+            return text != null ? text.toString() : "";
+        }
+        int start = Math.max(0, Math.min(span[0], text.length()));
+        int end = Math.max(start, Math.min(span[1], text.length()));
+        String safeRep = replacement != null ? replacement : "";
+        return text.subSequence(0, start).toString() + safeRep + text.subSequence(end, text.length()).toString();
+    }
+
+    private static boolean isEmptyShadowUItem(
+            Object item, Field idField, Field textField, Field subtextField) {
+        if (item == null) return false;
+        if (textField != null && readCharSequenceField(item, textField) != null) return false;
+        if (subtextField != null && readCharSequenceField(item, subtextField) != null) return false;
+        if (idField != null) {
+            try {
+                if (idField.getInt(item) != 0) return false;
+            } catch (Throwable ignored) {}
+        }
+        for (Class<?> c = item.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!View.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    if (f.get(item) != null) return false;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return true;
+    }
+
+    private static Class<?> resolveUItemClass(List<Object> items) {
+        Class<?> mapped = ClassLoad.getClass(ClassNames.UITEM, Utils.classLoader, false);
+        if (mapped != null) return mapped;
+        for (Object item : items) {
+            if (item != null) return item.getClass();
+        }
+        return null;
+    }
+
+    private static CharSequence readCharSequenceField(Object obj, Field field) {
+        if (obj == null || field == null) return null;
+        try {
+            Object val = field.get(obj);
+            return val instanceof CharSequence ? (CharSequence) val : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static void hookProfilePhoneRow() {

@@ -132,6 +132,106 @@ final class AccountPhoneMatcher {
         return getCachedAccountPhoneDigits().contains(candDigits);
     }
 
+    static int[] findCurrentUserPhoneSpan(CharSequence text) {
+        if (!hasAtLeastDigits(text, MIN_PHONE_DIGITS)) return null;
+        return findPhoneSpan(text, getCachedAccountPhoneDigits());
+    }
+
+    static int[] findPhoneSpan(CharSequence text, Set<String> targetDigitStrings) {
+        if (text == null || text.length() < MIN_PHONE_DIGITS
+                || targetDigitStrings == null || targetDigitStrings.isEmpty()) {
+            return null;
+        }
+        int len = text.length();
+        int[] digitPos = new int[len];
+        char[] digitChars = new char[len];
+        int digitCount = 0;
+        for (int i = 0; i < len; i++) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                digitPos[digitCount] = i;
+                digitChars[digitCount] = c;
+                digitCount++;
+            }
+        }
+        if (digitCount < MIN_PHONE_DIGITS) return null;
+        String allDigits = new String(digitChars, 0, digitCount);
+
+        java.util.List<String> sortedTargets = new java.util.ArrayList<>(targetDigitStrings);
+        sortedTargets.sort((a, b) -> Integer.compare(
+                b != null ? b.length() : 0, a != null ? a.length() : 0));
+
+        for (String target : sortedTargets) {
+            if (target == null || target.length() < MIN_PHONE_DIGITS) continue;
+            int searchFrom = 0;
+            while (searchFrom <= digitCount - target.length()) {
+                int dStart = allDigits.indexOf(target, searchFrom);
+                if (dStart < 0) break;
+                int dEnd = dStart + target.length();
+                int cStart = digitPos[dStart];
+                int cEnd = digitPos[dEnd - 1] + 1;
+                if (isIsolatedPhoneSpan(text, cStart, cEnd)) {
+                    int expandedStart = expandLeadingPlus(text, cStart);
+                    return new int[]{expandedStart, cEnd};
+                }
+                searchFrom = dStart + 1;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIsolatedPhoneSpan(CharSequence text, int cStart, int cEnd) {
+        if (cStart > 0 && isAsciiDigit(text.charAt(cStart - 1))) {
+            return false;
+        }
+        if (cEnd < text.length() && isAsciiDigit(text.charAt(cEnd))) {
+            return false;
+        }
+        for (int i = cStart; i < cEnd; i++) {
+            char c = text.charAt(i);
+            if (!isAsciiDigit(c) && !isPhoneSeparatorChar(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int expandLeadingPlus(CharSequence text, int cStart) {
+        int idx = cStart - 1;
+        while (idx >= 0 && (text.charAt(idx) == '(' || isBidiFormatChar(text.charAt(idx)))) {
+            idx--;
+        }
+        if (idx >= 0 && text.charAt(idx) == '+') {
+            return idx;
+        }
+        return cStart;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isPhoneSeparatorChar(char c) {
+        return c == ' ' || c == '-' || c == '(' || c == ')' || c == '.'
+                || c == '\u00A0' || c == '\u202F' || c == '\u2009' || c == '\u2011'
+                || isBidiFormatChar(c);
+    }
+
+    private static boolean isBidiFormatChar(char c) {
+        return c == '\u200E' || c == '\u200F' || c == '\u202A' || c == '\u202C'
+                || c == '\u2066' || c == '\u2067' || c == '\u2068' || c == '\u2069';
+    }
+
+    static String maskPhonePreservingFormat(CharSequence phone) {
+        if (phone == null || phone.length() == 0) return "";
+        StringBuilder sb = new StringBuilder(phone.length());
+        for (int i = 0; i < phone.length(); i++) {
+            char c = phone.charAt(i);
+            sb.append(isAsciiDigit(c) ? '\u2022' : c);
+        }
+        return sb.toString();
+    }
+
     static boolean isPhoneForUser(String phonePart, Object userObj) {
         if (TextUtils.isEmpty(phonePart)) return false;
         if (phonePart.length() < MIN_PHONE_DIGITS || !hasAtLeastDigits(phonePart, MIN_PHONE_DIGITS)) return false;

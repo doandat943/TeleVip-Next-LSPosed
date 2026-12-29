@@ -44,6 +44,7 @@ import java.util.List;
  */
 public final class ZalgoFilterHooks {
 
+    private static final String INVISIBLE_NAME_FALLBACK = "\u2800";
     private static volatile boolean initialized = false;
     private static final int CLEAN_CACHE_MAX = 256;
     private static final int CLEAN_CACHE_MAX_LEN = 256;
@@ -67,6 +68,27 @@ public final class ZalgoFilterHooks {
         for (int i = 0; i < MSG_STRIPES.length; i++) {
             MSG_STRIPES[i] = new Object();
         }
+    }
+
+    static String sanitizeNonEmptyName(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return raw;
+        }
+        String cleaned = ZalgoSanitizer.sanitizeSingleLine(raw);
+        if (cleaned == null || isTrimEmpty(cleaned)) {
+            return INVISIBLE_NAME_FALLBACK;
+        }
+        return cleaned;
+    }
+
+    private static boolean isTrimEmpty(String s) {
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            if (s.charAt(i) > ' ') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isCachedCleanOrNeedsSanitize(String s, boolean singleLine) {
@@ -165,8 +187,9 @@ public final class ZalgoFilterHooks {
                     Object res = param.getResult();
                     if (!(res instanceof String)) return;
                     String raw = (String) res;
-                    if (!isCachedCleanOrNeedsSanitize(raw, true)) return;
-                    String cleaned = ZalgoSanitizer.sanitizeSingleLine(raw);
+                    if (raw.isEmpty()) return;
+                    if (!isCachedCleanOrNeedsSanitize(raw, true) && !isTrimEmpty(raw)) return;
+                    String cleaned = sanitizeNonEmptyName(raw);
                     if (cleaned != raw) {
                         param.setResult(cleaned);
                     }
@@ -223,8 +246,9 @@ public final class ZalgoFilterHooks {
                     Object res = param.getResult();
                     if (!(res instanceof String)) return;
                     String raw = (String) res;
-                    if (!isCachedCleanOrNeedsSanitize(raw, true)) return;
-                    String cleaned = ZalgoSanitizer.sanitizeSingleLine(raw);
+                    if (raw.isEmpty()) return;
+                    if (!isCachedCleanOrNeedsSanitize(raw, true) && !isTrimEmpty(raw)) return;
+                    String cleaned = sanitizeNonEmptyName(raw);
                     if (cleaned != raw) {
                         param.setResult(cleaned);
                     }

@@ -17,8 +17,47 @@ public final class HidePhoneResolver {
     public static void resolveHidePhoneTargets(MappingContext ctx, DexScanner scanner) {
         String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         resolveSettingsActivityHidePhone(ctx, scanner, userDesc);
+        resolveUserInfoActivityHidePhone(ctx, scanner);
         resolveSpoilersTextViewAndCell(ctx, scanner);
         resolveTextStyleSpan(ctx, scanner);
+    }
+
+    private static void resolveUserInfoActivityHidePhone(MappingContext ctx, DexScanner scanner) {
+        String userInfoDesc = "Lorg/telegram/ui/UserInfoActivity;";
+        if (!MappingContext.hasClass(scanner, userInfoDesc)) {
+            return;
+        }
+        ctx.addClass(ClassNames.USER_INFO_ACTIVITY, userInfoDesc);
+
+        String uaDesc = ctx.classMap.containsKey(ClassNames.UNIVERSAL_ADAPTER)
+                ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.UNIVERSAL_ADAPTER))
+                : null;
+        DexScanner.MethodInfo bestFill = findUserInfoFillItems(scanner, userInfoDesc, uaDesc);
+        if (bestFill == null && uaDesc != null) {
+            bestFill = findUserInfoFillItems(scanner, userInfoDesc, null);
+        }
+        if (bestFill != null) {
+            ctx.addMethod("UserInfoActivity", "fillItems", bestFill.name);
+        }
+    }
+
+    private static DexScanner.MethodInfo findUserInfoFillItems(
+            DexScanner scanner, String userInfoDesc, String requiredAdapterDesc) {
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(userInfoDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+            if (!"Ljava/util/ArrayList;".equals(m.paramDescs[0])) continue;
+            String p1 = m.paramDescs[1];
+            if (p1 == null || !p1.startsWith("L")) continue;
+            if (requiredAdapterDesc != null && !requiredAdapterDesc.equals(p1)) continue;
+            if ("fillItems".equals(m.name)) {
+                return m;
+            }
+            if (m.getInsnsSize() >= 200 && (best == null || m.getInsnsSize() > best.getInsnsSize())) {
+                best = m;
+            }
+        }
+        return best;
     }
 
     private static void resolveSettingsActivityHidePhone(
