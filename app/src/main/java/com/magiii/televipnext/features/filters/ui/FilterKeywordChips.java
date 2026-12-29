@@ -260,6 +260,18 @@ public final class FilterKeywordChips {
             if (onChanged != null) onChanged.run();
         }
 
+        void loadIntoInput(String raw) {
+            String tok = raw != null ? raw.trim() : "";
+            if (tok.isEmpty()) return;
+            suppressWatcher = true;
+            inputEt.setText(tok);
+            inputEt.setSelection(tok.length());
+            suppressWatcher = false;
+            clearBtn.setVisibility(View.VISIBLE);
+            inputEt.requestFocus();
+            if (onChanged != null) onChanged.run();
+        }
+
         void toggleBlockToken(String raw) {
             String trimmed = raw != null ? raw.trim() : "";
             if (trimmed.isEmpty()) return;
@@ -270,20 +282,6 @@ public final class FilterKeywordChips {
             }
             removeIgnoreCase(whiteTokens, trimmed);
             blockTokens.add(trimmed);
-            rebuildChips();
-            if (onChanged != null) onChanged.run();
-        }
-
-        void toggleWhitelistToken(String raw) {
-            String trimmed = raw != null ? raw.trim() : "";
-            if (trimmed.isEmpty()) return;
-            if (removeIgnoreCase(whiteTokens, trimmed)) {
-                rebuildChips();
-                if (onChanged != null) onChanged.run();
-                return;
-            }
-            removeIgnoreCase(blockTokens, trimmed);
-            whiteTokens.add(trimmed);
             rebuildChips();
             if (onChanged != null) onChanged.run();
         }

@@ -87,4 +87,30 @@ public class UiSheetSchemaTest {
         assertFalse(spec.stealth);
         assertTrue(spec.options.isEmpty());
     }
+
+    @Test
+    public void chipsAutoEnableOnZeroFlagSkipsNoOpDefaultSelectionAndCustomViewDoesNotPolluteSpec() {
+        assertFalse(UiSheetSchema.shouldAutoEnableMasterOnChip(false, 0));
+        assertTrue(UiSheetSchema.shouldAutoEnableMasterOnChip(false, 1));
+        assertTrue(UiSheetSchema.shouldAutoEnableMasterOnChip(false, 2));
+        assertTrue(UiSheetSchema.shouldAutoEnableMasterOnChip(true, 0));
+
+        UiSheetSchema<SampleState> schema = UiSheetSchema
+                .<SampleState>row(Keys.Playback, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
+                .card(Keys.PlaybackVideoSection, 0xFF0EA5E9, 0, c -> c
+                        .chips("DefaultVideoQuality", Keys.PlaybackDefaultVideoQuality,
+                                Keys.PlaybackDefaultVideoQualityHint,
+                                () -> "hint",
+                                () -> new String[]{"Auto", "Highest", "Original"},
+                                s -> 0,
+                                (s, idx) -> {},
+                                null,
+                                true,
+                                false)
+                        .customView((ui, card) -> {}))
+                .build();
+        UiSheetSpec spec = schema.toSpec();
+        assertEquals(1, spec.options.size());
+        assertEquals("DefaultVideoQuality", spec.options.get(0).id);
+    }
 }

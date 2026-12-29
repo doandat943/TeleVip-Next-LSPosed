@@ -628,4 +628,84 @@ public class ConfigItemNativeOverrideTest {
         assertNotNull(fwdDate.nativeConfigBinding);
         assertEquals("CP_ForwardMsgDate", fwdDate.nativeConfigBinding.prefKey);
     }
+
+    @Test
+    public void defaultVideoQualityRegistersAllElevenClientsWithNativeSetting() {
+        ClientManager.Client[] supported = {
+                ClientManager.Client.Nagram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.Hihigram,
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.ExteraGram,
+                ClientManager.Client.AyuGram,
+                ClientManager.Client.Nekogram,
+                ClientManager.Client.Momogram,
+                ClientManager.Client.EntinyGram,
+                ClientManager.Client.Turrit,
+                ClientManager.Client.TelegramPlus
+        };
+        for (ClientManager.Client c : supported) {
+            NativeFeatureTarget t = NativeFeatureRegistry.resolve(c, Keys.PlaybackDefaultVideoQuality);
+            assertNotNull("Expected native video quality target for " + c, t);
+            assertTrue("Expected jumpable target for " + c, t.isJumpable());
+            assertNotNull("Expected sectionHint for " + c, t.sectionHint);
+            assertFalse("Expected non-blank sectionHint for " + c, t.sectionHint.trim().isEmpty());
+        }
+
+        // Spot-check exact verified destinations
+        NativeFeatureTarget nagram = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Nagram, Keys.PlaybackDefaultVideoQuality);
+        assertEquals("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nagram.targetClassName);
+        assertEquals("DefaultHlsVideoQuality", nagram.nativeScrollKey);
+
+        NativeFeatureTarget extera = NativeFeatureRegistry.resolve(
+                ClientManager.Client.ExteraGram, Keys.PlaybackDefaultVideoQuality);
+        assertEquals(NativeFeatureTarget.LaunchMode.EXTERA_REGISTRY, extera.launchMode);
+        assertEquals("preferOriginalQuality", extera.nativeScrollKey);
+        assertEquals("com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity",
+                extera.fallbackTarget.targetClassName);
+
+        NativeFeatureTarget neko = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Nekogram, Keys.PlaybackDefaultVideoQuality);
+        assertEquals("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", neko.targetClassName);
+        assertEquals("preferOriginalQuality", neko.nativeScrollKey);
+
+        NativeFeatureTarget momo = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Momogram, Keys.PlaybackDefaultVideoQuality);
+        assertEquals("moe.hx030.momogram.settings.MomoChatSettingsActivity", momo.targetClassName);
+        assertEquals("ChooseBestVideoQualityByDefault", momo.nativeScrollKey);
+
+        NativeFeatureTarget entiny = NativeFeatureRegistry.resolve(
+                ClientManager.Client.EntinyGram, Keys.PlaybackDefaultVideoQuality);
+        assertEquals(NativeFeatureTarget.LaunchMode.ENTINY_REGISTRY, entiny.launchMode);
+        assertEquals("play-original-video", entiny.nativeScrollKey);
+
+        NativeFeatureTarget turrit = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Turrit, Keys.PlaybackDefaultVideoQuality);
+        assertEquals("org.telegram.ui.QualitySettingsActivity", turrit.targetClassName);
+
+        NativeFeatureTarget plus = NativeFeatureRegistry.resolve(
+                ClientManager.Client.TelegramPlus, Keys.PlaybackDefaultVideoQuality);
+        assertEquals("org.telegram.plus.PlusSettingsActivity", plus.targetClassName);
+        assertEquals("originalVideoQualityByDef", plus.nativeConfigBinding.prefKey);
+
+        // Clients without native HLS video quality setting return null
+        ClientManager.Client[] unsupported = {
+                ClientManager.Client.Telegram,
+                ClientManager.Client.TelegramBeta,
+                ClientManager.Client.TelegramWeb,
+                ClientManager.Client.Cherrygram,
+                ClientManager.Client.forkgram,
+                ClientManager.Client.Nullgram,
+                ClientManager.Client.Nicegram,
+                ClientManager.Client.iMe,
+                ClientManager.Client.Telegraph,
+                ClientManager.Client.Mercurygram,
+                ClientManager.Client.XPlus
+        };
+        for (ClientManager.Client c : unsupported) {
+            assertNull("Unexpected native video quality target for " + c,
+                    NativeFeatureRegistry.resolve(c, Keys.PlaybackDefaultVideoQuality));
+        }
+    }
 }

@@ -237,6 +237,7 @@ public class Keys {
     public static final String PeerBadgeCloseFriend = "PeerBadgeCloseFriend";
     public static final String PeerBadgeCloseFriendShort = "PeerBadgeCloseFriendShort";
     public static final String PeerBadgePaidMessages = "PeerBadgePaidMessages";
+    public static final String PeerBadgePaidMessagesPerMsg = "PeerBadgePaidMessagesPerMsg";
     public static final String PeerBadgePaidMessagesShort = "PeerBadgePaidMessagesShort";
     public static final String PeerBadgePremiumRequired = "PeerBadgePremiumRequired";
     public static final String PeerBadgePremiumRequiredShort = "PeerBadgePremiumRequiredShort";

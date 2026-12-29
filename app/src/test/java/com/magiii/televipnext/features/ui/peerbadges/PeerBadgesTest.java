@@ -1082,4 +1082,36 @@ public class PeerBadgesTest {
             ObfuscationManager.setCurrentForTest(prevData);
         }
     }
+
+    @Test
+    public void paidMessagesBadgeFormatsPerMessageLabelAndKeepsStarAmberStyle() {
+        PeerSnapshot snap = new PeerSnapshot();
+        snap.paidStars = 9700L;
+        List<ResolvedBadge> pills = PeerBadgeResolver.resolveProfilePills(allEnabled(), snap);
+        assertEquals(1, pills.size());
+        ResolvedBadge paid = pills.get(0);
+        assertEquals(PeerBadgeKind.PAID_MESSAGES, paid.kind);
+        assertEquals(Glyph.STAR, paid.glyph);
+        assertEquals(0xFFF59E0B, paid.color);
+        assertEquals("9.7K", paid.dynamicLabel);
+
+        assertEquals("9.7K/msg", PeerBadgeResolver.resolveDisplayLabel(
+                paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%s/msg" : k));
+        assertEquals("9.7K/tin", PeerBadgeResolver.resolveDisplayLabel(
+                paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%s/tin" : k));
+        assertEquals("9.7K/条", PeerBadgeResolver.resolveDisplayLabel(
+                paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%s/条" : k));
+        assertEquals("9.7K/сообщ.", PeerBadgeResolver.resolveDisplayLabel(
+                paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%s/сообщ." : k));
+
+        // Preview formatter uses the same localized template
+        assertEquals("25/msg", PeerBadgeResolver.formatPaidMessagesLabel(
+                "25", k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%s/msg" : k));
+
+        // Safe fallbacks when translator is uninitialized, null, or returns an invalid format
+        assertEquals("9.7K", PeerBadgeResolver.resolveDisplayLabel(paid, k -> k));
+        assertEquals("9.7K", PeerBadgeResolver.resolveDisplayLabel(paid, null));
+        assertEquals("9.7K", PeerBadgeResolver.resolveDisplayLabel(
+                paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%d/msg" : k));
+    }
 }

@@ -306,6 +306,9 @@ public final class PeerBadgeResolver {
     public static String resolveDisplayLabel(ResolvedBadge badge, LabelProvider labels) {
         if (badge == null) return "";
         if (badge.dynamicLabel != null && !badge.dynamicLabel.isEmpty()) {
+            if (badge.kind == PeerBadgeKind.PAID_MESSAGES) {
+                return formatPaidMessagesLabel(badge.dynamicLabel, labels);
+            }
             return badge.dynamicLabel;
         }
         if (labels != null && badge.labelKey != null) {
@@ -313,6 +316,25 @@ public final class PeerBadgeResolver {
             if (t != null && !t.isEmpty()) return t;
         }
         return "";
+    }
+
+    /** Formats a Stars count (e.g. {@code "9.7K"}) as a localized per-message label (e.g. {@code "9.7K/msg"}). */
+    public static String formatPaidMessagesLabel(String formattedStars, LabelProvider labels) {
+        if (formattedStars == null || formattedStars.isEmpty()) return "";
+        if (labels != null) {
+            String tpl = labels.get(Keys.PeerBadgePaidMessagesPerMsg);
+            if (tpl != null && !tpl.isEmpty() && !Keys.PeerBadgePaidMessagesPerMsg.equals(tpl)) {
+                try {
+                    if (tpl.contains("%")) {
+                        return String.format(java.util.Locale.ROOT, tpl, formattedStars);
+                    }
+                    return formattedStars + " " + tpl;
+                } catch (RuntimeException ignored) {
+                    return formattedStars;
+                }
+            }
+        }
+        return formattedStars;
     }
 
     // -------------------------------------------------------------------------

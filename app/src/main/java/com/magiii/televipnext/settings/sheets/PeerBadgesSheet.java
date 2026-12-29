@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeKind.Layer;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeKind.Scope;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeRenderer;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeResolver;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -119,7 +120,7 @@ public final class PeerBadgesSheet {
             for (int i = 0; i < sampleKinds.length; i++) {
                 PeerBadgeKind k = sampleKinds[i];
                 String sampleText = (k == PeerBadgeKind.PAID_MESSAGES)
-                        ? "25"
+                        ? PeerBadgeResolver.formatPaidMessagesLabel("25", Translator::get)
                         : Translator.get(k.shortLabelKey);
                 PreviewPillHolder h = createPreviewPill(activity, mediumTf, rtl, k, sampleText);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

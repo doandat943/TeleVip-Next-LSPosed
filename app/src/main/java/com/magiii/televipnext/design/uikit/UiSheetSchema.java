@@ -263,6 +263,10 @@ public final class UiSheetSchema<S> {
         return Math.max(0, Math.min(fallback, arr.length - 1));
     }
 
+    static boolean shouldAutoEnableMasterOnChip(boolean autoEnableOnZero, int selectedIndex) {
+        return autoEnableOnZero || selectedIndex != 0;
+    }
+
     public static final class Builder<S> {
         private final String id;
         private final UiSheetSpec.Kind kind;
@@ -475,6 +479,21 @@ public final class UiSheetSchema<S> {
                 ObjIntConsumer<S> onSelectedIndex,
                 java.util.function.IntPredicate isChipEnabled,
                 boolean withDivider) {
+            return chips(optionId, titleKey, descKey, subtitleSupplier, labelsSupplier,
+                    selectedIndexGetter, onSelectedIndex, isChipEnabled, withDivider, true);
+        }
+
+        public CardBuilder<S> chips(
+                String optionId,
+                String titleKey,
+                String descKey,
+                Supplier<String> subtitleSupplier,
+                Supplier<String[]> labelsSupplier,
+                ToIntFunction<S> selectedIndexGetter,
+                ObjIntConsumer<S> onSelectedIndex,
+                java.util.function.IntPredicate isChipEnabled,
+                boolean withDivider,
+                boolean autoEnableOnZero) {
             final UiOptionSpec opt = descKey != null
                     ? UiOptionSpec.of(optionId, titleKey, descKey)
                     : UiOptionSpec.of(optionId, titleKey);
@@ -500,7 +519,9 @@ public final class UiSheetSchema<S> {
                             () -> selectedIndexGetter.applyAsInt(state),
                             idx -> {
                                 onSelectedIndex.accept(state, idx);
-                                ensureMasterEnabled.run();
+                                if (shouldAutoEnableMasterOnChip(autoEnableOnZero, idx)) {
+                                    ensureMasterEnabled.run();
+                                }
                                 persist.run();
                             },
                             isChipEnabled,
@@ -782,6 +803,30 @@ public final class UiSheetSchema<S> {
                         Runnable onChanged,
                         List<Runnable> refreshHooks) {
                     UiSheetComponents.addCardHint(ui.activity, ui.palette, ui.rtl, card, textSupplier.get());
+                }
+            });
+            return this;
+        }
+
+        public CardBuilder<S> customView(BiConsumer<UiSheetScope, LinearLayout> renderer) {
+            items.add(new ItemSpec<S>() {
+                @Override
+                public UiOptionSpec optionSpec() {
+                    return null;
+                }
+
+                @Override
+                public void render(
+                        UiSheetScope ui,
+                        LinearLayout card,
+                        S state,
+                        Runnable ensureMasterEnabled,
+                        Runnable persist,
+                        Runnable onChanged,
+                        List<Runnable> refreshHooks) {
+                    if (renderer != null) {
+                        renderer.accept(ui, card);
+                    }
                 }
             });
             return this;

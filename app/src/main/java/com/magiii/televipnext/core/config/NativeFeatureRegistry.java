@@ -266,6 +266,10 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.StoragePath, extera("customSavePath", general,
                 "CustomSavePath", "Custom Save Folder", label + " > General"));
+
+        put(c, Keys.PlaybackDefaultVideoQuality, extera("preferOriginalQuality", chats,
+                "PreferOriginalQuality", "Prefer Original Quality", label + " > Chats",
+                exteraBool("getPreferOriginalQuality", "setPreferOriginalQuality")));
     }
 
     private static NativeConfigBinding exteraBool(String getter, String setter) {
@@ -478,6 +482,13 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.ProxyPauseOnVpn, nagramNa(general, "DisableProxyWhenVpnEnabled",
                 "Disable Proxy When VPN Enabled", "Nagram > General"));
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment(general)
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DefaultHlsVideoQuality")
+                .resKeys("DefaultHlsVideoQuality")
+                .texts("Default HLS Video Quality")
+                .hint("Nagram > General")
+                .build());
     }
 
     // =========================================================================
@@ -668,6 +679,13 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.ProxyPauseOnVpn, nagramNa(general, "DisableProxyWhenVpnEnabled",
                 "Disable Proxy When VPN Enabled", label + " > General"));
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment(general)
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DefaultHlsVideoQuality")
+                .resKeys("DefaultHlsVideoQuality")
+                .texts("Default HLS Video Quality")
+                .hint(label + " > General")
+                .build());
     }
 
     // =========================================================================
@@ -753,6 +771,14 @@ public final class NativeFeatureRegistry {
                         .withStaticCache(NativeMappingKeys.NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL))
                 .build();
         putAll(c, nekoJumpNext, Keys.DisableNextChannel, Keys.DisableNextTopic);
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment(chat)
+                .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "preferOriginalQuality")
+                .resKeys("PreferOriginalQuality")
+                .texts("Prefer original quality")
+                .hint("Nekogram > Chats")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("nekoconfig", "preferOriginalQuality", false))
+                .build());
     }
 
     // =========================================================================
@@ -808,6 +834,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.DisableHapticFeedback, momoItem(chat, "DisableVibration",
                 "Disable Vibration", "Momogram > Chats"));
+
+        put(c, Keys.PlaybackDefaultVideoQuality, momoItem(chat, "ChooseBestVideoQualityByDefault",
+                "Choose best video quality by default", "Momogram > Chats"));
 
         put(c, Keys.HidePhone, momoItem(appearance, "HidePhone",
                 "Hide my phone number", "Momogram > Appearance"));
@@ -1273,6 +1302,9 @@ public final class NativeFeatureRegistry {
         put(c, Keys.EnableSavingStories, entiny("save-any-story",
                 "entinyGram > Restricted Features",
                 inuBool("save_any_story")));
+        put(c, Keys.PlaybackDefaultVideoQuality, entiny("play-original-video",
+                "entinyGram > Media & Calls > Photos & Video",
+                inuBool("play_original_video")));
 
         // UI
         put(c, Keys.BottomBarTabs, entiny("bottom-tabs",
@@ -1327,6 +1359,12 @@ public final class NativeFeatureRegistry {
                 .hint("Plus Messenger > Plus Settings")
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("plusconfig", "showIdInProfile", true)
                         .withStaticCache(NativeMappingKeys.PLUS_SHOW_ID_IN_PROFILE))
+                .build());
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment(plusSettings)
+                .texts("Original video quality", "Video quality")
+                .hint("Plus Messenger > Plus Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("plusconfig", "originalVideoQualityByDef", false))
                 .build());
     }
 
@@ -1475,6 +1513,13 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.ProxyPauseOnVpn, nagramNa(general, "DisableProxyWhenVpnEnabled",
                 "Disable Proxy When VPN Enabled", "Nagram X Turbo > General"));
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment(general)
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DefaultHlsVideoQuality")
+                .resKeys("DefaultHlsVideoQuality")
+                .texts("Default HLS Video Quality")
+                .hint("Nagram X Turbo > General")
+                .build());
 
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
                 "Show Message ID", "Nagram X Turbo > Chats"));
@@ -1699,6 +1744,13 @@ public final class NativeFeatureRegistry {
                 .resKeys("BlockMessages")
                 .texts("Block Messages")
                 .hint("Turrit > Block Messages")
+                .build());
+
+        put(c, Keys.PlaybackDefaultVideoQuality, NativeFeatureTarget.fragment("org.telegram.ui.QualitySettingsActivity")
+                .rowFields("qualityTitleRow", "highQualityRow")
+                .resKeys("DefaultVideoQuality", "VideoQualitySetting")
+                .texts("Default Video Quality", "Video Quality Settings")
+                .hint("Turrit > Video Quality")
                 .build());
     }
 }

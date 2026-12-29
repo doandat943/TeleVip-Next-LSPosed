@@ -332,10 +332,13 @@ final class MessageFilterRuleEditorPage {
                 chip.setMaxWidth(UiSheetComponents.dp(activity, 180));
                 chip.setEllipsize(TextUtils.TruncateAt.END);
                 MessageFilterSheetWidgets.styleChip(activity, p, chip, false);
-                chip.setOnClickListener(v -> tagEditor.toggleBlockToken(tok));
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    tagEditor.loadIntoInput(tok);
+                });
                 chip.setOnLongClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    tagEditor.toggleWhitelistToken(tok);
+                    tagEditor.toggleBlockToken(tok);
                     return true;
                 });
                 suggestionChips.add(chip);
