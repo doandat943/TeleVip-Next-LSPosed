@@ -302,6 +302,13 @@ public class SettingsBackupCodecTest {
         assertTrue(resetPlan.keysToRemove.contains(Keys.HidePhone + "Int"));
         assertTrue(resetPlan.keysToRemove.contains(Keys.HideStoriesChatList));
         assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorData));
+        // Reset & Apply clears the same UI-time keys as Factory Reset, so a
+        // previously hidden module entry cannot survive the reset.
+        assertTrue(resetPlan.keysToRemove.contains(Keys.HideModuleEntry));
+        assertTrue(resetPlan.keysToRemove.contains(Keys.HideFloatingButtons));
+        assertTrue(resetPlan.keysToRemove.contains(Keys.MediaSaving));
+        assertFalse(resetPlan.keysToRemove.contains(Keys.MessageFilters));
+        assertFalse(resetPlan.keysToRemove.contains(Keys.MessageFiltersData));
         // Imported key is written, NOT removed
         assertFalse(resetPlan.keysToRemove.contains(Keys.DesignEngineData));
         assertEquals("{\"material\":\"clean_2\",\"accentColor\":\"aurora\"}", resetPlan.valuesToWrite.get(Keys.DesignEngineData));
