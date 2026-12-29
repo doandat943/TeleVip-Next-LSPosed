@@ -68,14 +68,18 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
             existing.add(callback);
             return;
         }
-        HookSlot created = new HookSlot(target, callback);
-        HookSlot prev = hookSlots.putIfAbsent(target, created);
-        if (prev != null) {
-            prev.add(callback);
-            return;
+        // Publish the slot only after native installation succeeds so a throwing
+        // intercept() never leaves a poisoned slot that swallows future retries.
+        synchronized (hookSlots) {
+            existing = hookSlots.get(target);
+            if (existing != null) {
+                existing.add(callback);
+                return;
+            }
+            HookSlot created = new HookSlot(target, callback);
+            xposed.hook(target).intercept(chain -> dispatch(created, chain));
+            hookSlots.put(target, created);
         }
-        final HookSlot slot = created;
-        xposed.hook(target).intercept(chain -> dispatch(slot, chain));
     }
 
     static Object dispatch(HookSlot slot, XposedInterface.Chain chain) throws Throwable {
