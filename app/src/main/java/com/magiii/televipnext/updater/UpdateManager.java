@@ -131,6 +131,7 @@ public final class UpdateManager {
 
     private static final String PREF_ETAG = "UpdateETag";
     private static final String PREF_CACHED_JSON = "UpdateCachedReleaseJson";
+    static final String PREF_DISMISSED_TAG = "UpdateDismissedTag";
 
     private static final long RESUME_DEBOUNCE_MS = 20_000L;
     private static final long TELEVIPNEXT_OPEN_DEBOUNCE_MS = 15_000L;
@@ -335,6 +336,52 @@ public final class UpdateManager {
         }
     }
 
+    static boolean isBannerDismissedForTag(String releaseTag, String dismissedTag) {
+        return releaseTag != null && !releaseTag.isEmpty() && releaseTag.equals(dismissedTag);
+    }
+
+    private static String getDismissedBannerTag() {
+        String cached = dismissedBannerTag;
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        if (ConfigPreferences.isInitialized()) {
+            String persisted = ConfigPreferences.getString(PREF_DISMISSED_TAG);
+            if (persisted != null && !persisted.isEmpty()) {
+                dismissedBannerTag = persisted;
+                return persisted;
+            }
+        }
+        return null;
+    }
+
+    static boolean isBannerDismissed(String releaseTag) {
+        return isBannerDismissedForTag(releaseTag, getDismissedBannerTag());
+    }
+
+    static void markBannerDismissed(String tag) {
+        String normalized = (tag != null && !tag.isEmpty()) ? tag : null;
+        dismissedBannerTag = normalized;
+        if (ConfigPreferences.isInitialized()) {
+            if (normalized != null) {
+                ConfigPreferences.putString(PREF_DISMISSED_TAG, normalized);
+            } else {
+                ConfigPreferences.remove(PREF_DISMISSED_TAG);
+            }
+        }
+    }
+
+    static void clearDismissedBannerTag() {
+        dismissedBannerTag = null;
+        if (ConfigPreferences.isInitialized()) {
+            ConfigPreferences.remove(PREF_DISMISSED_TAG);
+        }
+    }
+
+    static void resetDismissedBannerCacheForTests() {
+        dismissedBannerTag = null;
+    }
+
     public static void onTelegramResumed(Activity activity) {
         if (activity == null) return;
         init(activity);
@@ -351,7 +398,7 @@ public final class UpdateManager {
                 return;
             }
             if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
-                if (!latestRelease.tag.equals(dismissedBannerTag)) {
+                if (!isBannerDismissed(latestRelease.tag)) {
                     showReadyBanner(live, latestRelease);
                 }
             }
@@ -382,9 +429,10 @@ public final class UpdateManager {
                 return;
             }
             if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
-                dismissedBannerTag = null;
-                showReadyBanner(live, latestRelease);
-                UpdateBanner.bringToFrontIfShown(live);
+                if (!isBannerDismissed(latestRelease.tag)) {
+                    showReadyBanner(live, latestRelease);
+                    UpdateBanner.bringToFrontIfShown(live);
+                }
             }
             if (!isAutoCheckEnabled()) return;
             long now = SystemClock.elapsedRealtime();
@@ -591,6 +639,7 @@ public final class UpdateManager {
                     cleanUpdateDir(resolveUpdateDir(appCtx));
                     readyApkFile = null;
                     readyApkAuthority = null;
+                    clearDismissedBannerTag();
                     updateState(State.UP_TO_DATE, release);
                     if (manual) {
                         MainThread.post(() -> {
@@ -629,11 +678,11 @@ public final class UpdateManager {
                             return;
                         }
                         if (manual) {
-                            dismissedBannerTag = null;
+                            clearDismissedBannerTag();
                             if (!showReleaseDialog(fg, release)) {
                                 showReadyBanner(fg, release);
                             }
-                        } else if (!release.tag.equals(dismissedBannerTag)) {
+                        } else if (!isBannerDismissed(release.tag)) {
                             showReadyBanner(fg, release);
                         }
                     });
@@ -693,11 +742,11 @@ public final class UpdateManager {
                         return;
                     }
                     if (manual) {
-                        dismissedBannerTag = null;
+                        clearDismissedBannerTag();
                         if (!showReleaseDialog(fg, release)) {
                             showReadyBanner(fg, release);
                         }
-                    } else if (!release.tag.equals(dismissedBannerTag)) {
+                    } else if (!isBannerDismissed(release.tag)) {
                         showReadyBanner(fg, release);
                     }
                 });
@@ -1167,6 +1216,7 @@ public final class UpdateManager {
         }
         readyApkFile = null;
         readyApkAuthority = null;
+        clearDismissedBannerTag();
         updateState(State.INSTALLED_NEEDS_RESTART, latestRelease);
         if (showBannerNow) {
             MainThread.post(() -> {
@@ -1205,7 +1255,7 @@ public final class UpdateManager {
                 subtitle,
                 action,
                 () -> showReleaseDialog(activity, info),
-                () -> dismissedBannerTag = info.tag
+                () -> markBannerDismissed(info.tag)
         );
     }
 
@@ -1252,7 +1302,7 @@ public final class UpdateManager {
                 },
                 () -> {
                     activeReleaseDialog = null;
-                    dismissedBannerTag = info.tag;
+                    markBannerDismissed(info.tag);
                 });
         if (dialog == null) return false;
         activeReleaseDialog = new WeakReference<>(dialog);
