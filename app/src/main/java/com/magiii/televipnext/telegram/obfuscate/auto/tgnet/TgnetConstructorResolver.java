@@ -1728,6 +1728,41 @@ public final class TgnetConstructorResolver {
                     ctx.addField("TLRPC$DialogFilter", "exclude_peers", lists.get(2));
                 }
             }
+            String tweDesc = found.get(ClassNames.TL_TEXT_WITH_ENTITIES);
+            if (tweDesc == null) {
+                tweDesc = ctx.resolvedDescOrRaw(ClassNames.TL_TEXT_WITH_ENTITIES);
+            }
+            String titleField = MappingContext.hasFieldNamed(scanner, filterBase, "title") ? "title" : null;
+            if (titleField == null && tweDesc != null) {
+                titleField = scanner.findSingleField(filterBase, false, tweDesc);
+            }
+            if (titleField != null) {
+                ctx.addField("TLRPC$DialogFilter", "title", titleField);
+            }
+            String[] tlFilterBoolKeys = {
+                    "contacts", "non_contacts", "groups", "broadcasts",
+                    "bots", "exclude_muted", "exclude_read", "exclude_archived"
+            };
+            boolean allBoolsNamed = true;
+            for (String k : tlFilterBoolKeys) {
+                if (!MappingContext.hasFieldNamed(scanner, filterBase, k)) {
+                    allBoolsNamed = false;
+                    break;
+                }
+            }
+            if (allBoolsNamed) {
+                for (String k : tlFilterBoolKeys) {
+                    ctx.addField("TLRPC$DialogFilter", k, k);
+                }
+            } else {
+                List<String> bools = collectDistinctReadFieldsInSerialize(
+                        scanner, tlFilterDesc, filterBase, "Z");
+                if (bools.size() >= tlFilterBoolKeys.length) {
+                    for (int i = 0; i < tlFilterBoolKeys.length; i++) {
+                        ctx.addField("TLRPC$DialogFilter", tlFilterBoolKeys[i], bools.get(i));
+                    }
+                }
+            }
             String dfDeser = findTlDeserializeMethod(scanner, filterBase);
             if (dfDeser != null) {
                 ctx.addMethod("TLRPC$DialogFilter", "TLdeserialize", dfDeser);

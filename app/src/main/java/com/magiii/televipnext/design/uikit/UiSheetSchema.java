@@ -3,6 +3,11 @@ package com.magiii.televipnext.design.uikit;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -33,6 +38,16 @@ import java.util.function.ToIntFunction;
  * master, long-press link copy, and deep-link spotlight) from the exact same definition.
  */
 public final class UiSheetSchema<S> {
+
+    @FunctionalInterface
+    public interface MultiChipStateGetter<S> {
+        boolean isSelected(S state, int index);
+    }
+
+    @FunctionalInterface
+    public interface MultiChipToggleHandler<S> {
+        void onToggle(S state, int index, boolean nextSelected);
+    }
 
     @FunctionalInterface
     public interface ValueClickHandler<S> {
@@ -411,7 +426,7 @@ public final class UiSheetSchema<S> {
                         Runnable persist,
                         Runnable onChanged,
                         List<Runnable> refreshHooks) {
-                    ui.toggle(
+                    UiDesign.PillSwitchView sw = ui.toggle(
                             card, opt,
                             () -> getter.test(state),
                             v -> {
@@ -420,6 +435,9 @@ public final class UiSheetSchema<S> {
                             },
                             persist,
                             withDivider);
+                    if (sw != null) {
+                        refreshHooks.add(() -> sw.setChecked(getter.test(state), true));
+                    }
                 }
             });
             return this;
@@ -572,6 +590,123 @@ public final class UiSheetSchema<S> {
                             },
                             withDivider);
                     refreshHooks.add(row::syncSelection);
+                }
+            });
+            return this;
+        }
+
+        /**
+         * Adds a multi-select toggleable chip grid (e.g. {@code {3, 2}} for 5 category filters)
+         * backed by {@link UiSheetComponents#createSelectChip}.
+         */
+        public CardBuilder<S> multiChipGrid(
+                String optionId,
+                String titleKey,
+                String descKey,
+                Supplier<String[]> labelsSupplier,
+                int[] rowCounts,
+                MultiChipStateGetter<S> isSelectedGetter,
+                MultiChipToggleHandler<S> onToggle,
+                boolean withDivider) {
+            final UiOptionSpec opt = descKey != null
+                    ? UiOptionSpec.of(optionId, titleKey, descKey)
+                    : UiOptionSpec.of(optionId, titleKey);
+            final int[] countsCopy = rowCounts != null ? rowCounts.clone() : null;
+            items.add(new ItemSpec<S>() {
+                @Override
+                public UiOptionSpec optionSpec() {
+                    return opt;
+                }
+
+                @Override
+                public void render(
+                        UiSheetScope ui,
+                        LinearLayout card,
+                        S state,
+                        Runnable ensureMasterEnabled,
+                        Runnable persist,
+                        Runnable onChanged,
+                        List<Runnable> refreshHooks) {
+                    if (withDivider) {
+                        card.addView(UiSheetComponents.createDivider(ui.activity, ui.palette));
+                    }
+                    LinearLayout box = new LinearLayout(ui.activity);
+                    box.setOrientation(LinearLayout.VERTICAL);
+                    box.setPadding(
+                            UiSheetComponents.dp(ui.activity, 16),
+                            UiSheetComponents.dp(ui.activity, 12),
+                            UiSheetComponents.dp(ui.activity, 16),
+                            UiSheetComponents.dp(ui.activity, 14));
+
+                    String title = Translator.get(opt.titleKey);
+                    if (title != null && !title.isEmpty()) {
+                        TextView titleTv = new TextView(ui.activity);
+                        titleTv.setText(title);
+                        titleTv.setTextColor(ui.palette.textPrimary);
+                        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                        titleTv.setTypeface(ui.mediumTf);
+                        titleTv.setGravity(ui.rtl ? Gravity.RIGHT : Gravity.LEFT);
+                        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                        box.addView(titleTv, UiSheetComponents.matchWrap());
+                    }
+
+                    String[] labels = labelsSupplier.get();
+                    final TextView[] chips = new TextView[labels.length];
+                    final Runnable sync = () -> {
+                        for (int i = 0; i < chips.length; i++) {
+                            UiSheetComponents.styleSelectChip(
+                                    ui.activity, ui.palette, ui.mediumTf, chips[i],
+                                    isSelectedGetter.isSelected(state, i));
+                        }
+                    };
+
+                    int[] effectiveRows = (countsCopy != null && countsCopy.length > 0)
+                            ? countsCopy
+                            : new int[]{labels.length};
+
+                    LinearLayout grid = new LinearLayout(ui.activity);
+                    grid.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams gridLp = UiSheetComponents.matchWrap();
+                    if (title != null && !title.isEmpty()) {
+                        gridLp.topMargin = UiSheetComponents.dp(ui.activity, 9);
+                    }
+
+                    int offset = 0;
+                    for (int r = 0; r < effectiveRows.length && offset < labels.length; r++) {
+                        int count = Math.min(Math.max(1, effectiveRows[r]), labels.length - offset);
+                        LinearLayout chipRow = new LinearLayout(ui.activity);
+                        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                        chipRow.setLayoutDirection(ui.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                        LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
+                        if (r > 0) rLp.topMargin = UiSheetComponents.dp(ui.activity, 8);
+
+                        for (int col = 0; col < count; col++) {
+                            final int idx = offset + col;
+                            TextView chip = UiSheetComponents.createSelectChip(
+                                    ui.activity, ui.palette, ui.mediumTf,
+                                    labels[idx], isSelectedGetter.isSelected(state, idx));
+                            chip.setOnClickListener(v -> {
+                                boolean next = !isSelectedGetter.isSelected(state, idx);
+                                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                                if (next) ensureMasterEnabled.run();
+                                onToggle.onToggle(state, idx, next);
+                                persist.run();
+                            });
+                            chips[idx] = chip;
+                            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                            if (col > 0) cLp.setMarginStart(UiSheetComponents.dp(ui.activity, 4));
+                            if (col + 1 < count) cLp.setMarginEnd(UiSheetComponents.dp(ui.activity, 4));
+                            chipRow.addView(chip, cLp);
+                        }
+                        offset += count;
+                        grid.addView(chipRow, rLp);
+                    }
+
+                    box.addView(grid, gridLp);
+                    card.addView(box, UiSheetComponents.matchWrap());
+                    ui.bind(box, opt);
+                    refreshHooks.add(sync);
                 }
             });
             return this;

@@ -2421,4 +2421,20 @@ public class Keys {
     public static final String ChatRemarkSavedToast = "ChatRemarkSavedToast";
     public static final String ChatRemarkClearedToast = "ChatRemarkClearedToast";
     public static final String ChatRemarksSearchHint = "ChatRemarksSearchHint";
+
+    // Auto-Category Tabs & Per-Account Default Startup Folder
+    public static final String ChatListAutoCategoriesSection = "ChatListAutoCategoriesSection";
+    public static final String ChatListAutoCategories = "ChatListAutoCategories";
+    public static final String ChatListAutoCategoriesDesc = "ChatListAutoCategoriesDesc";
+    public static final String ChatListAutoCategoriesPick = "ChatListAutoCategoriesPick";
+    public static final String ChatListAutoCatPrivate = "ChatListAutoCatPrivate";
+    public static final String ChatListAutoCatGroups = "ChatListAutoCatGroups";
+    public static final String ChatListAutoCatChannels = "ChatListAutoCatChannels";
+    public static final String ChatListAutoCatBots = "ChatListAutoCatBots";
+    public static final String ChatListAutoCatUnread = "ChatListAutoCatUnread";
+    public static final String ChatListStartupFolder = "ChatListStartupFolder";
+    public static final String ChatListStartupFolderDesc = "ChatListStartupFolderDesc";
+    public static final String ChatListStartupFolderDefault = "ChatListStartupFolderDefault";
+    public static final String ChatListStartupFolderAllChats = "ChatListStartupFolderAllChats";
+    public static final String ChatListStartupFolderPickerTitle = "ChatListStartupFolderPickerTitle";
 }

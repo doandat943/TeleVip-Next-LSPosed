@@ -18,6 +18,7 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.chats.AutoCategoryFolders;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
@@ -46,9 +47,11 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -114,6 +117,56 @@ public final class ChatListHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, CharSequence> ORIGINAL_ACTION_BAR_TITLES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> APPLIED_STARTUP_TAB =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ConcurrentHashMap<Class<?>, Field> DELEGATE_DIALOGS_FIELD_CACHE =
+            new ConcurrentHashMap<>();
+
+    enum StartupTabAction {
+        NO_OP,
+        DEFER_WAIT_FOR_FOLDERS,
+        SELECT_TARGET,
+        MISSING_STAY_DEFAULT
+    }
+
+    static StartupTabAction evaluateStartupTab(
+            boolean featureEnabled,
+            int configuredFolderId,
+            boolean alreadyApplied,
+            Collection<Integer> availableFilterIds) {
+        if (!featureEnabled || configuredFolderId < 0 || alreadyApplied) {
+            return StartupTabAction.NO_OP;
+        }
+        if (availableFilterIds == null || availableFilterIds.size() <= 1) {
+            return StartupTabAction.DEFER_WAIT_FOR_FOLDERS;
+        }
+        if (availableFilterIds.contains(configuredFolderId)) {
+            return StartupTabAction.SELECT_TARGET;
+        }
+        return StartupTabAction.MISSING_STAY_DEFAULT;
+    }
+
+    static boolean applyStartupTabOnce(
+            Map<Object, Boolean> appliedTracker,
+            Object dialogsInstance,
+            boolean featureEnabled,
+            int configuredFolderId,
+            Collection<Integer> availableFilterIds,
+            java.util.function.IntConsumer selectFolderCallback) {
+        if (appliedTracker == null || dialogsInstance == null) return false;
+        boolean alreadyApplied = Boolean.TRUE.equals(appliedTracker.get(dialogsInstance));
+        StartupTabAction action = evaluateStartupTab(
+                featureEnabled, configuredFolderId, alreadyApplied, availableFilterIds);
+        if (action == StartupTabAction.NO_OP || action == StartupTabAction.DEFER_WAIT_FOR_FOLDERS) {
+            return false;
+        }
+        appliedTracker.put(dialogsInstance, Boolean.TRUE);
+        if (action == StartupTabAction.SELECT_TARGET && selectFolderCallback != null) {
+            selectFolderCallback.accept(configuredFolderId);
+            return true;
+        }
+        return false;
+    }
 
     private ChatListHooks() {}
 
@@ -133,6 +186,9 @@ public final class ChatListHooks {
             }
             if (ChatListConfig.isEnabled()) {
                 ensureChatListConfigHooks();
+                if (ChatListConfig.isAutoCategoryTabsActive()) {
+                    AutoCategoryFolders.init();
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -222,7 +278,9 @@ public final class ChatListHooks {
             if (dialogsCls != null) {
                 hookDisablePullToArchive(dialogsCls);
                 hookPinUnreadChats(dialogsCls);
+                hookStartupAndAutoCategoryTabs(dialogsCls);
             }
+            AutoCategoryFolders.init();
             hookFolderTabCounters();
             hookHideAllChatsFolderTab();
             hookHideContactsOnTelegram();
@@ -591,6 +649,7 @@ public final class ChatListHooks {
         Method getCounterM = MappedReflect.resolveInstanceMethod(
                 implCls, "DialogsActivity$FilterTabsDelegateImpl", "getTabCounter", int.class);
         if (getCounterM == null) return;
+        final Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
         HMethod.hookMethod(getCounterM, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
@@ -599,7 +658,204 @@ public final class ChatListHooks {
                     param.setResult(0);
                 }
             }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                ChatListConfig.State cfg = ChatListConfig.load();
+                if (!cfg.isAutoCategoryTabsActive() || cfg.hideFolderTabCounters) return;
+                if (!(param.getResult() instanceof Integer) || ((Integer) param.getResult()) > 0) return;
+                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                Object dialogs = resolveOuterDialogsFromDelegate(param.thisObject, dialogsCls);
+                if (dialogs == null) return;
+                int live = AutoCategoryFolders.computeLiveUnreadCountForTab(dialogs, (Integer) param.args[0]);
+                if (live > 0) {
+                    param.setResult(live);
+                }
+            }
         });
+    }
+
+    private static Object resolveOuterDialogsFromDelegate(Object delegateObj, Class<?> dialogsCls) {
+        if (delegateObj == null || dialogsCls == null) return null;
+        Class<?> cls = delegateObj.getClass();
+        Field f = DELEGATE_DIALOGS_FIELD_CACHE.get(cls);
+        if (f == null) {
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field cand : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(cand.getModifiers()) && dialogsCls.isAssignableFrom(cand.getType())) {
+                        cand.setAccessible(true);
+                        f = cand;
+                        DELEGATE_DIALOGS_FIELD_CACHE.put(cls, f);
+                        break;
+                    }
+                }
+                if (f != null) break;
+            }
+        }
+        if (f == null) return null;
+        try {
+            return f.get(delegateObj);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void hookStartupAndAutoCategoryTabs(Class<?> dialogsCls) {
+        String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
+        Set<Method> targets = new HashSet<>();
+        Method m2 = ReflectHelper.findMethodExactIfExists(dialogsCls, updName, boolean.class, boolean.class);
+        if (m2 == null && !"updateTabsMetadata".equals(updName)) {
+            m2 = ReflectHelper.findMethodExactIfExists(dialogsCls, "updateTabsMetadata", boolean.class, boolean.class);
+        }
+        if (m2 == null && !"updateFilterTabs".equals(updName)) {
+            m2 = ReflectHelper.findMethodExactIfExists(dialogsCls, "updateFilterTabs", boolean.class, boolean.class);
+        }
+        if (m2 != null) targets.add(m2);
+
+        Method m3 = ReflectHelper.findMethodExactIfExists(dialogsCls, updName, boolean.class, boolean.class, int.class);
+        if (m3 == null && !"updateFilterTabs".equals(updName)) {
+            m3 = ReflectHelper.findMethodExactIfExists(dialogsCls, "updateFilterTabs", boolean.class, boolean.class, int.class);
+        }
+        if (m3 != null) targets.add(m3);
+
+        if (targets.isEmpty()) return;
+
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                Object dialogs = param.thisObject;
+                if (dialogs == null || !isMainDialogsActivity(dialogs)) return;
+                int acc = MappedReflect.getInt(dialogs, "BaseFragment", "currentAccount",
+                        UserConfig.getSelectedAccount());
+                AutoCategoryFolders.reconcileAccountIfNeeded(acc);
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                Object dialogs = param.thisObject;
+                if (dialogs == null || !isMainDialogsActivity(dialogs)) return;
+                maybeApplyStartupFolder(dialogs);
+            }
+        };
+        for (Method target : targets) {
+            HMethod.hookMethod(target, hook);
+        }
+    }
+
+    private static void maybeApplyStartupFolder(Object dialogs) {
+        if (dialogs == null || Boolean.TRUE.equals(APPLIED_STARTUP_TAB.get(dialogs))) return;
+        ChatListConfig.State cfg = ChatListConfig.load();
+        if (!cfg.enabled) return;
+        int acc = MappedReflect.getInt(dialogs, "BaseFragment", "currentAccount",
+                UserConfig.getSelectedAccount());
+        if (acc < 0) return;
+        long userId = UserConfig.getInstance(acc).getClientUserId();
+        int targetFolderId = cfg.getStartupFolderId(userId);
+        if (targetFolderId < 0) return;
+
+        MessagesController mcWrap = MessagesController.getInstance(acc);
+        Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
+        List<Object> filters = AutoCategoryFolders.getMcDialogFiltersList(mc);
+        if (filters == null) return;
+
+        List<Integer> availableIds = new ArrayList<>(filters.size());
+        boolean dropDefault = cfg.hideAllChatsTab && filters.size() > 2;
+        for (Object df : filters) {
+            int fid = AutoCategoryFolders.extractDialogFilterId(df);
+            if (fid < 0) continue;
+            if (dropDefault && fid == 0) continue;
+            availableIds.add(fid);
+        }
+
+        final int fAcc = acc;
+        final boolean hideAll = cfg.hideAllChatsTab;
+        applyStartupTabOnce(
+                APPLIED_STARTUP_TAB,
+                dialogs,
+                true,
+                targetFolderId,
+                availableIds,
+                folderId -> MainThread.post(() -> scrollDialogsToFolder(dialogs, fAcc, folderId, hideAll)));
+    }
+
+    private static void scrollDialogsToFolder(
+            Object dialogs, int account, int targetFolderId, boolean hideAllChatsTab) {
+        if (dialogs == null || targetFolderId < 0) return;
+        try {
+            MessagesController mcWrap = MessagesController.getInstance(account);
+            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
+            List<Object> filters = AutoCategoryFolders.getMcDialogFiltersList(mc);
+            Object targetFilter = null;
+            if (filters != null) {
+                for (Object df : filters) {
+                    if (AutoCategoryFolders.extractDialogFilterId(df) == targetFolderId) {
+                        targetFilter = df;
+                        break;
+                    }
+                }
+            }
+            if (targetFilter == null) return;
+
+            int expectedTabId = targetFolderId == 0
+                    ? Integer.MAX_VALUE
+                    : MappedReflect.getInt(targetFilter, "DialogFilter", "localId", -1);
+            Object ftv = MappedReflect.getObject(dialogs, "DialogsActivity", "filterTabsView");
+            if (ftv != null && expectedTabId != -1) {
+                Object tabsObj = MappedReflect.getObject(ftv, "FilterTabsView", "tabs");
+                if (tabsObj instanceof List<?>) {
+                    List<?> tabs = (List<?>) tabsObj;
+                    int matchPos = -1;
+                    Object matchTab = null;
+                    for (int i = 0, n = tabs.size(); i < n; i++) {
+                        Object t = tabs.get(i);
+                        if (t == null) continue;
+                        int tid = MappedReflect.getInt(t, "FilterTabsView$Tab", "id", Integer.MIN_VALUE);
+                        if (tid == expectedTabId) {
+                            matchPos = i;
+                            matchTab = t;
+                            break;
+                        }
+                    }
+                    if (matchTab != null && matchPos >= 0) {
+                        Method curIdM = ReflectHelper.findMethodExactIfExists(ftv.getClass(), "getCurrentTabId");
+                        if (curIdM != null) {
+                            Object curId = curIdM.invoke(ftv);
+                            if (curId instanceof Integer && ((Integer) curId) == expectedTabId) {
+                                return;
+                            }
+                        }
+                        String scrollTabName = Obfuscate.getMethodName("FilterTabsView", "scrollToTab");
+                        Method scrollTabM = ReflectHelper.findMethodInHierarchy(
+                                ftv.getClass(), scrollTabName, matchTab.getClass(), int.class);
+                        if (scrollTabM == null && !"scrollToTab".equals(scrollTabName)) {
+                            scrollTabM = ReflectHelper.findMethodInHierarchy(
+                                    ftv.getClass(), "scrollToTab", matchTab.getClass(), int.class);
+                        }
+                        if (scrollTabM != null) {
+                            scrollTabM.setAccessible(true);
+                            scrollTabM.invoke(ftv, matchTab, matchPos);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            if (!hideAllChatsTab) {
+                String scrollFolderName = Obfuscate.getMethodName("DialogsActivity", "scrollToFolder");
+                Method scrollFolderM = ReflectHelper.findMethodExactIfExists(
+                        dialogs.getClass(), scrollFolderName, int.class);
+                if (scrollFolderM == null && !"scrollToFolder".equals(scrollFolderName)) {
+                    scrollFolderM = ReflectHelper.findMethodExactIfExists(
+                            dialogs.getClass(), "scrollToFolder", int.class);
+                }
+                if (scrollFolderM != null) {
+                    scrollFolderM.setAccessible(true);
+                    scrollFolderM.invoke(dialogs, targetFolderId);
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 
     private static void hookHideAllChatsFolderTab() {
@@ -757,6 +1013,9 @@ public final class ChatListHooks {
         if (ChatListConfig.isEnabled()) {
             ensureChatListConfigHooks();
         }
+        if (ChatListConfig.isAutoCategoryTabsActive() || ChatListConfig.isEnabled()) {
+            AutoCategoryFolders.init();
+        }
         List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
         String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
         MainThread.post(() -> {
@@ -771,13 +1030,22 @@ public final class ChatListHooks {
                 if (acc >= 0) {
                     accountsToReload.add(acc);
                 }
-                if (!isMainDialogsActivity(dialogs)) continue;
+            }
+            for (int account : accountsToReload) {
+                AutoCategoryFolders.reconcileAccount(account, false);
+            }
+            for (Object dialogs : snapshot) {
+                if (dialogs == null || !isMainDialogsActivity(dialogs)) continue;
                 try {
                     Method m = ReflectHelper.findMethodExactIfExists(
                             dialogs.getClass(), updName, boolean.class, boolean.class);
                     if (m == null && !"updateTabsMetadata".equals(updName)) {
                         m = ReflectHelper.findMethodExactIfExists(
                                 dialogs.getClass(), "updateTabsMetadata", boolean.class, boolean.class);
+                    }
+                    if (m == null && !"updateFilterTabs".equals(updName)) {
+                        m = ReflectHelper.findMethodExactIfExists(
+                                dialogs.getClass(), "updateFilterTabs", boolean.class, boolean.class);
                     }
                     if (m != null) {
                         m.setAccessible(true);
@@ -786,6 +1054,7 @@ public final class ChatListHooks {
                 } catch (Throwable ignored) {}
             }
             for (int account : accountsToReload) {
+                NotificationCenter.postDialogFiltersUpdated(account);
                 NotificationCenter.postDialogsNeedReload(account);
             }
         });

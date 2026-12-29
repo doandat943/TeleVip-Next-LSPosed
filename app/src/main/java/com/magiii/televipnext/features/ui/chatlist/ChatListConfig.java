@@ -1,23 +1,36 @@
 package com.magiii.televipnext.features.ui.chatlist;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.features.chats.AutoCategoryFolders;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Configuration store for Chat List UX enhancements:
  * swipe/pull-to-archive guards, folder tab counters, hide "Your contacts on Telegram",
- * styled Unicode name search, chat preview buttons, and unread pinning.
+ * styled Unicode name search, chat preview buttons, unread pinning,
+ * auto-category virtual tabs, and per-account default startup folder.
  */
 public final class ChatListConfig {
 
     public static final int PIN_UNREAD_ALL = 0;
     public static final int PIN_UNREAD_GROUPS_AND_CHANNELS = 1;
 
+    public static final int STARTUP_FOLDER_DEFAULT = -1;
+    public static final int STARTUP_FOLDER_ALL_CHATS = 0;
+
     public static int sanitizePinUnreadScope(int scope) {
         return scope == PIN_UNREAD_GROUPS_AND_CHANNELS
                 ? PIN_UNREAD_GROUPS_AND_CHANNELS
                 : PIN_UNREAD_ALL;
+    }
+
+    public static int sanitizeStartupFolderId(int folderId) {
+        return folderId >= 0 ? folderId : STARTUP_FOLDER_DEFAULT;
     }
 
     public static final class State {
@@ -32,6 +45,15 @@ public final class ChatListConfig {
         public boolean pinUnreadChatsOnTop = false;
         public int pinUnreadScope = PIN_UNREAD_ALL;
 
+        public boolean autoCategoryTabs = false;
+        public boolean catPrivate = true;
+        public boolean catGroups = true;
+        public boolean catChannels = true;
+        public boolean catBots = true;
+        public boolean catUnread = false;
+
+        public Map<Long, Integer> startupFolderByUserId = new LinkedHashMap<>();
+
         public State copy() {
             State c = new State();
             c.enabled = this.enabled;
@@ -44,7 +66,52 @@ public final class ChatListConfig {
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
             c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
             c.pinUnreadScope = sanitizePinUnreadScope(this.pinUnreadScope);
+            c.autoCategoryTabs = this.autoCategoryTabs;
+            c.catPrivate = this.catPrivate;
+            c.catGroups = this.catGroups;
+            c.catChannels = this.catChannels;
+            c.catBots = this.catBots;
+            c.catUnread = this.catUnread;
+            c.startupFolderByUserId = copyStartupFolderMap(this.startupFolderByUserId);
             return c;
+        }
+
+        public boolean hasAnyAutoCategorySelected() {
+            return catPrivate || catGroups || catChannels || catBots || catUnread;
+        }
+
+        public boolean isAutoCategoryTabsActive() {
+            return enabled && autoCategoryTabs && hasAnyAutoCategorySelected();
+        }
+
+        public int getStartupFolderId(long userId) {
+            if (userId <= 0L || startupFolderByUserId == null) return STARTUP_FOLDER_DEFAULT;
+            Integer val = startupFolderByUserId.get(userId);
+            return val != null ? sanitizeStartupFolderId(val) : STARTUP_FOLDER_DEFAULT;
+        }
+
+        public void setStartupFolderId(long userId, int folderId) {
+            if (userId <= 0L) return;
+            if (startupFolderByUserId == null) {
+                startupFolderByUserId = new LinkedHashMap<>();
+            }
+            int clean = sanitizeStartupFolderId(folderId);
+            if (clean < 0) {
+                startupFolderByUserId.remove(userId);
+            } else {
+                startupFolderByUserId.put(userId, clean);
+            }
+        }
+
+        public boolean hasAnyStartupFolder() {
+            if (startupFolderByUserId == null || startupFolderByUserId.isEmpty()) return false;
+            for (Map.Entry<Long, Integer> e : startupFolderByUserId.entrySet()) {
+                if (e.getKey() != null && e.getKey() > 0L
+                        && e.getValue() != null && e.getValue() >= 0) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public int activeCount() {
@@ -57,8 +124,22 @@ public final class ChatListConfig {
             if (findStyledUnicodeNames) n++;
             if (chatPreviewActionButtons) n++;
             if (pinUnreadChatsOnTop) n++;
+            if (autoCategoryTabs && hasAnyAutoCategorySelected()) n++;
+            if (hasAnyStartupFolder()) n++;
             return n;
         }
+    }
+
+    private static Map<Long, Integer> copyStartupFolderMap(Map<Long, Integer> source) {
+        Map<Long, Integer> out = new LinkedHashMap<>();
+        if (source == null || source.isEmpty()) return out;
+        for (Map.Entry<Long, Integer> e : source.entrySet()) {
+            if (e.getKey() != null && e.getKey() > 0L
+                    && e.getValue() != null && e.getValue() >= 0) {
+                out.put(e.getKey(), e.getValue());
+            }
+        }
+        return out;
     }
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
@@ -90,8 +171,75 @@ public final class ChatListConfig {
         return load().enabled;
     }
 
+    public static boolean isAutoCategoryTabsActive() {
+        return load().isAutoCategoryTabsActive();
+    }
+
+    public static int getStartupFolderId(long userId) {
+        State s = load();
+        if (!s.enabled) return STARTUP_FOLDER_DEFAULT;
+        return s.getStartupFolderId(userId);
+    }
+
+    public static void setStartupFolderId(long userId, int folderId) {
+        if (userId <= 0L) return;
+        State copy = loadCopy();
+        int clean = sanitizeStartupFolderId(folderId);
+        copy.setStartupFolderId(userId, clean);
+        if (clean >= 0) {
+            copy.enabled = true;
+        }
+        save(copy);
+    }
+
+    public static boolean hasAnyStartupFolder() {
+        State s = load();
+        return s.enabled && s.hasAnyStartupFolder();
+    }
+
+    public static boolean disableAutoCategoryById(int filterId) {
+        if (!AutoCategoryFolders.isReservedAutoCategoryId(filterId)) return false;
+        State copy = loadCopy();
+        boolean changed = false;
+        switch (filterId) {
+            case AutoCategoryFolders.AUTO_CAT_PRIVATE_ID:
+                if (copy.catPrivate) { copy.catPrivate = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_GROUPS_ID:
+                if (copy.catGroups) { copy.catGroups = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_CHANNELS_ID:
+                if (copy.catChannels) { copy.catChannels = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_BOTS_ID:
+                if (copy.catBots) { copy.catBots = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_UNREAD_ID:
+                if (copy.catUnread) { copy.catUnread = false; changed = true; }
+                break;
+            default:
+                return false;
+        }
+        if (!copy.hasAnyAutoCategorySelected() && copy.autoCategoryTabs) {
+            copy.autoCategoryTabs = false;
+            changed = true;
+        }
+        if (changed) {
+            save(copy);
+        }
+        return changed;
+    }
+
     public static void invalidateCache() {
         STORE.invalidateCache();
+    }
+
+    static void setTestStorage(JsonConfigStore.StorageAdapter adapter) {
+        STORE.setTestStorage(adapter);
+    }
+
+    static void resetForTests() {
+        STORE.resetForTests();
     }
 
     public static String serialize(State s) {
@@ -107,6 +255,20 @@ public final class ChatListConfig {
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
         o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
         o.addProperty("pinUnreadScope", sanitizePinUnreadScope(s.pinUnreadScope));
+        o.addProperty("autoCategoryTabs", s.autoCategoryTabs);
+        o.addProperty("catPrivate", s.catPrivate);
+        o.addProperty("catGroups", s.catGroups);
+        o.addProperty("catChannels", s.catChannels);
+        o.addProperty("catBots", s.catBots);
+        o.addProperty("catUnread", s.catUnread);
+        Map<Long, Integer> startupMap = copyStartupFolderMap(s.startupFolderByUserId);
+        if (!startupMap.isEmpty()) {
+            JsonObject sfObj = new JsonObject();
+            for (Map.Entry<Long, Integer> e : startupMap.entrySet()) {
+                sfObj.addProperty(String.valueOf(e.getKey()), e.getValue());
+            }
+            o.add("startupFolderByUserId", sfObj);
+        }
         return o.toString();
     }
 
@@ -125,6 +287,27 @@ public final class ChatListConfig {
         s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);
         s.pinUnreadScope = sanitizePinUnreadScope(
                 JsonConfigStore.optInt(o, "pinUnreadScope", PIN_UNREAD_ALL));
+        s.autoCategoryTabs = JsonConfigStore.optBool(o, "autoCategoryTabs", false);
+        s.catPrivate = JsonConfigStore.optBool(o, "catPrivate", true);
+        s.catGroups = JsonConfigStore.optBool(o, "catGroups", true);
+        s.catChannels = JsonConfigStore.optBool(o, "catChannels", true);
+        s.catBots = JsonConfigStore.optBool(o, "catBots", true);
+        s.catUnread = JsonConfigStore.optBool(o, "catUnread", false);
+
+        JsonElement sfEl = o.get("startupFolderByUserId");
+        if (sfEl != null && sfEl.isJsonObject()) {
+            JsonObject sfObj = sfEl.getAsJsonObject();
+            for (Map.Entry<String, JsonElement> e : sfObj.entrySet()) {
+                try {
+                    long uid = Long.parseLong(e.getKey());
+                    if (uid <= 0L || e.getValue() == null || !e.getValue().isJsonPrimitive()) continue;
+                    int fid = e.getValue().getAsInt();
+                    if (fid >= 0) {
+                        s.startupFolderByUserId.put(uid, fid);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
         return s;
     }
 

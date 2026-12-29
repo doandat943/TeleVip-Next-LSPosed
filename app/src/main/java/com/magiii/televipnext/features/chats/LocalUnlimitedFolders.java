@@ -152,10 +152,14 @@ public final class LocalUnlimitedFolders {
     static int allocateFreeFolderId(Set<Integer> usedIds) {
         Set<Integer> used = usedIds != null ? usedIds : Collections.emptySet();
         for (int candidate = 2; candidate <= 255; candidate++) {
-            if (!used.contains(candidate)) return candidate;
+            if (!AutoCategoryFolders.isReservedAutoCategoryId(candidate) && !used.contains(candidate)) {
+                return candidate;
+            }
         }
         for (int candidate = 256; candidate <= 10_000; candidate++) {
-            if (!used.contains(candidate)) return candidate;
+            if (!AutoCategoryFolders.isReservedAutoCategoryId(candidate) && !used.contains(candidate)) {
+                return candidate;
+            }
         }
         return 10_001;
     }
@@ -491,7 +495,7 @@ public final class LocalUnlimitedFolders {
 
     private static void handleOutgoingUpdateDialogFilter(OutgoingRpcPipeline.RpcContext ctx, Object req) {
         int id = MappedReflect.getInt(req, "TLRPC$TL_messages_updateDialogFilter", "id", 0);
-        if (id <= 0) return;
+        if (id <= 0 || AutoCategoryFolders.isReservedAutoCategoryId(id)) return;
 
         Object tlFilter = MappedReflect.getObject(req, "TLRPC$TL_messages_updateDialogFilter", "filter");
         boolean isDelete = (tlFilter == null);
@@ -621,6 +625,7 @@ public final class LocalUnlimitedFolders {
             List<Integer> serverOrder = new ArrayList<>();
             for (Object f : filters) {
                 int fid = extractFilterId(f);
+                if (AutoCategoryFolders.isReservedAutoCategoryId(fid)) continue;
                 if (fid >= 0) serverOrder.add(fid);
                 if (fid > 0) cloudIds.add(fid);
             }
@@ -681,7 +686,7 @@ public final class LocalUnlimitedFolders {
                     if (matchesTl(upd, ClassNames.TL_UPDATE_DIALOG_FILTER)) {
                         int id = MappedReflect.getInt(upd, "TLRPC$TL_updateDialogFilter", "id", 0);
                         Object tlFilter = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilter", "filter");
-                        if (id <= 0) continue;
+                        if (id <= 0 || AutoCategoryFolders.isReservedAutoCategoryId(id)) continue;
                         String overflowEncoded = null;
                         synchronized (LOCK) {
                             Set<Integer> knownCloud = KNOWN_CLOUD_IDS.computeIfAbsent(account, k -> new HashSet<>());

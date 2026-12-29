@@ -8,6 +8,7 @@ import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
+import com.magiii.televipnext.features.chats.AutoCategoryFolders;
 import com.magiii.televipnext.features.chats.GroupMemberMessagesHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostMode;
@@ -180,6 +181,9 @@ public final class FeatureHookBootstrapper {
 
         if (ChatListHooks.isAnyFeatureEnabled()) {
             ensureHooked("ChatListHooks", ChatListHooks::init);
+        }
+        if (AutoCategoryFolders.isShouldBootstrap()) {
+            ensureHooked("AutoCategoryFolders", AutoCategoryFolders::init);
         }
         if (ConfigManager.getItem(Keys.DeletedMessages) != null
                 && !ConfigManager.isShowDeletedAnyEnabled()

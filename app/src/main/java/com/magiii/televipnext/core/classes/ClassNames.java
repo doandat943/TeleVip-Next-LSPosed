@@ -191,6 +191,7 @@ public class ClassNames {
     public static final String BASE_FRAGMENT = "org.telegram.ui.ActionBar.BaseFragment";
     public static final String FILTERS_SETUP_ACTIVITY = "org.telegram.ui.FiltersSetupActivity";
     public static final String FILTER_TABS_VIEW = "org.telegram.ui.Components.FilterTabsView";
+    public static final String FILTER_TABS_VIEW_TAB = "org.telegram.ui.Components.FilterTabsView$Tab";
     public static final String FILTER_TABS_DELEGATE_IMPL = "org.telegram.ui.DialogsActivity$FilterTabsDelegateImpl";
     public static final String DIALOG_FILTER = "org.telegram.messenger.MessagesController$DialogFilter";
     public static final String TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER = "org.telegram.tgnet.TLRPC$TL_messages_updateDialogFiltersOrder";

@@ -38,6 +38,7 @@ public final class OutgoingRpcPipeline {
     public static final int PRIORITY_STORY_GUARD = 410;
     public static final int PRIORITY_LOCAL_PREMIUM = 415;
     public static final int PRIORITY_FOLDER_ORDER = 420;
+    public static final int PRIORITY_AUTO_CATEGORY_FOLDERS = 424;
     public static final int PRIORITY_LOCAL_FOLDERS = 425;
     public static final int PRIORITY_LOCAL_STICKERS = 426;
     public static final int PRIORITY_DOWNLOAD_SPEED = 430;

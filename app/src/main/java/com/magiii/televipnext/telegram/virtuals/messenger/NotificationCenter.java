@@ -23,6 +23,7 @@ public class NotificationCenter {
     private static volatile int messagesDeleted = -1;
     private static volatile int tlSchemeParseException = -1;
     private static volatile int dialogsNeedReload = -1;
+    private static volatile int dialogFiltersUpdated = -1;
     private static volatile int proxySettingsChanged = -1;
     private static volatile Object cachedMappingEpoch;
     private static volatile Class<?> cachedAccountLookupClass;
@@ -37,6 +38,7 @@ public class NotificationCenter {
                     messagesDeleted = -1;
                     tlSchemeParseException = -1;
                     dialogsNeedReload = -1;
+                    dialogFiltersUpdated = -1;
                     proxySettingsChanged = -1;
                     cachedAccountLookupClass = null;
                     cachedCurrentAccountField = null;
@@ -153,6 +155,25 @@ public class NotificationCenter {
             dialogsNeedReload = resolveStaticIntConstant("dialogsNeedReload");
         }
         return dialogsNeedReload;
+    }
+
+    public static int getDialogFiltersUpdated() {
+        syncMappingEpoch();
+        if (dialogFiltersUpdated == -1) {
+            dialogFiltersUpdated = resolveStaticIntConstant("dialogFiltersUpdated");
+        }
+        return dialogFiltersUpdated;
+    }
+
+    public static void postDialogFiltersUpdated(int account) {
+        int notifId = getDialogFiltersUpdated();
+        if (notifId < 0) return;
+        Runnable task = () -> postNotificationOnCurrentThread(account, notifId, new Object[0]);
+        if (MainThread.isMainThread()) {
+            task.run();
+        } else {
+            MainThread.post(task);
+        }
     }
 
     public static int getProxySettingsChanged() {

@@ -29,6 +29,7 @@ public final class UpdateArrayPipeline {
     public static final int PRIORITY_LOCAL_READ_WATERMARK = 200;
     public static final int PRIORITY_OUTGOING_READ_TIME = 250;
     public static final int PRIORITY_LOCAL_FOLDER_ORDER = 300;
+    public static final int PRIORITY_AUTO_CATEGORY_FOLDERS = 305;
     public static final int PRIORITY_LOCAL_UNLIMITED_FOLDERS = 310;
     public static final int PRIORITY_OBSERVED_LAST_SEEN = 400;
 

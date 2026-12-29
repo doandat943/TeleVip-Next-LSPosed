@@ -95,6 +95,7 @@ public final class MappingPipeline {
 
         // 5. NotificationCenter, AndroidUtilities, ActionBarMenuOnItemClick, FileLoadOperation, FileUploadOperation, ChatMessageCell
         CoreUtilitiesResolver.resolveCoreUtilities(ctx, scanner, ctrl.deleteMessagesParamDescs);
+        UiDialogsResolver.resolveDialogFiltersNotification(ctx, scanner);
         BaseFragmentResolver.resolveActionBarMenuCallback(ctx, scanner, base.actionBarDesc);
         MediaResolver.resolveFileUploadOperation(ctx, scanner);
         ChatCellResolver.resolveChatMessageCell(ctx, scanner, pc.chatActDesc, pc.msgObjDesc, themeDesc);
