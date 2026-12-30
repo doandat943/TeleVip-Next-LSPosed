@@ -124,6 +124,13 @@ public class VaultLockConfigTest {
         assertTrue(VaultLockSession.isUnlocked(timed, 40_000L));
         assertFalse(VaultLockSession.isUnlocked(timed, 40_001L));
 
+        // Stray close with nothing open must not lock or refresh grace
+        VaultLockSession.markUnlocked(50_000L);
+        VaultLockSession.onVaultClosed(51_000L, 0);
+        assertTrue(VaultLockSession.isUnlocked(timed, 52_000L));
+        // Unlock that never opens a sheet expires after the pending window
+        assertFalse(VaultLockSession.isUnlocked(timed, 50_000L + 61_000L));
+
         VaultLockSession.markUnlocked();
         VaultLockSession.lockNow();
         assertFalse(VaultLockSession.isUnlocked(timed, 41_000L));

@@ -193,6 +193,7 @@ public final class VaultSheet {
             final Runnable onChanged) {
         if (activity == null || activity.isFinishing()) return;
 
+        final boolean[] vaultOpened = {false};
         try {
             final UiDesign.Palette p = palette != null ? palette : UiDesign.Palette.of(Theme.isLight());
             final Typeface mediumTf = AndroidHelpers.mediumTypeface();
@@ -222,6 +223,7 @@ public final class VaultSheet {
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             VaultLockSession.onVaultOpened();
+            vaultOpened[0] = true;
             VaultLockConfig.State initLock = VaultLockConfig.load(activity);
             if (initLock.enabled && initLock.hasPinConfigured() && initLock.flagSecureEnabled
                     && sheet.dialog != null && sheet.dialog.getWindow() != null) {
@@ -364,7 +366,9 @@ public final class VaultSheet {
 
             sheet.present(p.light);
         } catch (Throwable t) {
-            VaultLockSession.onVaultClosed(activity, System.currentTimeMillis());
+            if (vaultOpened[0]) {
+                VaultLockSession.onVaultClosed(activity, System.currentTimeMillis());
+            }
             Logger.e(t);
         }
     }
