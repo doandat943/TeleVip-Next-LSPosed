@@ -1200,4 +1200,250 @@ public final class TranslateResolver {
         }
     }
 
+    /**
+     * Resolves {@code BotHelpCell#setText} (6-arg primary + 5-arg fallback for Forkgram Classic),
+     * {@code TL_bots$BotInfo} ({@code user_id}, {@code description}), {@code TL_messages_getWebPage},
+     * {@code WebPage#cached_page}, {@code TL_iv$Page#blocks}, and {@code TL_iv$textPlain#text}.
+     */
+    public static void resolveBotGreetingAndInstantViewTargets(
+            MappingContext ctx, DexScanner scanner) {
+        // 1. BotHelpCell + setText + TL_bots$BotInfo
+        String bhcDesc = null;
+        DexScanner.MethodInfo bhcMethod = null;
+        int bhcArity = 0;
+
+        String rawBhc = "Lorg/telegram/ui/Cells/BotHelpCell;";
+        if (MappingContext.hasClass(scanner, rawBhc)) {
+            DexScanner.MethodInfo m6 = findBotHelpSetText(scanner, rawBhc, 6);
+            if (m6 != null) {
+                bhcDesc = rawBhc;
+                bhcMethod = m6;
+                bhcArity = 6;
+            } else {
+                DexScanner.MethodInfo m5 = findBotHelpSetText(scanner, rawBhc, 5);
+                if (m5 != null) {
+                    bhcDesc = rawBhc;
+                    bhcMethod = m5;
+                    bhcArity = 5;
+                }
+            }
+        }
+        if (bhcMethod == null) {
+            final String[] found6 = new String[1];
+            final DexScanner.MethodInfo[] found6M = new DexScanner.MethodInfo[1];
+            scanner.findClassByPredicate(null, "Landroid/view/View;", (desc, fields, methods) -> {
+                DexScanner.MethodInfo m = findBotHelpSetText(scanner, desc, 6);
+                if (m != null && isLikelyBotInfoClass(scanner, m.paramDescs[4], m)) {
+                    found6[0] = desc;
+                    found6M[0] = m;
+                    return true;
+                }
+                return false;
+            });
+            if (found6M[0] != null) {
+                bhcDesc = found6[0];
+                bhcMethod = found6M[0];
+                bhcArity = 6;
+            }
+        }
+        if (bhcMethod == null) {
+            final String[] found5 = new String[1];
+            final DexScanner.MethodInfo[] found5M = new DexScanner.MethodInfo[1];
+            scanner.findClassByPredicate(null, "Landroid/view/View;", (desc, fields, methods) -> {
+                DexScanner.MethodInfo m = findBotHelpSetText(scanner, desc, 5);
+                if (m != null && isLikelyBotInfoClass(scanner, m.paramDescs[4], m)) {
+                    found5[0] = desc;
+                    found5M[0] = m;
+                    return true;
+                }
+                return false;
+            });
+            if (found5M[0] != null) {
+                bhcDesc = found5[0];
+                bhcMethod = found5M[0];
+                bhcArity = 5;
+            }
+        }
+
+        if (bhcDesc != null && bhcMethod != null) {
+            ctx.addClass(ClassNames.BOT_HELP_CELL, bhcDesc);
+            ctx.addMethod("BotHelpCell", "setText", bhcMethod.name);
+            String botInfoDesc = bhcMethod.paramDescs[4];
+            ctx.addClass(ClassNames.TL_BOTS_BOT_INFO, botInfoDesc);
+            resolveBotInfoFields(ctx, scanner, botInfoDesc);
+            // Store detected arity hint via no-op? Keep method map clean; runtime checks both 6 and 5 args.
+            if (bhcArity == 5 && !ctx.methodMap.containsKey("BotHelpCell#setText5")) {
+                ctx.addMethod("BotHelpCell", "setText5", bhcMethod.name);
+            }
+        }
+
+        // 2. TL_messages_getWebPage (unobfuscated first, then constructor int 0x8d9692a3 / 0x32ca8f91)
+        String getWpDesc = null;
+        String rawGetWp = "Lorg/telegram/tgnet/TLRPC$TL_messages_getWebPage;";
+        if (MappingContext.hasClass(scanner, rawGetWp)) {
+            getWpDesc = rawGetWp;
+        } else {
+            getWpDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && (m.containsConstInt(0x8d9692a3) || m.containsConstInt(0x32ca8f91))) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (getWpDesc != null) {
+            ctx.addClass(ClassNames.TL_MESSAGES_GET_WEB_PAGE, getWpDesc);
+        }
+
+        // 3. TLRPC$WebPage#cached_page -> TL_iv$Page#blocks
+        String wpDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_WEB_PAGE);
+        String pageDesc = null;
+        String cachedPageField = null;
+        if (MappingContext.hasClass(scanner, wpDesc)) {
+            if (MappingContext.hasFieldNamed(scanner, wpDesc, "cached_page")) {
+                cachedPageField = "cached_page";
+                for (DexScanner.FieldInfo fi : scanner.getFields(wpDesc)) {
+                    if (!fi.isStatic && "cached_page".equals(fi.name)) {
+                        pageDesc = fi.typeDesc;
+                        break;
+                    }
+                }
+            } else {
+                for (DexScanner.FieldInfo fi : scanner.getFields(wpDesc)) {
+                    if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+                    if (fi.typeDesc.contains("TL_iv$Page") || isLikelyIvPageClass(scanner, fi.typeDesc)) {
+                        cachedPageField = fi.name;
+                        pageDesc = fi.typeDesc;
+                        break;
+                    }
+                }
+            }
+        }
+        if (pageDesc == null && MappingContext.hasClass(scanner, "Lorg/telegram/tgnet/tl/TL_iv$Page;")) {
+            pageDesc = "Lorg/telegram/tgnet/tl/TL_iv$Page;";
+        }
+        if (cachedPageField != null) {
+            ctx.addField("WebPage", "cached_page", cachedPageField);
+        }
+        if (pageDesc != null) {
+            ctx.addClass(ClassNames.TL_IV_PAGE, pageDesc);
+            if (MappingContext.hasFieldNamed(scanner, pageDesc, "blocks")) {
+                ctx.addField("TL_iv$Page", "blocks", "blocks");
+            } else {
+                for (DexScanner.FieldInfo fi : scanner.getFields(pageDesc)) {
+                    if (!fi.isStatic && "Ljava/util/ArrayList;".equals(fi.typeDesc)) {
+                        // In TL_iv$Page declaration order: blocks, photos, documents
+                        ctx.addField("TL_iv$Page", "blocks", fi.name);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 4. TL_iv$textPlain#text (unobfuscated first, then constructor int 0x744694e0)
+        String tpDesc = null;
+        String rawTp = "Lorg/telegram/tgnet/tl/TL_iv$textPlain;";
+        if (MappingContext.hasClass(scanner, rawTp)) {
+            tpDesc = rawTp;
+        } else {
+            tpDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && m.containsConstInt(0x744694e0)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (tpDesc != null) {
+            ctx.addClass(ClassNames.TL_IV_TEXT_PLAIN, tpDesc);
+            if (MappingContext.hasFieldNamed(scanner, tpDesc, "text")) {
+                ctx.addField("TL_iv$textPlain", "text", "text");
+            } else {
+                String singleStr = scanner.findSingleField(tpDesc, false, "Ljava/lang/String;");
+                if (singleStr != null) {
+                    ctx.addField("TL_iv$textPlain", "text", singleStr);
+                }
+            }
+        }
+    }
+
+    private static DexScanner.MethodInfo findBotHelpSetText(
+            DexScanner scanner, String classDesc, int arity) {
+        DexScanner.MethodInfo fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != arity) continue;
+            if (!"Z".equals(m.paramDescs[0])
+                    || !"J".equals(m.paramDescs[1])
+                    || !"Ljava/lang/String;".equals(m.paramDescs[2])) {
+                continue;
+            }
+            if (!m.paramDescs[3].startsWith("L") || !m.paramDescs[4].startsWith("L")) continue;
+            if (arity == 6 && !"Ljava/lang/String;".equals(m.paramDescs[5])) continue;
+            if ("setText".equals(m.name)) return m;
+            if (fallback == null) fallback = m;
+        }
+        return fallback;
+    }
+
+    private static boolean isLikelyBotInfoClass(
+            DexScanner scanner, String typeDesc, DexScanner.MethodInfo caller) {
+        if (typeDesc == null || !typeDesc.startsWith("L")
+                || typeDesc.startsWith("Ljava/") || typeDesc.startsWith("Landroid/")) {
+            return false;
+        }
+        if (typeDesc.contains("TL_bots$BotInfo")) return true;
+        List<DexScanner.FieldInfo> fields = scanner.getFields(typeDesc);
+        boolean hasLong = false;
+        boolean hasStr = false;
+        boolean hasList = false;
+        for (DexScanner.FieldInfo f : fields) {
+            if (f.isStatic) continue;
+            if ("J".equals(f.typeDesc)) hasLong = true;
+            else if ("Ljava/lang/String;".equals(f.typeDesc)) hasStr = true;
+            else if ("Ljava/util/ArrayList;".equals(f.typeDesc)) hasList = true;
+        }
+        return hasLong && hasStr && (hasList || fields.size() >= 4
+                || caller.usesString("BotInfoTitle")
+                || caller.usesString("WhatCanThisBotDo"));
+    }
+
+    private static void resolveBotInfoFields(
+            MappingContext ctx, DexScanner scanner, String botInfoDesc) {
+        if (MappingContext.hasFieldNamed(scanner, botInfoDesc, "user_id")) {
+            ctx.addField("TL_bots$BotInfo", "user_id", "user_id");
+        } else {
+            String singleLong = scanner.findSingleField(botInfoDesc, false, "J");
+            if (singleLong != null) ctx.addField("TL_bots$BotInfo", "user_id", singleLong);
+        }
+        if (MappingContext.hasFieldNamed(scanner, botInfoDesc, "description")) {
+            ctx.addField("TL_bots$BotInfo", "description", "description");
+        } else {
+            // In TL_bots$BotInfo declaration order: user_id (a), description (b), ..., privacy_policy_url (j)
+            for (DexScanner.FieldInfo f : scanner.getFields(botInfoDesc)) {
+                if (!f.isStatic && "Ljava/lang/String;".equals(f.typeDesc)) {
+                    ctx.addField("TL_bots$BotInfo", "description", f.name);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean isLikelyIvPageClass(DexScanner scanner, String desc) {
+        if (desc == null || desc.startsWith("Ljava/") || desc.startsWith("Landroid/")) return false;
+        int al = 0, bools = 0, files = 0, strs = 0, ints = 0;
+        for (DexScanner.FieldInfo f : scanner.getFields(desc)) {
+            if (f.isStatic) continue;
+            if ("Ljava/util/ArrayList;".equals(f.typeDesc)) al++;
+            else if ("Z".equals(f.typeDesc)) bools++;
+            else if ("Ljava/io/File;".equals(f.typeDesc)) files++;
+            else if ("Ljava/lang/String;".equals(f.typeDesc)) strs++;
+            else if ("I".equals(f.typeDesc)) ints++;
+        }
+        return al == 3 && bools >= 3 && bools <= 4 && files == 1 && strs == 1 && ints == 2;
+    }
+
 }

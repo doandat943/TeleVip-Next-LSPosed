@@ -72,6 +72,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -172,9 +173,10 @@ public final class AiResponseSheet {
         public final String systemPrompt;
         public final AiTaskSlot taskSlot;
         public final boolean supportsWebSearch;
+        public final boolean usesTone;
 
         public ActionOption(String id, String title, String systemPrompt, AiTaskSlot taskSlot) {
-            this(id, title, "", systemPrompt, taskSlot, false);
+            this(id, title, "", systemPrompt, taskSlot, false, false);
         }
 
         public ActionOption(
@@ -183,7 +185,7 @@ public final class AiResponseSheet {
                 String systemPrompt,
                 AiTaskSlot taskSlot,
                 boolean supportsWebSearch) {
-            this(id, title, "", systemPrompt, taskSlot, supportsWebSearch);
+            this(id, title, "", systemPrompt, taskSlot, supportsWebSearch, false);
         }
 
         public ActionOption(
@@ -193,12 +195,46 @@ public final class AiResponseSheet {
                 String systemPrompt,
                 AiTaskSlot taskSlot,
                 boolean supportsWebSearch) {
+            this(id, title, description, systemPrompt, taskSlot, supportsWebSearch, false);
+        }
+
+        public ActionOption(
+                String id,
+                String title,
+                String description,
+                String systemPrompt,
+                AiTaskSlot taskSlot,
+                boolean supportsWebSearch,
+                boolean usesTone) {
             this.id = id != null ? id : "";
             this.title = title != null ? title : "";
             this.description = description != null ? description.trim() : "";
             this.systemPrompt = systemPrompt != null ? systemPrompt : "";
             this.taskSlot = taskSlot != null ? taskSlot : AiTaskSlot.DEFAULT_CHAT;
             this.supportsWebSearch = supportsWebSearch;
+            this.usesTone = usesTone;
+        }
+    }
+
+    /** Tone chip option surfaced when the active action template uses {@code {{tone}}}. */
+    public static final class ToneOption {
+        public final String id;
+        public final String label;
+
+        public ToneOption(String id, String label) {
+            this.id = id != null ? id : "";
+            this.label = label != null ? label : "";
+        }
+    }
+
+    /** Re-rendered prompts returned when the user switches tone. */
+    public static final class TonePrompts {
+        public final String systemPrompt;
+        public final String userPrompt;
+
+        public TonePrompts(String systemPrompt, String userPrompt) {
+            this.systemPrompt = systemPrompt != null ? systemPrompt : "";
+            this.userPrompt = userPrompt != null ? userPrompt : "";
         }
     }
 
@@ -280,6 +316,11 @@ public final class AiResponseSheet {
         public final IntConsumer onCitationClick;
         public final Consumer<String> onInsertToComposer;
         public final Consumer<String> onInsertAsQuote;
+        public final String applyActionLabel;
+        public final Consumer<String> onApplyAction;
+        public final List<ToneOption> toneOptions;
+        public final String initialToneId;
+        public final BiFunction<String, String, TonePrompts> tonePromptBuilder;
         public final boolean webSearchInitial;
         public final int account;
         public final long dialogId;
@@ -306,6 +347,11 @@ public final class AiResponseSheet {
             this.onCitationClick = b.onCitationClick;
             this.onInsertToComposer = b.onInsertToComposer;
             this.onInsertAsQuote = b.onInsertAsQuote;
+            this.applyActionLabel = b.applyActionLabel;
+            this.onApplyAction = b.onApplyAction;
+            this.toneOptions = Collections.unmodifiableList(new ArrayList<>(b.toneOptions));
+            this.initialToneId = b.initialToneId != null ? b.initialToneId : "";
+            this.tonePromptBuilder = b.tonePromptBuilder;
             this.webSearchInitial = b.webSearchInitial;
             this.account = b.account;
             this.dialogId = b.dialogId;
@@ -337,6 +383,11 @@ public final class AiResponseSheet {
             private IntConsumer onCitationClick;
             private Consumer<String> onInsertToComposer;
             private Consumer<String> onInsertAsQuote;
+            private String applyActionLabel;
+            private Consumer<String> onApplyAction;
+            private final List<ToneOption> toneOptions = new ArrayList<>();
+            private String initialToneId = "";
+            private BiFunction<String, String, TonePrompts> tonePromptBuilder;
             private boolean webSearchInitial = false;
             private int account = -1;
             private long dialogId = 0L;
@@ -383,6 +434,21 @@ public final class AiResponseSheet {
             public Builder onCitationClick(IntConsumer cb) { this.onCitationClick = cb; return this; }
             public Builder onInsertToComposer(Consumer<String> cb) { this.onInsertToComposer = cb; return this; }
             public Builder onInsertAsQuote(Consumer<String> cb) { this.onInsertAsQuote = cb; return this; }
+            public Builder onApplyAction(String label, Consumer<String> cb) {
+                this.applyActionLabel = label;
+                this.onApplyAction = cb;
+                return this;
+            }
+            public Builder tonePicker(
+                    List<ToneOption> options,
+                    String initialToneId,
+                    BiFunction<String, String, TonePrompts> promptBuilder) {
+                this.toneOptions.clear();
+                if (options != null) this.toneOptions.addAll(options);
+                this.initialToneId = initialToneId;
+                this.tonePromptBuilder = promptBuilder;
+                return this;
+            }
             public Builder webSearchInitial(boolean enabled) { this.webSearchInitial = enabled; return this; }
             public Builder account(int account) { this.account = account; return this; }
             public Builder dialogId(long dialogId) { this.dialogId = dialogId; return this; }
@@ -442,6 +508,7 @@ public final class AiResponseSheet {
         String activeSystemPrompt;
         boolean customSystemPromptEdited;
         String activeActionId;
+        String selectedToneId;
         String sessionLanguageCode;
         String sessionReasoningOverride;
         Float sessionTemperatureOverride;
@@ -472,6 +539,9 @@ public final class AiResponseSheet {
 
         LinearLayout pinnedHeaderWrap;
         LinearLayout actionChipsRow;
+        View actionTabsWrap;
+        LinearLayout toneStripWrap;
+        LinearLayout toneChipsRow;
         LinearLayout conversationContainer;
 
         // Thumb-zone Composer Dock + 1-tap Inline Context Tray
@@ -504,6 +574,7 @@ public final class AiResponseSheet {
             this.activeModel = initialModel;
             this.activeSystemPrompt = spec.systemPrompt;
             this.activeActionId = spec.activeActionId;
+            this.selectedToneId = spec.initialToneId;
             this.sessionLanguageCode = spec.initialLanguageCode;
             this.sessionReasoningOverride = spec.reasoningOverride;
             this.webSearchEnabled = spec.webSearchInitial && !isDialogLocalOnly(spec.account, spec.dialogId);
@@ -594,28 +665,140 @@ public final class AiResponseSheet {
             sheet.setRootHeader(formatModelHeaderTitle(), buildHeaderSubtitle());
         }
 
+        private boolean hasAnyToneAction() {
+            for (ActionOption opt : spec.switchableActions) {
+                if (opt.usesTone) return true;
+            }
+            return false;
+        }
+
+        private ActionOption findActiveActionOption() {
+            if (TextUtils.isEmpty(activeActionId)) return null;
+            for (ActionOption opt : spec.switchableActions) {
+                if (activeActionId.equals(opt.id)) return opt;
+            }
+            return null;
+        }
+
+        private boolean shouldShowToneStrip() {
+            if (spec.toneOptions.isEmpty() || isWaitingForInitialTurn()) return false;
+            if (!sessionStarted) return hasAnyToneAction();
+            ActionOption cur = findActiveActionOption();
+            return cur != null && cur.usesTone;
+        }
+
+        private void syncPinnedHeaderVisibility() {
+            if (pinnedHeaderWrap == null) return;
+            boolean showTabs = sessionStarted && !isWaitingForInitialTurn() && !spec.switchableActions.isEmpty();
+            boolean showTone = shouldShowToneStrip();
+            if (actionTabsWrap != null) {
+                actionTabsWrap.setVisibility(showTabs ? View.VISIBLE : View.GONE);
+            }
+            if (toneStripWrap != null) {
+                toneStripWrap.setVisibility(showTone ? View.VISIBLE : View.GONE);
+            }
+            pinnedHeaderWrap.setVisibility((showTabs || showTone) ? View.VISIBLE : View.GONE);
+        }
+
+        private void rebuildToneChips() {
+            if (toneChipsRow == null) return;
+            toneChipsRow.removeAllViews();
+            TextView labelTv = new TextView(activity);
+            labelTv.setText(Translator.get(Keys.AiToneLabel) + ":");
+            labelTv.setTextColor(p.textMuted);
+            labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            labelTv.setTypeface(mediumTf);
+            LinearLayout.LayoutParams lLp = UiSheetComponents.wrapWrap();
+            lLp.setMarginEnd(dp(6));
+            toneChipsRow.addView(labelTv, lLp);
+            for (int i = 0; i < spec.toneOptions.size(); i++) {
+                final ToneOption tone = spec.toneOptions.get(i);
+                boolean active = tone.id.equalsIgnoreCase(selectedToneId);
+                TextView chip = UiSheetComponents.createCompactChip(activity, p, mediumTf, tone.label, active);
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (tone.id.equalsIgnoreCase(selectedToneId)) return;
+                    selectedToneId = tone.id;
+                    rebuildToneChips();
+                    applyToneSelection();
+                });
+                LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+                if (i > 0) cLp.setMarginStart(dp(6));
+                toneChipsRow.addView(chip, cLp);
+            }
+        }
+
+        private void applyToneSelection() {
+            if (spec.tonePromptBuilder == null) return;
+            ActionOption cur = findActiveActionOption();
+            if (!sessionStarted || cur == null || !cur.usesTone) return;
+            TonePrompts updated = spec.tonePromptBuilder.apply(cur.id, selectedToneId);
+            if (updated == null) return;
+            cancelActiveStream();
+            activeSystemPrompt = updated.systemPrompt;
+            customSystemPromptEdited = false;
+            String newPrompt = prependLoadedDynamicContext(applyRemovedContexts(updated.userPrompt));
+            AiMessage firstUser = firstInitialUserMessage();
+            history.clear();
+            turnMetaByIndex.clear();
+            if (firstUser != null && firstUser.hasImage()) {
+                history.add(AiMessage.userWithImage(newPrompt, firstUser.imageBase64, firstUser.imageMimeType));
+            } else if (!TextUtils.isEmpty(newPrompt)) {
+                history.add(AiMessage.user(newPrompt));
+            }
+            conversationContainer.removeAllViews();
+            if (activeModel == null || !activeModel.isReady()) {
+                renderNotConfiguredCard();
+                return;
+            }
+            rerunCurrentHistory();
+        }
+
         private void buildPinnedHeader() {
-            if (spec.switchableActions.isEmpty()) return;
+            if (spec.switchableActions.isEmpty() && spec.toneOptions.isEmpty()) return;
 
             pinnedHeaderWrap = new LinearLayout(activity);
             pinnedHeaderWrap.setOrientation(LinearLayout.VERTICAL);
             pinnedHeaderWrap.setPadding(dp(14), 0, dp(14), 0);
 
-            HorizontalScrollView hsv = new HorizontalScrollView(activity);
-            hsv.setHorizontalScrollBarEnabled(false);
-            hsv.setFillViewport(true);
-            actionChipsRow = new LinearLayout(activity);
-            actionChipsRow.setOrientation(LinearLayout.HORIZONTAL);
-            actionChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            boolean evenFill = spec.switchableActions.size() <= 4;
-            hsv.addView(actionChipsRow, new HorizontalScrollView.LayoutParams(
-                    evenFill ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            pinnedHeaderWrap.addView(hsv, UiSheetComponents.matchWrap());
-            pinnedHeaderWrap.addView(UiSheetComponents.createDivider(activity, p));
-            rebuildActionChips();
+            if (!spec.switchableActions.isEmpty()) {
+                LinearLayout tabsBlock = new LinearLayout(activity);
+                tabsBlock.setOrientation(LinearLayout.VERTICAL);
+                HorizontalScrollView hsv = new HorizontalScrollView(activity);
+                hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setFillViewport(true);
+                actionChipsRow = new LinearLayout(activity);
+                actionChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+                actionChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                boolean evenFill = spec.switchableActions.size() <= 4;
+                hsv.addView(actionChipsRow, new HorizontalScrollView.LayoutParams(
+                        evenFill ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                tabsBlock.addView(hsv, UiSheetComponents.matchWrap());
+                tabsBlock.addView(UiSheetComponents.createDivider(activity, p));
+                actionTabsWrap = tabsBlock;
+                pinnedHeaderWrap.addView(tabsBlock, UiSheetComponents.matchWrap());
+                rebuildActionChips();
+            }
 
-            pinnedHeaderWrap.setVisibility(sessionStarted && !isWaitingForInitialTurn() ? View.VISIBLE : View.GONE);
+            if (!spec.toneOptions.isEmpty()) {
+                toneStripWrap = new LinearLayout(activity);
+                toneStripWrap.setOrientation(LinearLayout.VERTICAL);
+                HorizontalScrollView toneHsv = new HorizontalScrollView(activity);
+                toneHsv.setHorizontalScrollBarEnabled(false);
+                toneChipsRow = new LinearLayout(activity);
+                toneChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+                toneChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                toneChipsRow.setPadding(0, dp(8), 0, dp(8));
+                toneHsv.addView(toneChipsRow, new HorizontalScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                toneStripWrap.addView(toneHsv, UiSheetComponents.matchWrap());
+                toneStripWrap.addView(UiSheetComponents.createDivider(activity, p));
+                pinnedHeaderWrap.addView(toneStripWrap, UiSheetComponents.matchWrap());
+                rebuildToneChips();
+            }
+
+            syncPinnedHeaderVisibility();
             sheet.addPinnedHeader(pinnedHeaderWrap, UiSheetComponents.matchWrap());
         }
 
@@ -960,7 +1143,10 @@ public final class AiResponseSheet {
             sessionStarted = true;
             sheet.setFixedHeight(true);
             activeActionId = opt.id;
-            activeSystemPrompt = opt.systemPrompt;
+            TonePrompts toneUpdated = (opt.usesTone && spec.tonePromptBuilder != null)
+                    ? spec.tonePromptBuilder.apply(opt.id, selectedToneId)
+                    : null;
+            activeSystemPrompt = toneUpdated != null ? toneUpdated.systemPrompt : opt.systemPrompt;
             customSystemPromptEdited = false;
             activeSlot = opt.taskSlot;
             webSearchEnabled = opt.supportsWebSearch && !isDialogLocalOnly(spec.account, spec.dialogId);
@@ -972,14 +1158,17 @@ public final class AiResponseSheet {
             appliedContextSenderId = selectedContextSenderId;
             syncControlBar();
             rebuildActionChips();
+            syncPinnedHeaderVisibility();
             syncComposerHint();
 
             ensureDynamicContextThen(() -> {
                 if (!isAlive()) return;
                 AiMessage firstUser = firstInitialUserMessage();
-                String newPrompt = spec.actionUserPromptBuilder != null
-                        ? spec.actionUserPromptBuilder.apply(opt)
-                        : (firstUser != null ? firstUser.text : "");
+                String newPrompt = toneUpdated != null
+                        ? toneUpdated.userPrompt
+                        : (spec.actionUserPromptBuilder != null
+                                ? spec.actionUserPromptBuilder.apply(opt)
+                                : (firstUser != null ? firstUser.text : ""));
                 newPrompt = prependLoadedDynamicContext(applyRemovedContexts(newPrompt));
                 history.clear();
                 turnMetaByIndex.clear();
@@ -1411,7 +1600,7 @@ public final class AiResponseSheet {
         }
 
         void renderPreflightLauncher() {
-            if (pinnedHeaderWrap != null) pinnedHeaderWrap.setVisibility(View.GONE);
+            syncPinnedHeaderVisibility();
             conversationContainer.removeAllViews();
 
             AiMessage baseMsg = firstInitialUserMessage();
@@ -1625,11 +1814,7 @@ public final class AiResponseSheet {
         }
 
         void renderExistingTurns() {
-            if (pinnedHeaderWrap != null) {
-                pinnedHeaderWrap.setVisibility(sessionStarted && !isWaitingForInitialTurn()
-                        && !spec.switchableActions.isEmpty()
-                        ? View.VISIBLE : View.GONE);
-            }
+            syncPinnedHeaderVisibility();
             conversationContainer.removeAllViews();
             boolean hideHiddenInitialUserTurn = isOnInitialTurnTab();
             for (int i = 0; i < history.size(); i++) {
@@ -1904,7 +2089,7 @@ public final class AiResponseSheet {
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
                 return;
             }
-            if (pinnedHeaderWrap != null) pinnedHeaderWrap.setVisibility(View.VISIBLE);
+            syncPinnedHeaderVisibility();
 
             final long gen = streamGen.incrementAndGet();
             streaming = true;
@@ -2207,9 +2392,7 @@ public final class AiResponseSheet {
                         cachedInitialTurnMeta = card.snapshotMeta();
                         turnMetaByIndex.put(1, cachedInitialTurnMeta);
 
-                        if (pinnedHeaderWrap != null && !spec.switchableActions.isEmpty()) {
-                            pinnedHeaderWrap.setVisibility(View.VISIBLE);
-                        }
+                        syncPinnedHeaderVisibility();
                         syncControlBar();
                         rebuildActionChips();
                         syncComposerHint();

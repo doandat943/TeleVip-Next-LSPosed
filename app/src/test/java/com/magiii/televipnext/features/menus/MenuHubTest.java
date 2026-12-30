@@ -238,8 +238,8 @@ public class MenuHubTest {
     @Test
     public void defaultPlacementsAndBackupKeyStayConsistent() {
         assertEquals(9, MenuHubConfig.MAIN_ACTION_META.size());
-        assertEquals(20, MenuHubConfig.CHAT_ACTION_META.size());
-        assertEquals(26, MenuHubConfig.MESSAGE_ACTION_META.size());
+        assertEquals(21, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(27, MenuHubConfig.MESSAGE_ACTION_META.size());
 
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME,
@@ -296,7 +296,7 @@ public class MenuHubTest {
             assertTrue("Duplicate chat numericId: " + meta.numericId, chatMenuIds.add(meta.numericId));
             assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(20, ChatMenuHubHooks.getRegisteredActions().size());
+        assertEquals(21, ChatMenuHubHooks.getRegisteredActions().size());
 
         for (Integer mainMenuId : mainMenuIds) {
             assertFalse(chatMenuIds.contains(mainMenuId));
@@ -310,7 +310,7 @@ public class MenuHubTest {
             assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
             assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
         }
-        assertEquals(26, MessageMenuHubHooks.getRegisteredActions().size());
+        assertEquals(27, MessageMenuHubHooks.getRegisteredActions().size());
     }
 
     @Test
@@ -469,6 +469,7 @@ public class MenuHubTest {
         expectedChat.put(MenuHubConfig.CHAT_MESSAGE_FILTERS, Keys.MessageFilters);
         expectedChat.put(MenuHubConfig.CHAT_REMARK, Keys.ChatRemarks);
         expectedChat.put(MenuHubConfig.CHAT_ADD_TO_FOLDER, Keys.ChatList);
+        expectedChat.put(MenuHubConfig.CHAT_VOICE_DICTATION, Keys.AiSettings);
 
         Set<String> chatEditOnly = Collections.singleton(MenuHubConfig.CHAT_MARK_READ);
         Map<String, String> actualChat = new LinkedHashMap<>();
@@ -489,6 +490,7 @@ public class MenuHubTest {
 
         Map<String, String> expectedMessage = new LinkedHashMap<>();
         expectedMessage.put(MenuHubConfig.MSG_AI_ACTIONS, Keys.AiSettings);
+        expectedMessage.put(MenuHubConfig.MSG_AI_CALIBRATE, Keys.AiSettings);
         expectedMessage.put(MenuHubConfig.MSG_VOICE_STT, Keys.AiSettings);
         expectedMessage.put(MenuHubConfig.MSG_FILTER_MESSAGE, Keys.MessageFilters);
         expectedMessage.put(MenuHubConfig.MSG_SEND_READ_HERE, Keys.HideSeen);
@@ -500,6 +502,7 @@ public class MenuHubTest {
         expectedMessage.put(MenuHubConfig.MSG_MARK_SECRET_VIEWED, Keys.KeepDisappearingMedia);
 
         Set<String> messageEditOnly = new HashSet<>(Arrays.asList(
+                MenuHubConfig.MSG_AI_CALIBRATE,
                 MenuHubConfig.MSG_SEND_READ_HERE,
                 MenuHubConfig.MSG_DELETED_INFO,
                 MenuHubConfig.MSG_LOCAL_DELETE));

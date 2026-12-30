@@ -57,6 +57,7 @@ public final class AiConfig {
 
         // Native Telegram integration
         public boolean replaceNativeTelegramAi = true;
+        public boolean enableComposerDictation = false;
 
         public State copy() {
             State c = new State();
@@ -79,6 +80,7 @@ public final class AiConfig {
             c.blockHiddenChats = blockHiddenChats;
             c.defaultContextMessages = defaultContextMessages;
             c.replaceNativeTelegramAi = replaceNativeTelegramAi;
+            c.enableComposerDictation = enableComposerDictation;
             return c;
         }
 

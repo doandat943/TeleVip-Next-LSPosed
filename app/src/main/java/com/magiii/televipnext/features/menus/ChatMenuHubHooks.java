@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
+import com.magiii.televipnext.features.ai.hooks.ComposerDictationHelper;
 import com.magiii.televipnext.features.chats.AutoCategoryFolders;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatNavigationHelper;
@@ -217,6 +218,8 @@ public final class ChatMenuHubHooks {
                     return HiddenChatsConfig.isEnabled() ? null : settingKey;
                 case MenuHubConfig.CHAT_AI_CATCHUP:
                     return AiConfig.isConfigured() ? null : settingKey;
+                case MenuHubConfig.CHAT_VOICE_DICTATION:
+                    return ComposerDictationHelper.isFeatureEnabled() ? null : settingKey;
                 case MenuHubConfig.CHAT_TRANSLATE_DRAFT:
                     return TranslatorConfig.getState().isEngineActive() ? null : settingKey;
                 case MenuHubConfig.CHAT_VAULT:
@@ -485,6 +488,18 @@ public final class ChatMenuHubHooks {
                 null, null,
                 null, null,
                 ctx -> GroupSelfMessageDeleter.promptDeleteAllFromSelf(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_VOICE_DICTATION, -100, Keys.AiDictationTitle,
+                new String[]{"msg_voice_unmuted", "msg_transcribe", "msg_stars"},
+                null, UiVectorIcons.ICON_SPARKLES, 0xFF8B6BFF,
+                ctx -> ComposerDictationHelper.isAvailable(ctx.account, ctx.dialogId),
+                Keys.AiSettings,
+                ctx -> ctx.dialogId != 0L && !ComposerDictationHelper.isFeatureEnabled()
+                        && !PrivacyContext.isExternalAiBlocked(ctx.account, ctx.dialogId),
+                null, null,
+                ctx -> ComposerDictationHelper.startDictation(
+                        Utils.getCurrentActivity(), ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         ACTIONS = Collections.unmodifiableList(list);
         Map<String, ChatMenuAction> byId = new LinkedHashMap<>();

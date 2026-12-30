@@ -60,9 +60,21 @@ public final class BubbleLangDetector {
         return !isNonTranslatableIdentifierStripped(stripped);
     }
 
+    public static boolean isIgnoredLanguage(TranslatorConfig.State state, String rawLang) {
+        if (state == null || state.ignoredLanguages == null || state.ignoredLanguages.isEmpty()) {
+            return false;
+        }
+        String base = toBaseLangCode(rawLang);
+        if (base.isEmpty() || "und".equals(base) || "auto".equals(base)) {
+            return false;
+        }
+        return state.ignoredLanguages.contains(base);
+    }
+
     /**
-     * Evaluates whether the quick {@code 文A} bubble button should be shown or hidden without
-     * running language detection. Retained parameters remain for call-site compatibility.
+     * Evaluates whether the quick {@code 文A} bubble button should be shown or hidden,
+     * honoring {@link TranslatorConfig.State#ignoredLanguages} against Telegram's declared
+     * language, any cached neural language detection result, or an unambiguous Unicode script.
      */
     public static OfferDecision evaluateOffer(
             TranslatorConfig.State state,
@@ -73,7 +85,20 @@ public final class BubbleLangDetector {
         if (state == null || !state.bubbleTranslateEnabled) {
             return OfferDecision.HIDE;
         }
-        return isBubbleTextEligible(rawText) ? OfferDecision.OFFER : OfferDecision.HIDE;
+        if (!isBubbleTextEligible(rawText)) {
+            return OfferDecision.HIDE;
+        }
+        if (state.ignoredLanguages != null && !state.ignoredLanguages.isEmpty()) {
+            if (isIgnoredLanguage(state, telegramOrigLang)
+                    || isIgnoredLanguage(state, cachedDetectedLang)) {
+                return OfferDecision.HIDE;
+            }
+            String scriptLang = detectUnambiguousScript(rawText);
+            if (!scriptLang.isEmpty() && isIgnoredLanguage(state, scriptLang)) {
+                return OfferDecision.HIDE;
+            }
+        }
+        return OfferDecision.OFFER;
     }
 
     /**

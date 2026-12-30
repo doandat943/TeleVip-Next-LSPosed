@@ -151,6 +151,11 @@ final class AiToolsTabPage {
                 val -> AiConfig.update(st -> st.replaceNativeTelegramAi = val),
                 host.callbacks::onExternalChanged, true);
 
+        host.ui.toggle(intCard, AiSettingsSheet.OPT_COMPOSER_DICTATION,
+                () -> AiConfig.getState().enableComposerDictation,
+                val -> AiConfig.update(st -> st.enableComposerDictation = val),
+                host.callbacks::onExternalChanged, true);
+
         LinearLayout.LayoutParams icLp = UiSheetComponents.matchWrap();
         icLp.bottomMargin = host.dp(10);
         page.addView(intCard, icLp);

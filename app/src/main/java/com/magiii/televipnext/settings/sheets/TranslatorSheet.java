@@ -94,6 +94,12 @@ public final class TranslatorSheet {
             UiOptionSpec.of("AlwaysShow", Keys.TranslatorAlwaysShow, Keys.TranslatorAlwaysShowDesc);
     private static final UiOptionSpec OPT_TRANSLATE_BOT_BUTTONS =
             UiOptionSpec.of("TranslateBotButtons", Keys.TranslatorBotButtons, Keys.TranslatorBotButtonsDesc);
+    private static final UiOptionSpec OPT_TRANSLATE_INSTANT_VIEW =
+            UiOptionSpec.of("TranslateInstantView", Keys.TranslatorInstantView, Keys.TranslatorInstantViewDesc);
+    private static final UiOptionSpec OPT_TRANSLATE_BOT_GREETING =
+            UiOptionSpec.of("TranslateBotGreeting", Keys.TranslatorBotGreeting, Keys.TranslatorBotGreetingDesc);
+    private static final UiOptionSpec OPT_IGNORED_LANGS =
+            UiOptionSpec.of("IgnoredLangs", Keys.TranslatorIgnoredLangs, Keys.TranslatorIgnoredLangsDesc);
     private static final UiOptionSpec OPT_COMPOSE_BUTTON =
             UiOptionSpec.of("ComposeButton", Keys.TranslatorComposeButton, Keys.TranslatorComposeBtnDesc);
     private static final UiOptionSpec OPT_OUTGOING_LANG =
@@ -109,7 +115,10 @@ public final class TranslatorSheet {
                     OPT_BILINGUAL_STYLE,
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
+                    OPT_IGNORED_LANGS,
                     OPT_TRANSLATE_BOT_BUTTONS,
+                    OPT_TRANSLATE_BOT_GREETING,
+                    OPT_TRANSLATE_INSTANT_VIEW,
                     OPT_COMPOSE_BUTTON,
                     OPT_OUTGOING_LANG,
                     OPT_BUBBLE_TRANSLATE,
@@ -327,6 +336,24 @@ public final class TranslatorSheet {
                     },
                     persistBubbleStateAsync,
                     true);
+            final TextView[] ignoredLangsValRef = new TextView[1];
+            ignoredLangsValRef[0] = ui.value(
+                    chatCard, OPT_IGNORED_LANGS,
+                    formatIgnoredLangsSummary(working.ignoredLanguages),
+                    () -> {
+                        sheet.hideKeyboard();
+                        flushCredentialEdits.run();
+                        AiLanguagePickerPage.pushMultiSelect(
+                                activity, sheet, p, mediumTf, rtl,
+                                Translator.get(Keys.TranslatorIgnoredLangs),
+                                working.ignoredLanguages,
+                                picked -> {
+                                    working.ignoredLanguages = TranslatorConfig.normalizeIgnoredLanguages(picked);
+                                    ignoredLangsValRef[0].setText(formatIgnoredLangsSummary(working.ignoredLanguages));
+                                    persistBubbleStateAsync.run();
+                                });
+                    },
+                    true);
             ui.toggle(
                     chatCard, OPT_TRANSLATE_BOT_BUTTONS,
                     () -> working.translateBotButtons,
@@ -335,6 +362,24 @@ public final class TranslatorSheet {
                         working.translateBotButtons = next;
                     },
                     persistBubbleStateAsync,
+                    true);
+            ui.toggle(
+                    chatCard, OPT_TRANSLATE_BOT_GREETING,
+                    () -> working.translateBotGreeting,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateBotGreeting = next;
+                    },
+                    persistBubbleStateAsync,
+                    true);
+            ui.toggle(
+                    chatCard, OPT_TRANSLATE_INSTANT_VIEW,
+                    () -> working.translateInstantView,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateInstantView = next;
+                    },
+                    persistStateAsync,
                     true);
 
             // Quick Bubble Translate Card
@@ -774,6 +819,25 @@ public final class TranslatorSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static String formatIgnoredLangsSummary(java.util.Set<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Translator.get(Keys.TranslatorIgnoredLangsNone);
+        }
+        java.util.List<String> list = new java.util.ArrayList<>();
+        for (String c : codes) {
+            if (c != null && !c.trim().isEmpty()) {
+                list.add(c.trim().toUpperCase(Locale.US));
+            }
+        }
+        if (list.isEmpty()) {
+            return Translator.get(Keys.TranslatorIgnoredLangsNone);
+        }
+        if (list.size() <= 3) {
+            return TextUtils.join(", ", list);
+        }
+        return TextUtils.join(", ", list.subList(0, 3)) + " (+" + (list.size() - 3) + ")";
     }
 
     private static String resolveEffectiveTestTargetLang(State state) {

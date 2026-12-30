@@ -456,4 +456,9 @@ public class ClassNames {
     public static final String TLRPC_TL_REPLY_INLINE_MARKUP = "org.telegram.tgnet.TLRPC$TL_replyInlineMarkup";
     public static final String TL_KEYBOARD_INLINE_BUTTON_ROW = "org.telegram.tgnet.tl.TL_keyboard$KeyboardInlineButtonRow";
     public static final String TL_KEYBOARD_INLINE_BUTTON = "org.telegram.tgnet.tl.TL_keyboard$KeyboardInlineButton";
+    public static final String BOT_HELP_CELL = "org.telegram.ui.Cells.BotHelpCell";
+    public static final String TL_BOTS_BOT_INFO = "org.telegram.tgnet.tl.TL_bots$BotInfo";
+    public static final String TL_MESSAGES_GET_WEB_PAGE = "org.telegram.tgnet.TLRPC$TL_messages_getWebPage";
+    public static final String TL_IV_PAGE = "org.telegram.tgnet.tl.TL_iv$Page";
+    public static final String TL_IV_TEXT_PLAIN = "org.telegram.tgnet.tl.TL_iv$textPlain";
 }

@@ -10,8 +10,10 @@ import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Persistent configuration and provider definitions for TeleVip Next's Translator subsystem.
@@ -90,6 +92,9 @@ public final class TranslatorConfig {
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
         public boolean translateBotButtons = false;
+        public boolean translateInstantView = false;
+        public boolean translateBotGreeting = false;
+        public Set<String> ignoredLanguages = new LinkedHashSet<>();
         public List<String> recentTargetLangs = new ArrayList<>();
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
         public transient AiModelRef aiModelOverride;
@@ -101,7 +106,8 @@ public final class TranslatorConfig {
 
         /** Returns {@code true} when any feature that invokes the translation engine is active. */
         public boolean isEngineActive() {
-            return enabled || bubbleTranslateEnabled || translateBotButtons || isComposeFeatureActive();
+            return enabled || bubbleTranslateEnabled || translateBotButtons
+                    || translateInstantView || translateBotGreeting || isComposeFeatureActive();
         }
 
         /** Returns {@code true} when any Translator option (engine or chat display tweak) is active. */
@@ -133,6 +139,9 @@ public final class TranslatorConfig {
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
             s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
             s.translateBotButtons = translateBotButtons;
+            s.translateInstantView = translateInstantView;
+            s.translateBotGreeting = translateBotGreeting;
+            s.ignoredLanguages = normalizeIgnoredLanguages(ignoredLanguages);
             s.recentTargetLangs = recentTargetLangs != null ? new ArrayList<>(recentTargetLangs) : new ArrayList<>();
             s.aiModelOverride = aiModelOverride != null ? new AiModelRef(aiModelOverride.providerId, aiModelOverride.modelId) : null;
             return s;
@@ -157,7 +166,24 @@ public final class TranslatorConfig {
             }
             recentTargetLangs = TargetLanguageCatalog.updateRecentList(
                     recentTargetLangs, "", TargetLanguageCatalog.MAX_RECENT_LANGS);
+            ignoredLanguages = normalizeIgnoredLanguages(ignoredLanguages);
         }
+    }
+
+    public static Set<String> normalizeIgnoredLanguages(Set<String> raw) {
+        Set<String> clean = new LinkedHashSet<>();
+        if (raw == null || raw.isEmpty()) return clean;
+        for (String code : raw) {
+            String base = BubbleLangDetector.toBaseLangCode(code);
+            if (!base.isEmpty() && !"und".equals(base) && !"auto".equals(base)) {
+                clean.add(base);
+            }
+        }
+        return clean;
+    }
+
+    public static boolean isLanguageIgnored(State state, String rawLangCode) {
+        return BubbleLangDetector.isIgnoredLanguage(state, rawLangCode);
     }
 
     public static int getVersion() {

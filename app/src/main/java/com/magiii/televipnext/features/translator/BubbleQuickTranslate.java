@@ -55,6 +55,7 @@ public final class BubbleQuickTranslate {
         boolean textEligible;
         boolean voiceTranscriptionReady;
         int voiceTranscriptionHash;
+        String cachedDetectedLang;
     }
 
     private BubbleQuickTranslate() {}
@@ -293,8 +294,8 @@ public final class BubbleQuickTranslate {
                         if (privacyAllowed) {
                             voiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
                             voiceHash = voiceReady ? MessageObject.extractVoiceTranscriptionText(tlMsg).hashCode() : 0;
-                            textEligible = BubbleLangDetector.isBubbleTextEligible(
-                                    MessageObject.extractText(targetMsgObj))
+                            String rawText = MessageObject.extractText(targetMsgObj);
+                            textEligible = BubbleLangDetector.isBubbleTextEligible(rawText)
                                     || (state.translateBotButtons && TranslatorHooks.hasTranslatableBotButtons(tlMsg));
                         }
                     }
@@ -308,11 +309,17 @@ public final class BubbleQuickTranslate {
                         cache.textEligible = textEligible;
                         cache.voiceTranscriptionReady = voiceReady;
                         cache.voiceTranscriptionHash = voiceHash;
+                        cache.cachedDetectedLang = null;
                     } else {
                         if (!privacyAllowed) return null;
                         boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(msgKey, targetMsgObj);
                         boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(msgKey);
-                        if (!inlineTranslated && !inFlight && !textEligible) return null;
+                        if (!inlineTranslated && !inFlight) {
+                            if (!textEligible) return null;
+                            if (shouldSkipForIgnoredLanguage(cell, targetMsgObj, tlMsg, state, null)) {
+                                return null;
+                            }
+                        }
                         return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
                     }
                 } else if (cache.privacyAllowed) {
@@ -326,6 +333,7 @@ public final class BubbleQuickTranslate {
                         cache.textEligible = BubbleLangDetector.isBubbleTextEligible(
                                 MessageObject.extractText(targetMsgObj))
                                 || (state.translateBotButtons && TranslatorHooks.hasTranslatableBotButtons(cache.tlMsg));
+                        cache.cachedDetectedLang = null;
                     }
                 }
 
@@ -333,6 +341,9 @@ public final class BubbleQuickTranslate {
                 boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(cache.msgKey, targetMsgObj);
                 if (!inlineTranslated && !inFlight) {
                     if (!cache.privacyAllowed || !cache.textEligible) {
+                        return null;
+                    }
+                    if (shouldSkipForIgnoredLanguage(cell, targetMsgObj, cache.tlMsg, state, cache)) {
                         return null;
                     }
                 }
@@ -413,6 +424,45 @@ public final class BubbleQuickTranslate {
         p.moveTo(ox + 13.8f * s, oy + 16.8f * s);
         p.lineTo(ox + 18.2f * s, oy + 16.8f * s);
         canvas.drawPath(p, r.iconPaint);
+    }
+
+    private static boolean shouldSkipForIgnoredLanguage(
+            View cell, Object targetMsgObj, Object tlMsg, TranslatorConfig.State state, EvalCache cache) {
+        if (state == null || state.ignoredLanguages == null || state.ignoredLanguages.isEmpty()) {
+            return false;
+        }
+        String rawText = MessageObject.extractText(targetMsgObj);
+        String origLang = tlMsg != null ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
+        String cachedLang = cache != null ? cache.cachedDetectedLang : null;
+        String detectKey = null;
+        if (cachedLang == null && (origLang == null || origLang.trim().isEmpty() || "und".equalsIgnoreCase(origLang.trim()))) {
+            String script = BubbleLangDetector.detectUnambiguousScript(rawText);
+            if (!script.isEmpty()) {
+                cachedLang = script;
+            } else {
+                detectKey = BubbleLangDetector.normalizeForDetectionKey(rawText);
+                cachedLang = OnDeviceLangDetector.peekCached(detectKey);
+            }
+            if (cache != null && cachedLang != null) {
+                cache.cachedDetectedLang = cachedLang;
+            }
+        }
+        BubbleLangDetector.OfferDecision decision = BubbleLangDetector.evaluateOffer(
+                state, rawText, origLang, cachedLang, null);
+        if (decision == BubbleLangDetector.OfferDecision.HIDE) {
+            return true;
+        }
+        if (cachedLang == null && detectKey != null && cell != null) {
+            final View anchor = cell;
+            final String finalKey = detectKey;
+            OnDeviceLangDetector.requestDetect(cell.getContext(), finalKey, () -> {
+                if (cache != null) {
+                    cache.cachedDetectedLang = OnDeviceLangDetector.peekCached(finalKey);
+                }
+                MessageBubblePipeline.invalidateCellWithParent(anchor);
+            });
+        }
+        return false;
     }
 
     private static DrawResources res() {

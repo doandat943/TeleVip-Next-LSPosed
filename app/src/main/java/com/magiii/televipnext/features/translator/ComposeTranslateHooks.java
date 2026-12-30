@@ -807,6 +807,56 @@ public final class ComposeTranslateHooks {
     }
 
     /**
+     * Merges dictated or appended text onto an existing draft while preserving prior content.
+     */
+    public static String mergeDraftForAppend(String existing, String appended) {
+        String cleanAppend = appended != null ? appended.trim() : "";
+        if (cleanAppend.isEmpty()) return existing != null ? existing : "";
+        if (existing == null || existing.isEmpty()) return cleanAppend;
+        char last = existing.charAt(existing.length() - 1);
+        if (Character.isWhitespace(last)) {
+            return existing + cleanAppend;
+        }
+        return existing + " " + cleanAppend;
+    }
+
+    /**
+     * Appends {@code text} to the live Telegram composer for {@code chatFrag} / {@code dialogId},
+     * preserving existing draft content and moving the caret to the end.
+     */
+    public static void appendIntoComposer(Object chatFrag, long dialogId, String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        MainThread.post(() -> {
+            try {
+                EditText et = chatFrag != null ? findComposerEditTextForFragment(chatFrag) : null;
+                if (et == null && dialogId != 0L) {
+                    et = findComposerEditText(dialogId);
+                }
+                if (et == null) {
+                    Object lastChat = ActiveChatTracker.getChatFragmentForDialog(dialogId);
+                    if (lastChat != null) {
+                        et = findComposerEditTextForFragment(lastChat);
+                    }
+                }
+                if (et != null) {
+                    Editable cur = et.getText();
+                    String merged = mergeDraftForAppend(cur != null ? cur.toString() : "", text);
+                    setComposerTextClamped(et, merged);
+                    et.requestFocus();
+                } else {
+                    Context ctx = Utils.getCurrentActivity();
+                    if (ctx != null) {
+                        AndroidHelpers.copyToClipboard(ctx, "TeleVip Next AI", text.trim());
+                        AndroidHelpers.showToast(ctx, Translator.get(Keys.AiCopied));
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
+    }
+
+    /**
      * Inserts {@code text} into the live Telegram composer for {@code chatFrag} / {@code dialogId},
      * falling back to copying the text to clipboard with a confirmation toast when no composer is active.
      */

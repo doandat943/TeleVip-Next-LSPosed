@@ -2481,4 +2481,37 @@ public class Keys {
     public static final String ChatListStartupFolderDefault = "ChatListStartupFolderDefault";
     public static final String ChatListStartupFolderAllChats = "ChatListStartupFolderAllChats";
     public static final String ChatListStartupFolderPickerTitle = "ChatListStartupFolderPickerTitle";
+
+    // AI Reply Tone Picker & Prominent Paste
+    public static final String AiToneLabel = "AiToneLabel";
+    public static final String AiToneNeutral = "AiToneNeutral";
+    public static final String AiToneFriendly = "AiToneFriendly";
+    public static final String AiToneFormal = "AiToneFormal";
+    public static final String AiToneConcise = "AiToneConcise";
+    public static final String AiToneCasual = "AiToneCasual";
+    public static final String AiPasteToComposer = "AiPasteToComposer";
+
+    // Composer Voice Dictation
+    public static final String AiComposerDictation = "AiComposerDictation";
+    public static final String AiComposerDictationDesc = "AiComposerDictationDesc";
+    public static final String AiDictationTitle = "AiDictationTitle";
+    public static final String AiDictationRecording = "AiDictationRecording";
+    public static final String AiDictationStop = "AiDictationStop";
+    public static final String AiDictationTranscribing = "AiDictationTranscribing";
+    public static final String AiDictationPermissionNeeded = "AiDictationPermissionNeeded";
+
+    // AI Calibrate Translation
+    public static final String AiCalibrateTitle = "AiCalibrateTitle";
+    public static final String AiCalibrateApply = "AiCalibrateApply";
+    public static final String AiCalibrateApplied = "AiCalibrateApplied";
+
+    // Translator Ignored Languages, Instant View & Bot Greeting
+    public static final String TranslatorIgnoredLangs = "TranslatorIgnoredLangs";
+    public static final String TranslatorIgnoredLangsDesc = "TranslatorIgnoredLangsDesc";
+    public static final String TranslatorIgnoredLangsNone = "TranslatorIgnoredLangsNone";
+    public static final String TranslatorIgnoredLangsClear = "TranslatorIgnoredLangsClear";
+    public static final String TranslatorInstantView = "TranslatorInstantView";
+    public static final String TranslatorInstantViewDesc = "TranslatorInstantViewDesc";
+    public static final String TranslatorBotGreeting = "TranslatorBotGreeting";
+    public static final String TranslatorBotGreetingDesc = "TranslatorBotGreetingDesc";
 }

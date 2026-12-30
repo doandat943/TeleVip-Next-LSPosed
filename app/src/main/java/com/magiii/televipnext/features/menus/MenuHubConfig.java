@@ -81,6 +81,7 @@ public final class MenuHubConfig {
     public static final String CHAT_REMARK = "chat.remark";
     public static final String CHAT_ADD_TO_FOLDER = "chat.add_to_folder";
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
+    public static final String CHAT_VOICE_DICTATION = "chat.voice_dictation";
 
     // -------------------------------------------------------------------------
     // 26 Message context menu TeleVip action IDs
@@ -97,6 +98,7 @@ public final class MenuHubConfig {
     public static final String MSG_READING_CHECKPOINT = "msg.reading_checkpoint";
     public static final String MSG_SAVE_COVER_ART = "msg.save_cover_art";
     public static final String MSG_AI_ACTIONS = "msg.ai_actions";
+    public static final String MSG_AI_CALIBRATE = "msg.ai_calibrate";
     public static final String MSG_VOICE_STT = "msg.voice_stt";
     public static final String MSG_FILTER_MESSAGE = "msg.filter_message";
     public static final String MSG_DETAILS = "msg.details";
@@ -238,6 +240,7 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_REMARK, -102));
         chat.add(new ActionMeta(CHAT_ADD_TO_FOLDER, -101));
         chat.add(new ActionMeta(CHAT_DELETE_ALL_FROM_SELF, -103));
+        chat.add(new ActionMeta(CHAT_VOICE_DICTATION, -100));
         CHAT_ACTION_META = Collections.unmodifiableList(chat);
 
         Map<String, ActionMeta> chatMap = new LinkedHashMap<>();
@@ -261,6 +264,7 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, false, false));
         msg.add(new ActionMeta(MSG_SAVE_COVER_ART, 8353919, false, true));
         msg.add(new ActionMeta(MSG_AI_ACTIONS, 8353904, false, false));
+        msg.add(new ActionMeta(MSG_AI_CALIBRATE, 8353928, false, false));
         msg.add(new ActionMeta(MSG_VOICE_STT, 8353905, false, false));
         msg.add(new ActionMeta(MSG_FILTER_MESSAGE, 8353901, false, false));
         msg.add(new ActionMeta(MSG_DETAILS, 8353917, false, false));

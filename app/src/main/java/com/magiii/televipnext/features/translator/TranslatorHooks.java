@@ -48,6 +48,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -101,7 +102,12 @@ public final class TranslatorHooks {
     private static volatile boolean composeHooksInstalled = false;
     private static volatile boolean bubbleQuickInstalled = false;
     private static volatile boolean setMsgBindHookInstalled = false;
+    private static volatile boolean botGreetingHookInstalled = false;
     private static volatile boolean inlineScopeHooksInstalled = false;
+    private static final BotGreetingTranslator BOT_GREETING_CACHE = new BotGreetingTranslator();
+    private static final Map<View, String> BOT_GREETING_PENDING_KEYS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Boolean> IN_BOT_GREETING_REBIND = new ThreadLocal<>();
 
     private static final Map<Object, Boolean> BYPASS_TRANSLATOR_REQS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -392,6 +398,7 @@ public final class TranslatorHooks {
 
     private static void onConfigChanged() {
         TranslatorEngine.clearCache();
+        BOT_GREETING_CACHE.clear();
         syncActiveHooks();
         MainThread.post(ComposeTranslateHooks::refreshAllComposerBadges);
         State cur = TranslatorConfig.getState();
@@ -404,15 +411,18 @@ public final class TranslatorHooks {
         State st = TranslatorConfig.getState();
         if (st == null || !st.hasAnyActiveFeature()) return;
         boolean needCore = (st.enabled || st.bilingualMode || st.alwaysShowTranslate
-                || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons) && !coreHooksInstalled;
+                || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons
+                || st.translateInstantView || st.translateBotGreeting) && !coreHooksInstalled;
         boolean needCompose = st.isComposeFeatureActive() && !composeHooksInstalled;
         boolean needBubble = st.bubbleTranslateEnabled && !bubbleQuickInstalled;
         boolean needBindArgs = (st.bubbleTranslateEnabled || st.translateBotButtons) && !setMsgBindHookInstalled;
-        if (!needCore && !needCompose && !needBubble && !needBindArgs) return;
+        boolean needBotGreeting = st.translateBotGreeting && !botGreetingHookInstalled;
+        if (!needCore && !needCompose && !needBubble && !needBindArgs && !needBotGreeting) return;
         synchronized (TranslatorHooks.class) {
             try {
                 if ((st.enabled || st.bilingualMode || st.alwaysShowTranslate
-                        || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons) && !coreHooksInstalled) {
+                        || st.forceGlobalTranslate || st.bubbleTranslateEnabled || st.translateBotButtons
+                        || st.translateInstantView || st.translateBotGreeting) && !coreHooksInstalled) {
                     coreHooksInstalled = true;
                     hookConnectionsManager();
                     hookTranslateController();
@@ -430,6 +440,10 @@ public final class TranslatorHooks {
                 if (st.bubbleTranslateEnabled && !bubbleQuickInstalled) {
                     bubbleQuickInstalled = true;
                     BubbleQuickTranslate.init();
+                }
+                if (st.translateBotGreeting && !botGreetingHookInstalled) {
+                    botGreetingHookInstalled = true;
+                    hookBotHelpCell();
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -509,12 +523,23 @@ public final class TranslatorHooks {
 
                 boolean isPlainTranslate = isTranslateTextRequest(req);
                 boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
-                if (!isPlainTranslate && !isRichTranslate) return;
+                boolean isGetWebPage = !isPlainTranslate && !isRichTranslate && isGetWebPageRequest(req);
+                if (!isPlainTranslate && !isRichTranslate && !isGetWebPage) return;
 
                 if (BYPASS_TRANSLATOR_REQS.remove(req) != null) return;
 
                 State curState = TranslatorConfig.getState();
+                if (isGetWebPage) {
+                    if (curState.translateInstantView) {
+                        attachInstantViewWebPageTranslation(ctx, delegate);
+                    }
+                    return;
+                }
                 if (!curState.enabled) {
+                    if (isRichTranslate && curState.translateInstantView) {
+                        handleRichTranslateRequest(ctx, req, delegate);
+                        return;
+                    }
                     // When Engine Override is off, still honor independent Bilingual Display on native
                     // Telegram peer+id[] translate responses without altering provider or target language.
                     if (curState.bilingualMode && isPlainTranslate) {
@@ -1093,6 +1118,7 @@ public final class TranslatorHooks {
         if (!st.forceGlobalTranslate) return false;
         String langBase = BubbleLangDetector.toBaseLangCode(lang);
         if (langBase.isEmpty()) return true;
+        if (BubbleLangDetector.isIgnoredLanguage(st, langBase)) return false;
         String effectiveTarget = (st.targetLangOverride != null && !st.targetLangOverride.trim().isEmpty())
                 ? st.targetLangOverride.trim()
                 : appLocaleLang;
@@ -3034,6 +3060,258 @@ public final class TranslatorHooks {
     // -------------------------------------------------------------------------
     // Request / Reflection helpers (R8-safe mapped field access)
     // -------------------------------------------------------------------------
+
+    /**
+     * Applies an AI-calibrated translation back onto the live message object, updates the
+     * inline translation cache, and refreshes matching visible bubble cells.
+     */
+    public static boolean applyInlineTranslationOverride(
+            int account,
+            long dialogId,
+            int msgId,
+            Object rawMsgObj,
+            String targetLang,
+            String calibratedText) {
+        if (rawMsgObj == null || calibratedText == null || calibratedText.trim().isEmpty()) {
+            return false;
+        }
+        String cleanText = calibratedText.trim();
+        Object tlMsg = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        if (tlMsg == null) return false;
+        boolean voiceMode = MessageObject.isVoiceTranscriptionReady(tlMsg);
+        String trFieldName = resolveTranslationFieldName(voiceMode);
+        String sourceText = voiceMode
+                ? MessageObject.extractVoiceTranscriptionText(tlMsg)
+                : MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
+        String safeLang = (targetLang != null && !targetLang.trim().isEmpty())
+                ? targetLang.trim()
+                : MappedReflect.getString(tlMsg, "TLRPC$Message", "translatedToLanguage");
+        final String finalLang = (safeLang == null || safeLang.trim().isEmpty()) ? "en" : safeLang.trim();
+        Object twe = buildTlTextWithEntities(new DecodedText(cleanText, Collections.emptyList()));
+        if (twe == null) return false;
+
+        int cfgVer = TranslatorConfig.getVersion() * 961
+                + AiConfig.getVersion() * 31
+                + ChatTranslatePrefs.getVersion();
+        String key = (dialogId != 0L && msgId != 0) ? msgCacheKey(account, dialogId, msgId) : extractMessageKey(rawMsgObj);
+        MainThread.post(() -> {
+            ensureInlineScopeHooks();
+            MappedReflect.setObject(tlMsg, "TLRPC$Message", trFieldName, twe);
+            MappedReflect.setObject(tlMsg, "TLRPC$Message", "translatedToLanguage", finalLang);
+            if (key != null) {
+                INLINE_REVERTED_KEYS.remove(key);
+                hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+                INLINE_TRANSLATION_CACHE.put(key, new InlineTranslationEntry(
+                        finalLang, twe, sourceText != null ? sourceText : "", cfgVer, voiceMode));
+                INLINE_TRANSLATED_KEYS.put(key, finalLang);
+                hasInlineTranslated = true;
+                refreshCellsForMessageKey(key, rawMsgObj, null);
+            } else {
+                refreshVisibleBubbleCells();
+            }
+        });
+        return true;
+    }
+
+    private static void attachInstantViewWebPageTranslation(
+            OutgoingRpcPipeline.RpcContext ctx, Object delegate) {
+        final int account = ctx.account;
+        final long dialogId = resolveForegroundChatDialogId(account);
+        final boolean protectedUi = HiddenChatsSession.hasActiveProtectedUi();
+        final State baseSnapshot = TranslatorConfig.getMutableCopy();
+        Object wrapped = RequestDelegate.run((res, err) -> {
+            if (err != null || res == null) {
+                new RequestDelegate(delegate).run(res, err);
+                return;
+            }
+            State withChat = dialogId != 0L
+                    ? ChatTranslatePrefs.applyToState(account, dialogId, baseSnapshot) : baseSnapshot;
+            State effectiveState = prepareDirectTextPrivacySafeState(
+                    account, dialogId, false, protectedUi, withChat);
+            if (effectiveState == null || !effectiveState.translateInstantView) {
+                new RequestDelegate(delegate).run(res, null);
+                return;
+            }
+            InstantViewTranslator.FieldNames names = new InstantViewTranslator.FieldNames(
+                    Obfuscate.getFieldName("WebPage", "cached_page"),
+                    Obfuscate.getFieldName("TL_iv$Page", "blocks"),
+                    Obfuscate.getFieldName("TL_iv$textPlain", "text"));
+            String tpClass = Obfuscate.getClassName(ClassNames.TL_IV_TEXT_PLAIN);
+            Class<?> webPageCls = ClassLoad.getClass(ClassNames.TLRPC_WEB_PAGE, Utils.classLoader, false);
+            InstantViewTranslator.PreparedPage prepared =
+                    InstantViewTranslator.prepare(res, webPageCls, effectiveState, names, tpClass);
+            if (prepared == null || !prepared.hasTranslatableTexts()) {
+                new RequestDelegate(delegate).run(res, null);
+                return;
+            }
+            String targetLang = resolveBubbleTargetLang(account, dialogId, effectiveState);
+            boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, dialogId != 0L || protectedUi);
+            EXECUTOR.execute(() -> {
+                try {
+                    TranslationResponse tr = TranslatorEngine.translateBatch(
+                            effectiveState, prepared.coreTexts, targetLang, true, null, localOnly);
+                    if (tr != null && tr.texts != null && !tr.texts.isEmpty()) {
+                        prepared.applyTranslations(tr.texts);
+                        prepared.attachClonedPage();
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+                new RequestDelegate(delegate).run(res, null);
+            });
+        });
+        if (wrapped != null) {
+            ctx.setDelegate(wrapped);
+        }
+    }
+
+    private static void hookBotHelpCell() {
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.BOT_HELP_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+        String mappedName = Obfuscate.getMethodName("BotHelpCell", "setText");
+        List<Method> targets = new ArrayList<>();
+        for (Method m : cellCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] pts = m.getParameterTypes();
+            if ((pts.length == 6 || pts.length == 5)
+                    && pts[0] == boolean.class
+                    && pts[1] == long.class
+                    && pts[2] == String.class
+                    && (pts.length == 5 || pts[5] == String.class)) {
+                if (m.getName().equals(mappedName) || "setText".equals(m.getName())) {
+                    m.setAccessible(true);
+                    targets.add(m);
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            for (Method m : cellCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if ((pts.length == 6 || pts.length == 5)
+                        && pts[0] == boolean.class
+                        && pts[1] == long.class
+                        && pts[2] == String.class
+                        && (pts.length == 5 || pts[5] == String.class)) {
+                    m.setAccessible(true);
+                    targets.add(m);
+                }
+            }
+        }
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(IN_BOT_GREETING_REBIND.get())) return;
+                if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 5) return;
+                State st = TranslatorConfig.getState();
+                if (st == null || !st.translateBotGreeting) return;
+                long botId = param.args[1] instanceof Long ? (Long) param.args[1] : 0L;
+                Object botInfo = param.args[4];
+                if (botId == 0L && botInfo != null) {
+                    botId = MappedReflect.getLong(botInfo, "TL_bots$BotInfo", "user_id", 0L);
+                }
+                String text = param.args[2] instanceof String ? (String) param.args[2] : null;
+                if ((text == null || text.trim().isEmpty()) && botInfo != null) {
+                    text = MappedReflect.getString(botInfo, "TL_bots$BotInfo", "description");
+                }
+                if (text == null || text.trim().isEmpty()) return;
+
+                int account = UserConfig.getSelectedAccount();
+                if (account < 0) account = 0;
+                State effectiveState = preparePrivacySafeState(account, botId != 0L ? botId : resolveForegroundChatDialogId(account), st);
+                if (effectiveState == null) return;
+
+                String targetLang = resolveBubbleTargetLang(account, botId, effectiveState);
+                if (targetLang == null || targetLang.trim().isEmpty()) return;
+
+                String detectKey = BubbleLangDetector.normalizeForDetectionKey(text);
+                String cachedLang = OnDeviceLangDetector.peekCached(detectKey);
+                if (BotGreetingTranslator.shouldSkipGreeting(effectiveState, text, cachedLang)) {
+                    return;
+                }
+                final View cellView = (View) param.thisObject;
+                final String cacheKey = BotGreetingTranslator.buildCacheKey(botId, text, targetLang);
+                String cachedTranslated = BOT_GREETING_CACHE.getCached(cacheKey);
+                if (cachedTranslated != null) {
+                    param.args[2] = cachedTranslated;
+                    return;
+                }
+                final WeakReference<View> cellRef = new WeakReference<>(cellView);
+                final Method setTextMethod = (Method) param.method;
+                final Object[] origArgs = param.args.clone();
+                final String finalText = text;
+                final String finalTargetLang = targetLang;
+                final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, botId, false);
+                final State finalState = effectiveState.copy();
+                BOT_GREETING_PENDING_KEYS.put(cellView, cacheKey);
+
+                Runnable startTranslate = () -> {
+                    View curView = cellRef.get();
+                    if (curView == null || !cacheKey.equals(BOT_GREETING_PENDING_KEYS.get(curView))) {
+                        return;
+                    }
+                    if (!BOT_GREETING_CACHE.tryStartInflight(cacheKey)) {
+                        return;
+                    }
+                    INTERACTIVE_EXECUTOR.execute(() -> {
+                        try {
+                            TranslationResponse tr = TranslatorEngine.translateBatch(
+                                    finalState, Collections.singletonList(finalText),
+                                    finalTargetLang, true, null, localOnly);
+                            String translated = (tr != null && tr.texts != null && !tr.texts.isEmpty()
+                                    && tr.texts.get(0) != null && !tr.texts.get(0).trim().isEmpty())
+                                    ? tr.texts.get(0) : null;
+                            if (translated == null) {
+                                BOT_GREETING_CACHE.finishFailure(cacheKey);
+                                return;
+                            }
+                            BOT_GREETING_CACHE.finishSuccess(cacheKey, translated);
+                            MainThread.post(() -> {
+                                View v = cellRef.get();
+                                if (v == null || !v.isAttachedToWindow()) return;
+                                if (!cacheKey.equals(BOT_GREETING_PENDING_KEYS.get(v))) return;
+                                Object[] callArgs = origArgs.clone();
+                                callArgs[2] = translated;
+                                IN_BOT_GREETING_REBIND.set(Boolean.TRUE);
+                                try {
+                                    setTextMethod.invoke(v, callArgs);
+                                } catch (Throwable t) {
+                                    Logger.e(t);
+                                } finally {
+                                    IN_BOT_GREETING_REBIND.remove();
+                                }
+                            });
+                        } catch (Throwable t) {
+                            BOT_GREETING_CACHE.finishFailure(cacheKey);
+                            Logger.e(t);
+                        }
+                    });
+                };
+
+                if (cachedLang == null
+                        && effectiveState.ignoredLanguages != null
+                        && !effectiveState.ignoredLanguages.isEmpty()
+                        && BubbleLangDetector.detectUnambiguousScript(text).isEmpty()) {
+                    OnDeviceLangDetector.requestDetect(cellView.getContext(), detectKey, () -> {
+                        String detected = OnDeviceLangDetector.peekCached(detectKey);
+                        if (BotGreetingTranslator.shouldSkipGreeting(finalState, finalText, detected)) {
+                            return;
+                        }
+                        startTranslate.run();
+                    });
+                    return;
+                }
+                startTranslate.run();
+            }
+        };
+        for (Method m : targets) {
+            HMethod.hookMethod(m, hook);
+        }
+    }
+
+    private static boolean isGetWebPageRequest(Object req) {
+        return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_WEB_PAGE, "TL_messages_getWebPage");
+    }
 
     private static boolean isTranslateTextRequest(Object req) {
         return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TRANSLATE_TEXT, "TL_messages_translateText");

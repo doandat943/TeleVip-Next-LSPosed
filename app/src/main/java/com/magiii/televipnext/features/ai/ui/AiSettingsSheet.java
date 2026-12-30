@@ -85,6 +85,8 @@ public final class AiSettingsSheet {
             UiOptionSpec.of("AddToolConnector", Keys.AiAddToolConnector);
     static final UiOptionSpec OPT_REPLACE_NATIVE_TELEGRAM =
             UiOptionSpec.of("ReplaceNativeTelegram", Keys.AiReplaceNativeTelegram, Keys.AiReplaceNativeTelegramDesc);
+    static final UiOptionSpec OPT_COMPOSER_DICTATION =
+            UiOptionSpec.of("ComposerDictation", Keys.AiComposerDictation, Keys.AiComposerDictationDesc);
     static final UiOptionSpec OPT_PRIVACY_SECRET_CHATS =
             UiOptionSpec.of("PrivacySecretChats", Keys.AiPrivacySecretChats, Keys.AiPrivacySecretChatsDesc);
     static final UiOptionSpec OPT_PRIVACY_HIDDEN_CHATS =
@@ -108,6 +110,7 @@ public final class AiSettingsSheet {
                     OPT_IMPORT_ACTIONS,
                     OPT_ADD_TOOL_CONNECTOR,
                     OPT_REPLACE_NATIVE_TELEGRAM,
+                    OPT_COMPOSER_DICTATION,
                     OPT_PRIVACY_SECRET_CHATS,
                     OPT_PRIVACY_HIDDEN_CHATS)
             .build();

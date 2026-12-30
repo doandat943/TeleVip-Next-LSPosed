@@ -195,6 +195,7 @@ public final class MessageMenuHubHooks {
             if (settingKey == null) return null;
             switch (id) {
                 case MenuHubConfig.MSG_AI_ACTIONS:
+                case MenuHubConfig.MSG_AI_CALIBRATE:
                 case MenuHubConfig.MSG_VOICE_STT:
                     return AiConfig.isConfigured() ? null : settingKey;
                 case MenuHubConfig.MSG_FILTER_MESSAGE:
@@ -326,6 +327,17 @@ public final class MessageMenuHubHooks {
                         && (!TextUtils.isEmpty(ctx.text) || AiMediaResolver.hasInspectableImageMetadata(ctx.rawMsgObj)),
                 null,
                 ctx -> AiMessageMenuHooks.openAiActionsForMessage(
+                        ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
+
+        list.add(new MessageMenuAction(
+                MenuHubConfig.MSG_AI_CALIBRATE, AiMessageMenuHooks.OPTION_AI_CALIBRATE,
+                Keys.AiCalibrateTitle,
+                new String[]{"msg_translate", "msg_stars", "msg_edit"},
+                UiVectorIcons.ICON_LANGUAGE, 0xFF0EA5E9, false,
+                ctx -> AiMessageMenuHooks.isAiCalibrateAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
+                Keys.AiSettings, null,
+                null,
+                ctx -> AiMessageMenuHooks.openAiCalibrateForMessage(
                         ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
 
         list.add(new MessageMenuAction(

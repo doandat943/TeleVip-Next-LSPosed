@@ -805,7 +805,38 @@ final class AiAssistantTurnCard {
 
         if (hasSuccessText && !TextUtils.isEmpty(currentText)) {
             actionsRow.setVisibility(View.GONE);
+            successActionsBar.setOrientation(LinearLayout.VERTICAL);
             successActionsBar.setVisibility(View.VISIBLE);
+
+            // Prominent primary Paste-to-Composer CTA whenever a composer callback is supplied
+            if (host.spec.onInsertToComposer != null) {
+                View pasteCta = createProminentPrimarySlot(
+                        Translator.get(Keys.AiPasteToComposer),
+                        UiVectorIcons.insertIcon(host.p.tokens.onAccentText));
+                pasteCta.setOnClickListener(v -> {
+                    host.sheet.dismiss();
+                    host.spec.onInsertToComposer.accept(currentText);
+                });
+                LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, host.dp(40));
+                ctaLp.bottomMargin = host.dp(8);
+                successActionsBar.addView(pasteCta, ctaLp);
+            }
+
+            LinearLayout secondaryRow = new LinearLayout(host.activity);
+            secondaryRow.setOrientation(LinearLayout.HORIZONTAL);
+            secondaryRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            if (host.spec.onApplyAction != null && !TextUtils.isEmpty(host.spec.applyActionLabel)) {
+                View applySlot = createBalancedActionSlot(
+                        host.spec.applyActionLabel,
+                        UiVectorIcons.checkIcon(host.p.tokens.accentText), true, null);
+                applySlot.setOnClickListener(v -> {
+                    host.spec.onApplyAction.accept(currentText);
+                    host.sheet.dismiss();
+                });
+                addBalancedActionSlot(secondaryRow, applySlot);
+            }
 
             final String copyLbl = Translator.get(Keys.AiCopy);
             final TextView[] copyLabelHolder = new TextView[1];
@@ -817,18 +848,7 @@ final class AiAssistantTurnCard {
                     flashCopiedState(copyLabelHolder[0], copyLbl, host.p.textPrimary);
                 }
             });
-            addBalancedActionSlot(copySlot);
-
-            if (host.spec.onInsertToComposer != null) {
-                View insertSlot = createBalancedActionSlot(
-                        Translator.get(Keys.AiInsertComposer),
-                        UiVectorIcons.insertIcon(host.p.tokens.accentText), true, null);
-                insertSlot.setOnClickListener(v -> {
-                    host.sheet.dismiss();
-                    host.spec.onInsertToComposer.accept(currentText);
-                });
-                addBalancedActionSlot(insertSlot);
-            }
+            addBalancedActionSlot(secondaryRow, copySlot);
 
             if (host.spec.onInsertAsQuote != null) {
                 View quoteSlot = createBalancedActionSlot(
@@ -838,14 +858,16 @@ final class AiAssistantTurnCard {
                     host.sheet.dismiss();
                     host.spec.onInsertAsQuote.accept(currentText);
                 });
-                addBalancedActionSlot(quoteSlot);
+                addBalancedActionSlot(secondaryRow, quoteSlot);
             }
 
             View retrySlot = createBalancedActionSlot(
                     Translator.get(Keys.AiRetry),
                     UiVectorIcons.restartIcon(host.p.textPrimary), false, null);
             retrySlot.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
-            addBalancedActionSlot(retrySlot);
+            addBalancedActionSlot(secondaryRow, retrySlot);
+
+            successActionsBar.addView(secondaryRow, UiSheetComponents.matchWrap());
             return;
         }
 
@@ -884,13 +906,44 @@ final class AiAssistantTurnCard {
         addErrorRecoveryButtons();
     }
 
-    private void addBalancedActionSlot(View slot) {
+    private void addBalancedActionSlot(LinearLayout row, View slot) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, host.dp(38), 1f);
-        if (successActionsBar.getChildCount() > 0) {
+        if (row.getChildCount() > 0) {
             lp.setMarginStart(host.dp(6));
         }
-        successActionsBar.addView(slot, lp);
+        row.addView(slot, lp);
+    }
+
+    private View createProminentPrimarySlot(String label, Drawable icon) {
+        LinearLayout slot = new LinearLayout(host.activity);
+        slot.setOrientation(LinearLayout.HORIZONTAL);
+        slot.setGravity(Gravity.CENTER);
+        slot.setPadding(host.dp(14), 0, host.dp(14), 0);
+        float r = host.dp(12);
+        slot.setBackground(UiDesign.createPrimaryButtonDrawable(host.p, r));
+        slot.setForeground(UiDesign.createPillRippleOverlay(
+                ContrastGuard.withAlpha(host.p.tokens.onAccentText, 46), r));
+        UiDesign.attachPressScale(slot);
+
+        if (icon != null) {
+            ImageView iv = new ImageView(host.activity);
+            iv.setImageDrawable(icon);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(host.dp(16), host.dp(16));
+            ivLp.setMarginEnd(host.dp(7));
+            slot.addView(iv, ivLp);
+        }
+
+        TextView tv = new TextView(host.activity);
+        tv.setText(label);
+        tv.setTextColor(host.p.tokens.onAccentText);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tv.setTypeface(host.mediumTf);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        slot.addView(tv, UiSheetComponents.wrapWrap());
+        return slot;
     }
 
     private View createBalancedActionSlot(
