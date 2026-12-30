@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -83,6 +84,10 @@ public final class ChatListHooks {
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
     private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
     private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
+    private static final int TAG_LOOP_TABS_GUARD = 0x54564C54;
+    private static final int TAG_LOOP_TABS_STATE = 0x54564C55;
+    private static final int TAG_BACK_UNREAD_BADGE = 0x54564242;
+    private static final int TAG_BACK_BADGE_LAYOUT_LISTENER = 0x54564243;
     private static final Object MISSING_MEMBER = new Object();
     private static final ConcurrentHashMap<String, Object> IS_DEFAULT_FILTER_METHOD_CACHE =
             new ConcurrentHashMap<>();
@@ -93,8 +98,16 @@ public final class ChatListHooks {
     private static volatile boolean edgeSwipeHooksInstalled = false;
     private static volatile boolean chatListConfigHooksInstalled = false;
     private static volatile boolean hiddenChatsTitleTriggerHookInstalled = false;
+    private static volatile boolean backBadgeNotifHookInstalled = false;
+    private static volatile long lastBackBadgeRefreshMs = 0L;
     private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Set<Class<?>> HOOKED_LOOP_VIEW_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, TextView> LIVE_CHAT_BACK_BADGES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Object> LOOP_VIEW_TO_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<int[]> IN_HIDE_ALL_DIALOGS_SCOPE =
             ThreadLocal.withInitial(() -> new int[]{0});
     private static final BaseMethodHook FILTER_SCOPE_HOOK = new BaseMethodHook() {
@@ -279,6 +292,7 @@ public final class ChatListHooks {
                 hookDisablePullToArchive(dialogsCls);
                 hookPinUnreadChats(dialogsCls);
                 hookStartupAndAutoCategoryTabs(dialogsCls);
+                hookLoopFolderTabs(dialogsCls);
             }
             AutoCategoryFolders.init();
             hookFolderTabCounters();
@@ -286,6 +300,7 @@ public final class ChatListHooks {
             hookHideContactsOnTelegram();
             hookStyledUnicodeSearch();
             hookChatPreviewActionButtons();
+            hookChatBackButtonUnreadBadge();
         } catch (Throwable t) {
             chatListConfigHooksInstalled = false;
             Logger.e(t);
@@ -460,15 +475,19 @@ public final class ChatListHooks {
 
     @FunctionalInterface
     interface DialogBucketClassifier {
-        /** Bucket 0 = folder/pinned, bucket 1 = unmuted unread, bucket 2 = muted or read. */
+        /**
+         * Bucket 0 = folder/pinned, bucket 1 = unmuted unread,
+         * bucket 2 = muted unread (or muted/read when {@code unmutedUnreadFirst=false}),
+         * bucket 3 = read/out-of-scope (when {@code unmutedUnreadFirst=true}).
+         */
         int classifyBucket(Object dialog);
     }
 
     /**
-     * Stably partitions dialogs into 3 buckets:
-     * (0) folders &amp; pinned dialogs, (1) unmuted unread dialogs, (2) muted or read dialogs.
-     * Returns {@code null} when already ordered with no null elements (zero-copy fast path),
-     * or when the input is null, has size &le; 1, or has no classifier.
+     * Stably partitions dialogs into up to 4 buckets:
+     * (0) folders &amp; pinned dialogs, (1) unmuted unread dialogs, (2) muted unread dialogs
+     * (or muted/read when 3-bucket), (3) read/out-of-scope dialogs.
+     * Returns {@code null} when already ordered with no null elements (zero-copy fast path).
      */
     static <T> ArrayList<T> partitionDialogsUnreadOnTop(List<T> orig, DialogBucketClassifier classifier) {
         if (orig == null || orig.size() <= 1 || classifier == null) {
@@ -486,7 +505,7 @@ public final class ChatListHooks {
                 buckets[i] = -1;
                 continue;
             }
-            int b = Math.max(0, Math.min(2, classifier.classifyBucket(d)));
+            int b = Math.max(0, Math.min(3, classifier.classifyBucket(d)));
             buckets[i] = b;
             if (b < maxBucket) {
                 outOfOrder = true;
@@ -498,7 +517,7 @@ public final class ChatListHooks {
             return null;
         }
         ArrayList<T> out = new ArrayList<>(n);
-        for (int targetBucket = 0; targetBucket <= 2; targetBucket++) {
+        for (int targetBucket = 0; targetBucket <= 3; targetBucket++) {
             for (int i = 0; i < n; i++) {
                 T d = orig.get(i);
                 if (d != null && buckets[i] == targetBucket) {
@@ -515,20 +534,59 @@ public final class ChatListHooks {
             long dialogId,
             boolean isMuted,
             int pinUnreadScope) {
+        return classifyDialogForUnreadPin(
+                isFolderOrPinned, hasUnread, dialogId, isMuted, pinUnreadScope, false);
+    }
+
+    static int classifyDialogForUnreadPin(
+            boolean isFolderOrPinned,
+            boolean hasUnread,
+            long dialogId,
+            boolean isMuted,
+            int pinUnreadScope,
+            boolean unmutedUnreadFirst) {
         if (isFolderOrPinned) {
             return 0;
         }
+        int readBucket = unmutedUnreadFirst ? 3 : 2;
         if (!hasUnread) {
-            return 2;
+            return readBucket;
         }
         if (ChatListConfig.sanitizePinUnreadScope(pinUnreadScope) == ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS
                 && dialogId >= 0L) {
-            return 2;
+            return readBucket;
         }
         if (dialogId != 0L && isMuted) {
             return 2;
         }
         return 1;
+    }
+
+    static int countUnmutedUnreadDialogs(
+            Collection<?> dialogs, Predicate<Object> isUnread, Predicate<Object> isMuted) {
+        if (dialogs == null || dialogs.isEmpty() || isUnread == null) return 0;
+        int count = 0;
+        for (Object d : dialogs) {
+            if (d == null) continue;
+            if (!isUnread.test(d)) continue;
+            if (isMuted != null && isMuted.test(d)) continue;
+            count++;
+        }
+        return count;
+    }
+
+    static int wrapTabIndex(int currentIndex, int delta, int tabCount) {
+        if (tabCount <= 1) return currentIndex;
+        int next = currentIndex + delta;
+        if (next < 0) return tabCount - 1;
+        if (next >= tabCount) return 0;
+        return next;
+    }
+
+    static String formatBackButtonBadge(int unreadCount) {
+        if (unreadCount <= 0) return "";
+        if (unreadCount > 99) return "99+";
+        return String.valueOf(unreadCount);
     }
 
     private static void hookPinUnreadChats(Class<?> dialogsCls) {
@@ -545,7 +603,7 @@ public final class ChatListHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 ChatListConfig.State cfg = ChatListConfig.load();
-                if (!cfg.enabled || !cfg.pinUnreadChatsOnTop) return;
+                if (!cfg.enabled || (!cfg.pinUnreadChatsOnTop && !cfg.unmutedUnreadFirst)) return;
                 Object res = param.getResult();
                 if (!(res instanceof ArrayList<?>)) return;
                 @SuppressWarnings("unchecked")
@@ -555,6 +613,7 @@ public final class ChatListHooks {
                 final int acc = (param.args != null && param.args.length > 0 && param.args[0] instanceof Integer)
                         ? (Integer) param.args[0] : UserConfig.getSelectedAccount();
                 final int pinUnreadScope = ChatListConfig.sanitizePinUnreadScope(cfg.pinUnreadScope);
+                final boolean unmutedFirst = cfg.unmutedUnreadFirst;
                 final MessagesController[] mcHolder = new MessagesController[1];
                 final boolean[] mcLoaded = new boolean[1];
                 ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(orig, dialog -> {
@@ -562,20 +621,16 @@ public final class ChatListHooks {
                             dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")
                             || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false);
                     if (isFolderOrPinned) {
-                        return classifyDialogForUnreadPin(true, false, 0L, false, pinUnreadScope);
+                        return classifyDialogForUnreadPin(true, false, 0L, false, pinUnreadScope, unmutedFirst);
                     }
                     boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
                             || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
                     if (!hasUnread) {
-                        return classifyDialogForUnreadPin(false, false, 0L, false, pinUnreadScope);
+                        return classifyDialogForUnreadPin(false, false, 0L, false, pinUnreadScope, unmutedFirst);
                     }
-                    long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
-                    if (did == 0L) {
-                        did = GhostPeerResolver.dialogIdFromPeer(
-                                MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
-                    }
+                    long did = extractDialogId(dialog);
                     if (pinUnreadScope == ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS && did >= 0L) {
-                        return classifyDialogForUnreadPin(false, true, did, false, pinUnreadScope);
+                        return classifyDialogForUnreadPin(false, true, did, false, pinUnreadScope, unmutedFirst);
                     }
                     boolean muted = false;
                     if (did != 0L) {
@@ -585,13 +640,23 @@ public final class ChatListHooks {
                         }
                         muted = NotificationGuardHooks.isDialogMuted(mcHolder[0], did);
                     }
-                    return classifyDialogForUnreadPin(false, true, did, muted, pinUnreadScope);
+                    return classifyDialogForUnreadPin(false, true, did, muted, pinUnreadScope, unmutedFirst);
                 });
                 if (partitioned != null) {
                     param.setResult(partitioned);
                 }
             }
         });
+    }
+
+    private static long extractDialogId(Object dialog) {
+        if (dialog == null) return 0L;
+        long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
+        if (did == 0L) {
+            did = GhostPeerResolver.dialogIdFromPeer(
+                    MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
+        }
+        return did;
     }
 
     private static void hookHideContactsOnTelegram() {
@@ -662,17 +727,459 @@ public final class ChatListHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 ChatListConfig.State cfg = ChatListConfig.load();
-                if (!cfg.isAutoCategoryTabsActive() || cfg.hideFolderTabCounters) return;
-                if (!(param.getResult() instanceof Integer) || ((Integer) param.getResult()) > 0) return;
+                if (!cfg.enabled || cfg.hideFolderTabCounters) return;
                 if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                int tabId = (Integer) param.args[0];
                 Object dialogs = resolveOuterDialogsFromDelegate(param.thisObject, dialogsCls);
                 if (dialogs == null) return;
-                int live = AutoCategoryFolders.computeLiveUnreadCountForTab(dialogs, (Integer) param.args[0]);
+                if (cfg.countUnmutedOnly) {
+                    int unmuted = computeUnmutedUnreadCountForTab(dialogs, tabId);
+                    if (unmuted >= 0) {
+                        param.setResult(unmuted);
+                    }
+                    return;
+                }
+                if (!cfg.isAutoCategoryTabsActive()) return;
+                if (!(param.getResult() instanceof Integer) || ((Integer) param.getResult()) > 0) return;
+                int live = AutoCategoryFolders.computeLiveUnreadCountForTab(dialogs, tabId);
                 if (live > 0) {
                     param.setResult(live);
                 }
             }
         });
+    }
+
+    private static int computeUnmutedUnreadCountForTab(Object dialogsActivity, int tabId) {
+        if (dialogsActivity == null) return -1;
+        try {
+            int acc = MappedReflect.getInt(dialogsActivity, "BaseFragment", "currentAccount",
+                    UserConfig.getSelectedAccount());
+            MessagesController mcWrap = MessagesController.getInstance(acc);
+            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
+            if (mc == null) return -1;
+
+            if (tabId == Integer.MAX_VALUE) {
+                return countUnreadFromDialogsDict(mcWrap, mc, acc, 0L, true);
+            }
+
+            List<Object> filters = AutoCategoryFolders.getMcDialogFiltersList(mc);
+            if (filters != null) {
+                for (Object df : filters) {
+                    if (df == null) continue;
+                    int fid = AutoCategoryFolders.extractDialogFilterId(df);
+                    int localId = MappedReflect.getInt(df, "DialogFilter", "localId", -1);
+                    if (localId == tabId || fid == tabId) {
+                        if (fid == 0) {
+                            return countUnreadFromDialogsDict(mcWrap, mc, acc, 0L, true);
+                        }
+                        Object dialogsObj = MappedReflect.getObject(df, "DialogFilter", "dialogs");
+                        if (!(dialogsObj instanceof Collection<?>)) return 0;
+                        return countUnmutedUnreadDialogs(
+                                (Collection<?>) dialogsObj,
+                                AutoCategoryFolders::isDialogUnread,
+                                d -> {
+                                    long did = extractDialogId(d);
+                                    return HiddenChatsConfig.isHidden(acc, did)
+                                            || (did != 0L && NotificationGuardHooks.isDialogMuted(mcWrap, did));
+                                });
+                    }
+                }
+            }
+            if (tabId == 0) {
+                return countUnreadFromDialogsDict(mcWrap, mc, acc, 0L, true);
+            }
+        } catch (Throwable ignored) {}
+        return -1;
+    }
+
+    private static int countUnreadFromDialogsDict(
+            MessagesController mcWrap, Object mc, int account, long excludeDialogId, boolean unmutedOnly) {
+        try {
+            Object dictObj = MappedReflect.getObject(mc, "MessagesController", "dialogs_dict");
+            if (dictObj == null) return 0;
+            Method sizeM = ReflectHelper.findMethodInHierarchy(dictObj.getClass(), "size");
+            Method keyAtM = ReflectHelper.findMethodInHierarchy(dictObj.getClass(), "keyAt", int.class);
+            Method valAtM = ReflectHelper.findMethodInHierarchy(dictObj.getClass(), "valueAt", int.class);
+            if (sizeM == null || keyAtM == null || valAtM == null) return 0;
+            int n = ((Number) sizeM.invoke(dictObj)).intValue();
+            int count = 0;
+            for (int i = 0; i < n; i++) {
+                long did = ((Number) keyAtM.invoke(dictObj, i)).longValue();
+                if (excludeDialogId != 0L && did == excludeDialogId) continue;
+                Object dialog = valAtM.invoke(dictObj, i);
+                if (dialog == null) continue;
+                if (ClassLoad.isTlInstance(dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")) continue;
+                if (MappedReflect.getInt(dialog, "TLRPC$Dialog", "folder_id", 0) != 0) continue;
+                if (HiddenChatsConfig.isHidden(account, did)) continue;
+                if (!AutoCategoryFolders.isDialogUnread(dialog)) continue;
+                if (unmutedOnly && did != 0L && NotificationGuardHooks.isDialogMuted(mcWrap, did)) continue;
+                count++;
+            }
+            return count;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static void hookLoopFolderTabs(Class<?> dialogsCls) {
+        String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
+        Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
+        if (createViewM == null && !"createView".equals(createViewName)) {
+            createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, "createView", Context.class);
+        }
+        if (createViewM == null) return;
+        HMethod.hookMethod(createViewM, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (param.thisObject == null || !isMainDialogsActivity(param.thisObject)) return;
+                if (!(param.getResult() instanceof ViewGroup)) return;
+                attachLoopFolderTabsObserver(param.thisObject, (ViewGroup) param.getResult());
+            }
+        });
+    }
+
+    private static void attachLoopFolderTabsObserver(Object dialogsActivity, ViewGroup root) {
+        if (dialogsActivity == null || root == null) return;
+        LOOP_VIEW_TO_DIALOGS.put(root, dialogsActivity);
+        if (Boolean.TRUE.equals(root.getTag(TAG_LOOP_TABS_GUARD))) return;
+        root.setTag(TAG_LOOP_TABS_GUARD, Boolean.TRUE);
+        Class<?> viewCls = root.getClass();
+        if (!HOOKED_LOOP_VIEW_CLASSES.add(viewCls)) return;
+        Method dispatchM = ReflectHelper.findMethodInHierarchy(viewCls, "dispatchTouchEvent", MotionEvent.class);
+        if (dispatchM == null) return;
+        HMethod.hookMethod(dispatchM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatListConfig.State cfg = ChatListConfig.load();
+                if (!cfg.enabled || !cfg.loopFolderTabs) return;
+                if (!(param.thisObject instanceof View)) return;
+                View v = (View) param.thisObject;
+                if (!Boolean.TRUE.equals(v.getTag(TAG_LOOP_TABS_GUARD))) return;
+                Object dialogs = LOOP_VIEW_TO_DIALOGS.get(v);
+                if (dialogs == null || !isMainDialogsActivity(dialogs)) return;
+                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) return;
+                MotionEvent ev = (MotionEvent) param.args[0];
+
+                float[] state = v.getTag(TAG_LOOP_TABS_STATE) instanceof float[]
+                        ? (float[]) v.getTag(TAG_LOOP_TABS_STATE) : null;
+                if (state == null) {
+                    state = new float[]{-1f, -1f, 0f};
+                    v.setTag(TAG_LOOP_TABS_STATE, state);
+                }
+                float d = v.getResources().getDisplayMetrics().density;
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    float edgeBand = 76f * d;
+                    float topHeader = 110f * d;
+                    int w = v.getWidth();
+                    if (ev.getY() > topHeader && ev.getX() > edgeBand && (w <= 0 || ev.getX() < w - edgeBand)) {
+                        state[0] = ev.getX();
+                        state[1] = ev.getY();
+                        state[2] = 0f;
+                    } else {
+                        state[0] = -1f;
+                        state[2] = 0f;
+                    }
+                } else if (action == MotionEvent.ACTION_UP && state[0] >= 0f && state[2] == 0f) {
+                    float dx = ev.getX() - state[0];
+                    float dy = Math.abs(ev.getY() - state[1]);
+                    state[0] = -1f;
+                    state[2] = 1f;
+                    if (Math.abs(dx) >= 88f * d && Math.abs(dx) > dy * 2.0f
+                            && !isDialogsBlockingFolderWrap(dialogs)) {
+                        boolean rtl = Translator.isRtl();
+                        int delta = (dx > 0f) ? (rtl ? 1 : -1) : (rtl ? -1 : 1);
+                        maybeWrapFolderTab(dialogs, delta);
+                    }
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    state[0] = -1f;
+                    state[2] = 0f;
+                }
+            }
+        });
+    }
+
+    private static boolean isDialogsBlockingFolderWrap(Object dialogs) {
+        try {
+            Object ab = MappedReflect.getObject(dialogs, "BaseFragment", "actionBar");
+            if (ab != null) {
+                if (MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false)) {
+                    return true;
+                }
+                Object actionMode = MappedReflect.getObject(ab, "ActionBar", "actionMode");
+                if (actionMode instanceof View && ((View) actionMode).getVisibility() == View.VISIBLE) {
+                    return true;
+                }
+            }
+            Object pagesObj = MappedReflect.getObject(dialogs, "DialogsActivity", "viewPages");
+            if (pagesObj instanceof View[]) {
+                View[] pages = (View[]) pagesObj;
+                if (pages.length > 0 && pages[0] instanceof ViewGroup) {
+                    ViewGroup activePage = (ViewGroup) pages[0];
+                    if (Math.abs(activePage.getTranslationX()) > 2f) {
+                        return true;
+                    }
+                    if (hasHorizontallyTranslatedChildRow(activePage, 0)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static boolean hasHorizontallyTranslatedChildRow(ViewGroup vg, int depth) {
+        if (vg == null || depth > 3) return false;
+        for (int i = 0, n = vg.getChildCount(); i < n; i++) {
+            View child = vg.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            if (Math.abs(child.getTranslationX()) > 4f) {
+                return true;
+            }
+            if (child instanceof ViewGroup && hasHorizontallyTranslatedChildRow((ViewGroup) child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int readCurrentFilterTabId(Object ftv) {
+        if (ftv == null) return Integer.MIN_VALUE;
+        try {
+            Method curIdM = ReflectHelper.findMethodExactIfExists(ftv.getClass(), "getCurrentTabId");
+            if (curIdM != null) {
+                Object curIdObj = curIdM.invoke(ftv);
+                if (curIdObj instanceof Integer) {
+                    return (Integer) curIdObj;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return MappedReflect.getInt(ftv, "FilterTabsView", "selectedTabId", Integer.MIN_VALUE);
+    }
+
+    private static void maybeWrapFolderTab(Object dialogs, int delta) {
+        try {
+            Object ftv = MappedReflect.getObject(dialogs, "DialogsActivity", "filterTabsView");
+            if (ftv == null) return;
+            Object tabsObj = MappedReflect.getObject(ftv, "FilterTabsView", "tabs");
+            if (!(tabsObj instanceof List<?>)) return;
+            List<?> tabs = (List<?>) tabsObj;
+            int count = tabs.size();
+            if (count < 2) return;
+
+            int curId = readCurrentFilterTabId(ftv);
+            if (curId == Integer.MIN_VALUE) return;
+
+            int curIdx = -1;
+            for (int i = 0; i < count; i++) {
+                Object t = tabs.get(i);
+                if (t != null && MappedReflect.getInt(t, "FilterTabsView$Tab", "id", Integer.MIN_VALUE) == curId) {
+                    curIdx = i;
+                    break;
+                }
+            }
+            if (curIdx < 0) return;
+            // Only wrap when crossing either edge!
+            if (!((curIdx == 0 && delta < 0) || (curIdx == count - 1 && delta > 0))) {
+                return;
+            }
+            int nextIdx = wrapTabIndex(curIdx, delta, count);
+            Object nextTab = tabs.get(nextIdx);
+            if (nextTab == null) return;
+
+            String scrollTabName = Obfuscate.getMethodName("FilterTabsView", "scrollToTab");
+            Method scrollTabM = ReflectHelper.findMethodInHierarchy(
+                    ftv.getClass(), scrollTabName, nextTab.getClass(), int.class);
+            if (scrollTabM == null && !"scrollToTab".equals(scrollTabName)) {
+                scrollTabM = ReflectHelper.findMethodInHierarchy(
+                        ftv.getClass(), "scrollToTab", nextTab.getClass(), int.class);
+            }
+            if (scrollTabM != null) {
+                scrollTabM.setAccessible(true);
+                scrollTabM.invoke(ftv, nextTab, nextIdx);
+                return;
+            }
+            int nextTabId = MappedReflect.getInt(nextTab, "FilterTabsView$Tab", "id", -1);
+            if (nextTabId >= 0) {
+                String scrollFolderName = Obfuscate.getMethodName("DialogsActivity", "scrollToFolder");
+                Method scrollFolderM = ReflectHelper.findMethodExactIfExists(
+                        dialogs.getClass(), scrollFolderName, int.class);
+                if (scrollFolderM == null && !"scrollToFolder".equals(scrollFolderName)) {
+                    scrollFolderM = ReflectHelper.findMethodExactIfExists(
+                            dialogs.getClass(), "scrollToFolder", int.class);
+                }
+                if (scrollFolderM != null) {
+                    scrollFolderM.setAccessible(true);
+                    scrollFolderM.invoke(dialogs, nextTabId);
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void hookChatBackButtonUnreadBadge() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+
+        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method cvM = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
+        if (cvM == null && !"createView".equals(createViewName)) {
+            cvM = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
+        }
+        if (cvM != null) {
+            HMethod.hookMethod(cvM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    updateBackButtonBadgeForChat(param.thisObject);
+                }
+            });
+        }
+
+        String onResumeName = Obfuscate.getMethodName("ChatActivity", "onResume");
+        Method resumeM = ReflectHelper.findMethodInHierarchy(chatCls, onResumeName);
+        if (resumeM == null && !"onResume".equals(onResumeName)) {
+            resumeM = ReflectHelper.findMethodInHierarchy(chatCls, "onResume");
+        }
+        if (resumeM != null) {
+            HMethod.hookMethod(resumeM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    updateBackButtonBadgeForChat(param.thisObject);
+                }
+            });
+        }
+
+        if (!backBadgeNotifHookInstalled) {
+            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
+            if (ncCls != null) {
+                String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
+                Method postM = ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class);
+                if (postM == null && !"postNotificationName".equals(postName)) {
+                    postM = ReflectHelper.findMethodExactIfExists(ncCls, "postNotificationName", int.class, Object[].class);
+                }
+                if (postM != null) {
+                    backBadgeNotifHookInstalled = true;
+                    HMethod.hookMethod(postM, new BaseMethodHook() {
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            if (LIVE_CHAT_BACK_BADGES.isEmpty()) return;
+                            ChatListConfig.State cfg = ChatListConfig.load();
+                            if (!cfg.enabled || !cfg.unreadBadgeOnBackButton) return;
+                            if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
+                            int id = (Integer) param.args[0];
+                            if (id != NotificationCenter.getDialogsNeedReload()) return;
+                            long now = System.currentTimeMillis();
+                            if (now - lastBackBadgeRefreshMs < 250L) return;
+                            lastBackBadgeRefreshMs = now;
+                            MainThread.post(() -> {
+                                List<Object> chats = new ArrayList<>(LIVE_CHAT_BACK_BADGES.keySet());
+                                for (Object c : chats) {
+                                    updateBackButtonBadgeForChat(c);
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    private static void updateBackButtonBadgeForChat(Object chatObj) {
+        if (chatObj == null) return;
+        try {
+            Object actionBarObj = MappedReflect.getObject(chatObj, "BaseFragment", "actionBar");
+            if (!(actionBarObj instanceof FrameLayout)) return;
+            FrameLayout actionBar = (FrameLayout) actionBarObj;
+            ChatListConfig.State cfg = ChatListConfig.load();
+
+            TextView badge = actionBar.findViewWithTag(TAG_BACK_UNREAD_BADGE);
+            if (!cfg.enabled || !cfg.unreadBadgeOnBackButton || isFragmentInPreviewMode(chatObj)) {
+                if (badge != null) badge.setVisibility(View.GONE);
+                return;
+            }
+            Object backBtnObj = MappedReflect.getObject(actionBar, "ActionBar", "backButtonImageView");
+            if (!(backBtnObj instanceof View)) return;
+            View backBtn = (View) backBtnObj;
+            if (backBtn.getVisibility() != View.VISIBLE) {
+                if (badge != null) badge.setVisibility(View.GONE);
+                return;
+            }
+
+            if (badge == null) {
+                Context ctx = actionBar.getContext();
+                if (ctx == null) return;
+                badge = new TextView(ctx);
+                badge.setTag(TAG_BACK_UNREAD_BADGE);
+                badge.setClickable(false);
+                badge.setFocusable(false);
+                badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                badge.setGravity(Gravity.CENTER);
+                badge.setTextColor(0xFFFFFFFF);
+                badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+                badge.setTypeface(AndroidHelpers.mediumTypeface());
+                int padH = AndroidHelpers.dp(ctx, 4.5f);
+                badge.setPadding(padH, 0, padH, 0);
+                badge.setMinimumWidth(AndroidHelpers.dp(ctx, 16));
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setCornerRadius(AndroidHelpers.dp(ctx, 8));
+                UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+                bg.setColor(p.accentBlue);
+                badge.setBackground(bg);
+
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        AndroidHelpers.dp(ctx, 16),
+                        Gravity.LEFT | Gravity.TOP);
+                actionBar.addView(badge, lp);
+            }
+            final TextView fBadge = badge;
+            if (!Boolean.TRUE.equals(backBtn.getTag(TAG_BACK_BADGE_LAYOUT_LISTENER))) {
+                backBtn.setTag(TAG_BACK_BADGE_LAYOUT_LISTENER, Boolean.TRUE);
+                backBtn.addOnLayoutChangeListener((v, left, top, right, bottom, ol, ot, or, ob) ->
+                        anchorBackBadgeToButton(v, fBadge));
+            }
+            anchorBackBadgeToButton(backBtn, fBadge);
+            LIVE_CHAT_BACK_BADGES.put(chatObj, badge);
+
+            int acc = MappedReflect.getInt(chatObj, "BaseFragment", "currentAccount",
+                    UserConfig.getSelectedAccount());
+            com.magiii.televipnext.telegram.virtuals.ui.ChatActivity chat =
+                    new com.magiii.televipnext.telegram.virtuals.ui.ChatActivity(chatObj);
+            long activeDid = chat.getDialogId();
+            MessagesController mcWrap = MessagesController.getInstance(acc);
+            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
+            int unread = mc != null
+                    ? countUnreadFromDialogsDict(mcWrap, mc, acc, activeDid, cfg.countUnmutedOnly)
+                    : 0;
+            String label = formatBackButtonBadge(unread);
+            if (label.isEmpty()) {
+                badge.setVisibility(View.GONE);
+            } else {
+                badge.setText(label);
+                badge.setVisibility(backBtn.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+                anchorBackBadgeToButton(backBtn, badge);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void anchorBackBadgeToButton(View backBtn, TextView badge) {
+        if (backBtn == null || badge == null) return;
+        if (!(badge.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        Context ctx = badge.getContext();
+        int width = backBtn.getWidth();
+        if (width <= 0) return;
+        boolean rtl = Translator.isRtl();
+        int targetLeft = rtl
+                ? Math.max(0, backBtn.getLeft() + AndroidHelpers.dp(ctx, 4))
+                : backBtn.getLeft() + Math.max(AndroidHelpers.dp(ctx, 24), width - AndroidHelpers.dp(ctx, 22));
+        int targetTop = backBtn.getTop() + AndroidHelpers.dp(ctx, 8);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) badge.getLayoutParams();
+        if (lp.leftMargin != targetLeft || lp.topMargin != targetTop) {
+            lp.leftMargin = targetLeft;
+            lp.topMargin = targetTop;
+            badge.setLayoutParams(lp);
+        }
     }
 
     private static Object resolveOuterDialogsFromDelegate(Object delegateObj, Class<?> dialogsCls) {

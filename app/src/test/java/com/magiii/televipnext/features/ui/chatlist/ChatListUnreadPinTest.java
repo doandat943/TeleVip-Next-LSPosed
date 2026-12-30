@@ -252,4 +252,90 @@ public class ChatListUnreadPinTest {
         assertEquals(2, ChatListHooks.resolveEffectiveDefaultTabId(true, -1, 2, 2, false));
         assertEquals(0, ChatListHooks.resolveEffectiveDefaultTabId(false, 0, 2, 3, true));
     }
+
+    @Test
+    public void unmutedUnreadFirstSortsFourBucketsCleanlyAndRoundTripsPack2Config() {
+        List<FakeDialog> dialogs = Arrays.asList(
+                new FakeDialog("Pinned", true, false, 1L, false),
+                new FakeDialog("ReadDM", false, false, 2L, false),
+                new FakeDialog("MutedUnreadGroup", false, true, -1001L, true),
+                new FakeDialog("UnmutedUnreadDM", false, true, 3L, false),
+                new FakeDialog("MutedUnreadDM", false, true, 4L, true),
+                new FakeDialog("UnmutedUnreadGroup", false, true, -1002L, false),
+                new FakeDialog("ReadGroup", false, false, -1003L, false)
+        );
+        ArrayList<FakeDialog> orderedAll = ChatListHooks.partitionDialogsUnreadOnTop(dialogs, item -> {
+            FakeDialog d = (FakeDialog) item;
+            return ChatListHooks.classifyDialogForUnreadPin(
+                    d.folderOrPinned, d.unread, d.dialogId, d.muted,
+                    ChatListConfig.PIN_UNREAD_ALL, true);
+        });
+        assertEquals(Arrays.asList(
+                "Pinned",
+                "UnmutedUnreadDM",
+                "UnmutedUnreadGroup",
+                "MutedUnreadGroup",
+                "MutedUnreadDM",
+                "ReadDM",
+                "ReadGroup"
+        ), namesOf(orderedAll));
+
+        // Scoped to groups & channels: DMs drop into read/out-of-scope bucket 3
+        ArrayList<FakeDialog> orderedGroups = ChatListHooks.partitionDialogsUnreadOnTop(dialogs, item -> {
+            FakeDialog d = (FakeDialog) item;
+            return ChatListHooks.classifyDialogForUnreadPin(
+                    d.folderOrPinned, d.unread, d.dialogId, d.muted,
+                    ChatListConfig.PIN_UNREAD_GROUPS_AND_CHANNELS, true);
+        });
+        assertEquals(Arrays.asList(
+                "Pinned",
+                "UnmutedUnreadGroup",
+                "MutedUnreadGroup",
+                "ReadDM",
+                "UnmutedUnreadDM",
+                "MutedUnreadDM",
+                "ReadGroup"
+        ), namesOf(orderedGroups));
+
+        // countUnmutedUnreadDialogs
+        assertEquals(2, ChatListHooks.countUnmutedUnreadDialogs(
+                dialogs, d -> ((FakeDialog) d).unread, d -> ((FakeDialog) d).muted));
+
+        // wrapTabIndex
+        assertEquals(3, ChatListHooks.wrapTabIndex(0, -1, 4));
+        assertEquals(0, ChatListHooks.wrapTabIndex(3, 1, 4));
+        assertEquals(1, ChatListHooks.wrapTabIndex(0, 1, 4));
+        assertEquals(0, ChatListHooks.wrapTabIndex(0, 1, 1));
+
+        // formatBackButtonBadge
+        assertEquals("", ChatListHooks.formatBackButtonBadge(0));
+        assertEquals("", ChatListHooks.formatBackButtonBadge(-3));
+        assertEquals("7", ChatListHooks.formatBackButtonBadge(7));
+        assertEquals("99", ChatListHooks.formatBackButtonBadge(99));
+        assertEquals("99+", ChatListHooks.formatBackButtonBadge(100));
+
+        // Pack 2 config round-trip
+        ChatListConfig.State st = new ChatListConfig.State();
+        st.enabled = true;
+        st.countUnmutedOnly = true;
+        st.unmutedUnreadFirst = true;
+        st.loopFolderTabs = true;
+        st.unreadBadgeOnBackButton = true;
+        st.addToFolderInChat = true;
+        st.catOwner = true;
+        st.catAdmin = true;
+        st.catSecret = true;
+        st.catMentioned = true;
+        ChatListConfig.State parsed = ChatListConfig.deserialize(ChatListConfig.serialize(st));
+        assertTrue(parsed.countUnmutedOnly);
+        assertTrue(parsed.unmutedUnreadFirst);
+        assertTrue(parsed.loopFolderTabs);
+        assertTrue(parsed.unreadBadgeOnBackButton);
+        assertTrue(parsed.addToFolderInChat);
+        assertTrue(parsed.catOwner);
+        assertTrue(parsed.catAdmin);
+        assertTrue(parsed.catSecret);
+        assertTrue(parsed.catMentioned);
+        assertEquals(5, parsed.activeCount());
+    }
 }

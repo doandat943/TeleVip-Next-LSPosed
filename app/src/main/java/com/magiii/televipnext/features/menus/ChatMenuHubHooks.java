@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
+import com.magiii.televipnext.features.chats.AutoCategoryFolders;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatNavigationHelper;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
@@ -33,6 +34,7 @@ import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
+import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.remarks.ChatRemarkEditorSheet;
 import com.magiii.televipnext.features.ui.remarks.ChatRemarksConfig;
 import com.magiii.televipnext.features.ui.wallpaper.PerChatWallpaperSheet;
@@ -223,6 +225,10 @@ public final class ChatMenuHubHooks {
                     return MessageFilterHooks.isFeatureEnabled() ? null : settingKey;
                 case MenuHubConfig.CHAT_REMARK:
                     return ChatRemarksConfig.isEnabled() ? null : settingKey;
+                case MenuHubConfig.CHAT_ADD_TO_FOLDER: {
+                    ChatListConfig.State cl = ChatListConfig.load();
+                    return (cl.enabled && cl.addToFolderInChat) ? null : settingKey;
+                }
                 default:
                     return null;
             }
@@ -454,6 +460,22 @@ public final class ChatMenuHubHooks {
                         ? Keys.ChatRemarkEditAction : Keys.ChatRemarkAction),
                 ctx -> ChatRemarksConfig.badgeLabelForChat(ctx.account, ctx.dialogId),
                 ctx -> ChatRemarkEditorSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId, null)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_ADD_TO_FOLDER, -101, Keys.ChatListAddToFolder,
+                new String[]{"msg_folders", "msg_addfolder", "msg_archive"},
+                null, UiVectorIcons.ICON_UI, 0xFF0EA5E9,
+                ctx -> {
+                    ChatListConfig.State cl = ChatListConfig.load();
+                    return ctx.dialogId != 0L && cl.enabled && cl.addToFolderInChat;
+                },
+                Keys.ChatList,
+                ctx -> {
+                    ChatListConfig.State cl = ChatListConfig.load();
+                    return ctx.dialogId != 0L && (!cl.enabled || !cl.addToFolderInChat);
+                },
+                null, null,
+                ctx -> AutoCategoryFolders.showAddToFolderDialog(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_DELETE_ALL_FROM_SELF, -103, Keys.DeleteAllFromSelf,

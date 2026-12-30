@@ -474,6 +474,20 @@ public final class UiDialogsResolver {
             }
         }
 
+        if (actionBarDesc != null && !ctx.fieldMap.containsKey("ActionBar#backButtonImageView")) {
+            String abBack = resolveActionBarBackButtonField(scanner, actionBarDesc);
+            if (abBack != null) {
+                ctx.addField("ActionBar", "backButtonImageView", abBack);
+            }
+        }
+
+        if (dialogsActDesc != null && !ctx.fieldMap.containsKey("DialogsActivity#viewPages")) {
+            String vpField = resolveDialogsViewPagesField(scanner, dialogsActDesc);
+            if (vpField != null) {
+                ctx.addField("DialogsActivity", "viewPages", vpField);
+            }
+        }
+
         String menuItemDesc = null;
         if (actionBarDesc != null) {
             String createViewTarget = dialogsCreateView != null ? dialogsCreateView : "createView";
@@ -1374,6 +1388,24 @@ public final class UiDialogsResolver {
         if (ftvScrollToTab != null && tabDesc != null) {
             ctx.addMethod("FilterTabsView", "scrollToTab", ftvScrollToTab);
             ctx.addClass(ClassNames.FILTER_TABS_VIEW_TAB, tabDesc);
+            String selectedTabField = MappingContext.hasFieldNamed(scanner, filterTabsDesc, "selectedTabId")
+                    ? "selectedTabId" : null;
+            if (selectedTabField == null) {
+                List<String> writtenInts = new ArrayList<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        filterTabsDesc, ftvScrollToTab, new String[]{tabDesc, "I"}, filterTabsDesc)) {
+                    if ("I".equals(wf.typeDesc) && !writtenInts.contains(wf.name)) {
+                        writtenInts.add(wf.name);
+                    }
+                }
+                // scrollToTab writes [scrollingToChild, previousPosition, previousId, currentPosition, selectedTabId]
+                if (writtenInts.size() >= 5) {
+                    selectedTabField = writtenInts.get(4);
+                }
+            }
+            if (selectedTabField != null) {
+                ctx.addField("FilterTabsView", "selectedTabId", selectedTabField);
+            }
             String tabIdField = MappingContext.hasFieldNamed(scanner, tabDesc, "id") ? "id" : null;
             if (tabIdField == null) {
                 for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
@@ -1532,15 +1564,16 @@ public final class UiDialogsResolver {
         DexScanner.MethodInfo msDelWrap = null;
         if (msDesc != null && MappingContext.hasClass(scanner, msDesc)) {
             for (DexScanner.MethodInfo m : scanner.getMethods(msDesc)) {
-                if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)
+                if (m.isStatic || m.codeOff == 0
                         || m.paramDescs.length == 0 || !dfDesc.equals(m.paramDescs[0])) {
                     continue;
                 }
-                if (m.paramDescs.length >= 2 && m.getInsnsSize() >= 250) {
+                if (m.paramDescs.length >= 2 && m.getInsnsSize() >= 250
+                        && ("V".equals(m.returnDesc) || "Z".equals(m.returnDesc))) {
                     if (msSaveInt == null || "saveDialogFilterInternal".equals(m.name)) {
                         msSaveInt = m;
                     }
-                } else if (m.paramDescs.length == 1) {
+                } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 1) {
                     if (m.getInsnsSize() >= 60) {
                         if (msDelInt == null || "deleteDialogFilterInternal".equals(m.name)) {
                             msDelInt = m;
@@ -1673,7 +1706,95 @@ public final class UiDialogsResolver {
                 }
             }
         }
+        if (msSaveInt != null) {
+            ctx.addMethod("MessagesStorage", "saveDialogFilterInternal", msSaveInt.name);
+        }
         if (dfDialogs != null) ctx.addField("DialogFilter", "dialogs", dfDialogs);
+
+        String dfPinned = MappingContext.hasFieldNamed(scanner, dfDesc, "pinnedDialogs") ? "pinnedDialogs" : null;
+        if (dfPinned == null) {
+            String nonListCand = null;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(dfDesc, "<init>", new String[0], dfDesc)) {
+                if (wf.typeDesc.startsWith("L")
+                        && !"Ljava/util/ArrayList;".equals(wf.typeDesc)
+                        && !"Ljava/lang/String;".equals(wf.typeDesc)) {
+                    if (nonListCand != null && !nonListCand.equals(wf.name)) {
+                        nonListCand = null;
+                        break;
+                    }
+                    nonListCand = wf.name;
+                }
+            }
+            dfPinned = nonListCand;
+        }
+        if (dfPinned != null) ctx.addField("DialogFilter", "pinnedDialogs", dfPinned);
+
+        String dfEntities = MappingContext.hasFieldNamed(scanner, dfDesc, "entities") ? "entities" : null;
+        String dfAlways = MappingContext.hasFieldNamed(scanner, dfDesc, "alwaysShow") ? "alwaysShow" : null;
+        String dfNever = MappingContext.hasFieldNamed(scanner, dfDesc, "neverShow") ? "neverShow" : null;
+        if (dfEntities == null || dfAlways == null || dfNever == null) {
+            List<String> ctorLists = new ArrayList<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(dfDesc, "<init>", new String[0], dfDesc)) {
+                if ("Ljava/util/ArrayList;".equals(wf.typeDesc) && !ctorLists.contains(wf.name)) {
+                    ctorLists.add(wf.name);
+                }
+            }
+            if (ctorLists.size() >= 3) {
+                if (dfEntities == null) dfEntities = ctorLists.get(0);
+                if (dfAlways == null) dfAlways = ctorLists.get(1);
+                if (dfNever == null) dfNever = ctorLists.get(2);
+            }
+        }
+        if (dfEntities != null) ctx.addField("DialogFilter", "entities", dfEntities);
+        if (dfAlways != null) ctx.addField("DialogFilter", "alwaysShow", dfAlways);
+        if (dfNever != null) ctx.addField("DialogFilter", "neverShow", dfNever);
+
+        String dfForward = MappingContext.hasFieldNamed(scanner, dfDesc, "dialogsForward") ? "dialogsForward" : null;
+        if (dfForward == null && updateFilterDialogsM != null && dfDialogs != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    msgCtrlDesc, updateFilterDialogsM, new String[]{dfDesc}, dfDesc)) {
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc) && !dfDialogs.equals(rf.name)) {
+                    dfForward = rf.name;
+                    break;
+                }
+            }
+        }
+        if (dfForward != null) ctx.addField("DialogFilter", "dialogsForward", dfForward);
+    }
+
+    private static String resolveActionBarBackButtonField(DexScanner scanner, String actionBarDesc) {
+        if (MappingContext.hasFieldNamed(scanner, actionBarDesc, "backButtonImageView")) {
+            return "backButtonImageView";
+        }
+        String singleCand = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(actionBarDesc)) {
+            if (f.isStatic) continue;
+            if ("Landroid/widget/ImageView;".equals(f.typeDesc)) {
+                if (singleCand != null) return null;
+                singleCand = f.name;
+            }
+        }
+        return singleCand;
+    }
+
+    private static String resolveDialogsViewPagesField(DexScanner scanner, String dialogsActDesc) {
+        if (MappingContext.hasFieldNamed(scanner, dialogsActDesc, "viewPages")) {
+            return "viewPages";
+        }
+        String cand = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(dialogsActDesc)) {
+            if (f.isStatic || !f.typeDesc.startsWith("[L")
+                    || f.typeDesc.startsWith("[Landroid/") || f.typeDesc.startsWith("[Ljava/")) {
+                continue;
+            }
+            if (f.typeDesc.contains("UndoView")) continue;
+            String elem = f.typeDesc.substring(1);
+            if (scanner.isSubclassOf(elem, "Landroid/widget/FrameLayout;")) {
+                if (cand != null) return null;
+                cand = f.name;
+            }
+        }
+        return cand;
     }
 
     /**

@@ -49,7 +49,7 @@ public final class ChatListSheet {
 
     private static final UiSheetSchema<ChatListConfig.State> SCHEMA = UiSheetSchema
             .<ChatListConfig.State>row(Keys.ChatList, UiSheetSpec.TAB_APPEARANCE, Keys.InterfaceLayoutSettings)
-            .keywords("chat list swipe folder tab counter unread pin pull archive styled unicode search preview buttons contacts groups channels bots private auto category startup default account unmuted priority")
+            .keywords("chat list swipe folder tab counter unread pin pull archive styled unicode search preview buttons contacts groups channels bots private owner admin secret mentioned unmuted priority loop wrap badge back add folder auto category startup default account")
             .sheetHeight(0.90f, 660)
             .keyboardInsets()
             .state(ChatListConfig::loadCopy, ChatListConfig::save)
@@ -72,9 +72,13 @@ public final class ChatListSheet {
                                     Translator.get(Keys.ChatListAutoCatGroups),
                                     Translator.get(Keys.ChatListAutoCatChannels),
                                     Translator.get(Keys.ChatListAutoCatBots),
-                                    Translator.get(Keys.ChatListAutoCatUnread)
+                                    Translator.get(Keys.ChatListAutoCatUnread),
+                                    Translator.get(Keys.ChatListAutoCatOwner),
+                                    Translator.get(Keys.ChatListAutoCatAdmin),
+                                    Translator.get(Keys.ChatListAutoCatSecret),
+                                    Translator.get(Keys.ChatListAutoCatMentioned)
                             },
-                            new int[]{3, 2},
+                            new int[]{3, 3, 3},
                             ChatListSheet::isCategoryChipSelected,
                             ChatListSheet::toggleCategoryChip,
                             true))
@@ -95,6 +99,16 @@ public final class ChatListSheet {
                             null, true)
                     .toggle("HideFolderCounters", Keys.ChatListHideFolderCounters, Keys.ChatListHideFolderCountersDesc,
                             s -> s.hideFolderTabCounters, (s, v) -> s.hideFolderTabCounters = v)
+                    .toggle("CountUnmutedOnly", Keys.ChatListCountUnmutedOnly, Keys.ChatListCountUnmutedOnlyDesc,
+                            s -> s.countUnmutedOnly, (s, v) -> s.countUnmutedOnly = v)
+                    .toggle("UnmutedUnreadFirst", Keys.ChatListUnmutedUnreadFirst, Keys.ChatListUnmutedUnreadFirstDesc,
+                            s -> s.unmutedUnreadFirst, (s, v) -> s.unmutedUnreadFirst = v)
+                    .toggle("LoopFolderTabs", Keys.ChatListLoopFolderTabs, Keys.ChatListLoopFolderTabsDesc,
+                            s -> s.loopFolderTabs, (s, v) -> s.loopFolderTabs = v)
+                    .toggle("UnreadBadgeBack", Keys.ChatListUnreadBadgeBack, Keys.ChatListUnreadBadgeBackDesc,
+                            s -> s.unreadBadgeOnBackButton, (s, v) -> s.unreadBadgeOnBackButton = v)
+                    .toggle("AddToFolderInChat", Keys.ChatListAddToFolder, Keys.ChatListAddToFolderDesc,
+                            s -> s.addToFolderInChat, (s, v) -> s.addToFolderInChat = v)
                     .toggle("HideAllChatsTab", Keys.ChatListHideAllChatsTab, Keys.ChatListHideAllChatsTabDesc,
                             s -> s.hideAllChatsTab, (s, v) -> s.hideAllChatsTab = v))
             .card(Keys.ChatListGesturesSection, 0xFFAF52DE, UiVectorIcons.ICON_UI, c -> c
@@ -127,6 +141,10 @@ public final class ChatListSheet {
             case 2: return s.catChannels;
             case 3: return s.catBots;
             case 4: return s.catUnread;
+            case 5: return s.catOwner;
+            case 6: return s.catAdmin;
+            case 7: return s.catSecret;
+            case 8: return s.catMentioned;
             default: return false;
         }
     }
@@ -139,6 +157,10 @@ public final class ChatListSheet {
             case 2: s.catChannels = next; break;
             case 3: s.catBots = next; break;
             case 4: s.catUnread = next; break;
+            case 5: s.catOwner = next; break;
+            case 6: s.catAdmin = next; break;
+            case 7: s.catSecret = next; break;
+            case 8: s.catMentioned = next; break;
             default: return;
         }
         if (next) {

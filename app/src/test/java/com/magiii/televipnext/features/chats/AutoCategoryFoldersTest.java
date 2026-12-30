@@ -24,6 +24,10 @@ public class AutoCategoryFoldersTest {
         assertEquals(9003, AutoCategoryFolders.AUTO_CAT_CHANNELS_ID);
         assertEquals(9004, AutoCategoryFolders.AUTO_CAT_BOTS_ID);
         assertEquals(9005, AutoCategoryFolders.AUTO_CAT_UNREAD_ID);
+        assertEquals(9006, AutoCategoryFolders.AUTO_CAT_OWNER_ID);
+        assertEquals(9007, AutoCategoryFolders.AUTO_CAT_ADMIN_ID);
+        assertEquals(9008, AutoCategoryFolders.AUTO_CAT_SECRET_ID);
+        assertEquals(9009, AutoCategoryFolders.AUTO_CAT_MENTIONED_ID);
 
         assertEquals(131, AutoCategoryFolders.MASK_PRIVATE);
         assertEquals(132, AutoCategoryFolders.MASK_GROUPS);
@@ -46,10 +50,10 @@ public class AutoCategoryFoldersTest {
 
         assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(0));
         assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(9000));
-        for (int id = 9001; id <= 9005; id++) {
+        for (int id = 9001; id <= 9009; id++) {
             assertTrue(AutoCategoryFolders.isReservedAutoCategoryId(id));
         }
-        assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(9006));
+        assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(9010));
         assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(-1));
     }
 
@@ -61,7 +65,65 @@ public class AutoCategoryFoldersTest {
         }
         int allocated = LocalUnlimitedFolders.allocateFreeFolderId(saturatedThrough9000);
         assertFalse(AutoCategoryFolders.isReservedAutoCategoryId(allocated));
-        assertEquals(9006, allocated);
+        assertEquals(9010, allocated);
+    }
+
+    @Test
+    public void customCategoryPredicatesAndMembershipTogglesWorkCleanly() {
+        long groupDid = -1001234567890L;
+        long dmDid = 5_000_000_001L;
+        long secretDid = 0x4000000000000042L;
+
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.OWNER, groupDid, true, false, 0, 0));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.OWNER, groupDid, false, true, 0, 0));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.OWNER, dmDid, true, true, 0, 0));
+
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.ADMIN, groupDid, false, true, 0, 0));
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.ADMIN, groupDid, true, false, 0, 0));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.ADMIN, groupDid, false, false, 0, 0));
+
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.SECRET, secretDid, false, false, 0, 0));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.SECRET, dmDid, false, false, 0, 0));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.SECRET, groupDid, false, false, 0, 0));
+
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.MENTIONED, dmDid, false, false, 2, 0));
+        assertTrue(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.MENTIONED, groupDid, false, false, 0, 1));
+        assertFalse(AutoCategoryFolders.matchesCustomCategory(
+                AutoCategoryFolders.Category.MENTIONED, groupDid, false, false, 0, 0));
+
+        // Membership toggle alwaysShow <-> neverShow (category-backed vs peer-only)
+        java.util.ArrayList<Long> always = new java.util.ArrayList<>(Collections.singletonList(10L));
+        java.util.ArrayList<Long> never = new java.util.ArrayList<>(Collections.singletonList(20L));
+        assertTrue(AutoCategoryFolders.applyFolderMembershipToggle(
+                always, never, 20L, true, AutoCategoryFolders.FLAG_GROUPS));
+        assertTrue(always.contains(20L));
+        assertFalse(never.contains(20L));
+        assertFalse(AutoCategoryFolders.applyFolderMembershipToggle(
+                always, never, 20L, true, AutoCategoryFolders.FLAG_GROUPS));
+        assertTrue(AutoCategoryFolders.applyFolderMembershipToggle(
+                always, never, 10L, false, AutoCategoryFolders.FLAG_GROUPS));
+        assertFalse(always.contains(10L));
+        assertTrue(never.contains(10L));
+
+        // Peer-only folder (mcFlags == 0): must NOT add removed chat to neverShow, and must refuse removing last peer
+        java.util.ArrayList<Long> peerAlways = new java.util.ArrayList<>(Arrays.asList(100L, 200L));
+        java.util.ArrayList<Long> peerNever = new java.util.ArrayList<>();
+        assertTrue(AutoCategoryFolders.applyFolderMembershipToggle(peerAlways, peerNever, 100L, false, 0));
+        assertEquals(Collections.singletonList(200L), peerAlways);
+        assertTrue(peerNever.isEmpty());
+        assertFalse(AutoCategoryFolders.applyFolderMembershipToggle(peerAlways, peerNever, 200L, false, 0));
+        assertEquals(Collections.singletonList(200L), peerAlways);
     }
 
     @Test

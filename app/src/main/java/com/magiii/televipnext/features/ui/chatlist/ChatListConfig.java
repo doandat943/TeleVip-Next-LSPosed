@@ -44,6 +44,11 @@ public final class ChatListConfig {
         public boolean chatPreviewActionButtons = false;
         public boolean pinUnreadChatsOnTop = false;
         public int pinUnreadScope = PIN_UNREAD_ALL;
+        public boolean countUnmutedOnly = false;
+        public boolean unmutedUnreadFirst = false;
+        public boolean loopFolderTabs = false;
+        public boolean unreadBadgeOnBackButton = false;
+        public boolean addToFolderInChat = false;
 
         public boolean autoCategoryTabs = false;
         public boolean catPrivate = true;
@@ -51,6 +56,10 @@ public final class ChatListConfig {
         public boolean catChannels = true;
         public boolean catBots = true;
         public boolean catUnread = false;
+        public boolean catOwner = false;
+        public boolean catAdmin = false;
+        public boolean catSecret = false;
+        public boolean catMentioned = false;
 
         public Map<Long, Integer> startupFolderByUserId = new LinkedHashMap<>();
 
@@ -66,18 +75,28 @@ public final class ChatListConfig {
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
             c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
             c.pinUnreadScope = sanitizePinUnreadScope(this.pinUnreadScope);
+            c.countUnmutedOnly = this.countUnmutedOnly;
+            c.unmutedUnreadFirst = this.unmutedUnreadFirst;
+            c.loopFolderTabs = this.loopFolderTabs;
+            c.unreadBadgeOnBackButton = this.unreadBadgeOnBackButton;
+            c.addToFolderInChat = this.addToFolderInChat;
             c.autoCategoryTabs = this.autoCategoryTabs;
             c.catPrivate = this.catPrivate;
             c.catGroups = this.catGroups;
             c.catChannels = this.catChannels;
             c.catBots = this.catBots;
             c.catUnread = this.catUnread;
+            c.catOwner = this.catOwner;
+            c.catAdmin = this.catAdmin;
+            c.catSecret = this.catSecret;
+            c.catMentioned = this.catMentioned;
             c.startupFolderByUserId = copyStartupFolderMap(this.startupFolderByUserId);
             return c;
         }
 
         public boolean hasAnyAutoCategorySelected() {
-            return catPrivate || catGroups || catChannels || catBots || catUnread;
+            return catPrivate || catGroups || catChannels || catBots || catUnread
+                    || catOwner || catAdmin || catSecret || catMentioned;
         }
 
         public boolean isAutoCategoryTabsActive() {
@@ -124,6 +143,11 @@ public final class ChatListConfig {
             if (findStyledUnicodeNames) n++;
             if (chatPreviewActionButtons) n++;
             if (pinUnreadChatsOnTop) n++;
+            if (countUnmutedOnly) n++;
+            if (unmutedUnreadFirst) n++;
+            if (loopFolderTabs) n++;
+            if (unreadBadgeOnBackButton) n++;
+            if (addToFolderInChat) n++;
             if (autoCategoryTabs && hasAnyAutoCategorySelected()) n++;
             if (hasAnyStartupFolder()) n++;
             return n;
@@ -217,6 +241,18 @@ public final class ChatListConfig {
             case AutoCategoryFolders.AUTO_CAT_UNREAD_ID:
                 if (copy.catUnread) { copy.catUnread = false; changed = true; }
                 break;
+            case AutoCategoryFolders.AUTO_CAT_OWNER_ID:
+                if (copy.catOwner) { copy.catOwner = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_ADMIN_ID:
+                if (copy.catAdmin) { copy.catAdmin = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_SECRET_ID:
+                if (copy.catSecret) { copy.catSecret = false; changed = true; }
+                break;
+            case AutoCategoryFolders.AUTO_CAT_MENTIONED_ID:
+                if (copy.catMentioned) { copy.catMentioned = false; changed = true; }
+                break;
             default:
                 return false;
         }
@@ -255,12 +291,21 @@ public final class ChatListConfig {
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
         o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
         o.addProperty("pinUnreadScope", sanitizePinUnreadScope(s.pinUnreadScope));
+        o.addProperty("countUnmutedOnly", s.countUnmutedOnly);
+        o.addProperty("unmutedUnreadFirst", s.unmutedUnreadFirst);
+        o.addProperty("loopFolderTabs", s.loopFolderTabs);
+        o.addProperty("unreadBadgeOnBackButton", s.unreadBadgeOnBackButton);
+        o.addProperty("addToFolderInChat", s.addToFolderInChat);
         o.addProperty("autoCategoryTabs", s.autoCategoryTabs);
         o.addProperty("catPrivate", s.catPrivate);
         o.addProperty("catGroups", s.catGroups);
         o.addProperty("catChannels", s.catChannels);
         o.addProperty("catBots", s.catBots);
         o.addProperty("catUnread", s.catUnread);
+        o.addProperty("catOwner", s.catOwner);
+        o.addProperty("catAdmin", s.catAdmin);
+        o.addProperty("catSecret", s.catSecret);
+        o.addProperty("catMentioned", s.catMentioned);
         Map<Long, Integer> startupMap = copyStartupFolderMap(s.startupFolderByUserId);
         if (!startupMap.isEmpty()) {
             JsonObject sfObj = new JsonObject();
@@ -287,12 +332,21 @@ public final class ChatListConfig {
         s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);
         s.pinUnreadScope = sanitizePinUnreadScope(
                 JsonConfigStore.optInt(o, "pinUnreadScope", PIN_UNREAD_ALL));
+        s.countUnmutedOnly = JsonConfigStore.optBool(o, "countUnmutedOnly", false);
+        s.unmutedUnreadFirst = JsonConfigStore.optBool(o, "unmutedUnreadFirst", false);
+        s.loopFolderTabs = JsonConfigStore.optBool(o, "loopFolderTabs", false);
+        s.unreadBadgeOnBackButton = JsonConfigStore.optBool(o, "unreadBadgeOnBackButton", false);
+        s.addToFolderInChat = JsonConfigStore.optBool(o, "addToFolderInChat", false);
         s.autoCategoryTabs = JsonConfigStore.optBool(o, "autoCategoryTabs", false);
         s.catPrivate = JsonConfigStore.optBool(o, "catPrivate", true);
         s.catGroups = JsonConfigStore.optBool(o, "catGroups", true);
         s.catChannels = JsonConfigStore.optBool(o, "catChannels", true);
         s.catBots = JsonConfigStore.optBool(o, "catBots", true);
         s.catUnread = JsonConfigStore.optBool(o, "catUnread", false);
+        s.catOwner = JsonConfigStore.optBool(o, "catOwner", false);
+        s.catAdmin = JsonConfigStore.optBool(o, "catAdmin", false);
+        s.catSecret = JsonConfigStore.optBool(o, "catSecret", false);
+        s.catMentioned = JsonConfigStore.optBool(o, "catMentioned", false);
 
         JsonElement sfEl = o.get("startupFolderByUserId");
         if (sfEl != null && sfEl.isJsonObject()) {
