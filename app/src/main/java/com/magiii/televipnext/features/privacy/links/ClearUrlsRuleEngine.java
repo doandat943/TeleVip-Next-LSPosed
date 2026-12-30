@@ -338,8 +338,14 @@ public final class ClearUrlsRuleEngine {
 
     private static String decodeSafeHttpUrl(String encoded) {
         if (encoded == null || encoded.isEmpty()) return null;
+        String trimmed = encoded.trim();
+        // A capture that already is a raw http(s) URL (e.g. href.li/?https://...)
+        // must not be form-decoded: '+' and %20 in its query are literal data.
+        if (schemePrefixLength(trimmed) > 0) {
+            return trimmed;
+        }
         try {
-            String decoded = URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()).trim();
+            String decoded = URLDecoder.decode(trimmed, StandardCharsets.UTF_8.name()).trim();
             if (schemePrefixLength(decoded) > 0) {
                 return decoded;
             }

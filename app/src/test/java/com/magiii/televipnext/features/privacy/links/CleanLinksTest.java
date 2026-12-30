@@ -174,6 +174,11 @@ public class CleanLinksTest {
         String ytBounce = "https://www.youtube.com/redirect?q=https%3A%2F%2Fgithub.com%2Frepo%3Ffbclid%3Dxyz&redir_token=abc";
         assertEquals("https://github.com/repo", UrlCleaner.cleanUrl(ytBounce));
 
+        // href.li carries the raw destination URL: '+' and %20 are literal data
+        assertEquals("https://example.org/search?q=a+b%20c",
+                ClearUrlsRuleEngine.unwrapRedirectUrl(
+                        "https://href.li/?https://example.org/search?q=a+b%20c"));
+
         // Reject unsafe javascript: redirect
         String badBounce = "https://www.google.com/url?q=javascript%3Aalert(1)";
         assertTrue(ClearUrlsRuleEngine.unwrapRedirectUrl(badBounce).startsWith("https://www.google.com/url"));
