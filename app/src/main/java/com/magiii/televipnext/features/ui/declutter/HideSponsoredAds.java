@@ -92,6 +92,11 @@ public class HideSponsoredAds {
         } catch (Throwable t) {
             Logger.e(t);
         }
+        try {
+            CherrygramAdBlocker.init();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 
     private static void hookMessagesController() {

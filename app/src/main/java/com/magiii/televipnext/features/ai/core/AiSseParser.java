@@ -51,6 +51,7 @@ public final class AiSseParser {
         final List<JsonObject> rawEvents;
         boolean sawSseLine = false;
         JsonObject completedResponseObj = null;
+        String lastStopReason = null;
 
         SseStreamAccumulator(AiProtocol proto, boolean collectEvents) {
             this.proto = proto;
@@ -146,6 +147,10 @@ public final class AiSseParser {
 
             if (rawEvents != null && shouldRetainRawEvent(obj, proto)) {
                 rawEvents.add(obj);
+            }
+            String sr = extractEmptyStopReason(obj, proto);
+            if (sr != null) {
+                lastStopReason = sr;
             }
 
             SseDelta delta = parseSseData(obj, proto);
@@ -276,7 +281,8 @@ public final class AiSseParser {
             acc.applyCompletionFallbacks(null, null);
             String finalText = acc.contentAcc.toString().trim();
             if (finalText.isEmpty()) {
-                throw new IOException("Empty AI response from " + resolved.getProviderName());
+                throw new IOException(formatEmptyResponseError(
+                        resolved.getProviderName(), acc.lastStopReason, acc.thinkingAcc.length() > 0));
             }
             return new AiResponse(
                     finalText, acc.thinkingAcc.toString().trim(), resolved.getModelId(),
@@ -309,11 +315,98 @@ public final class AiSseParser {
 
         String finalText = text.toString().trim();
         if (finalText.isEmpty()) {
-            throw new IOException("Empty AI response from " + resolved.getProviderName());
+            throw new IOException(formatEmptyResponseError(
+                    resolved.getProviderName(), extractEmptyStopReason(root, proto), thinking.length() > 0));
         }
         return new AiResponse(
                 finalText, thinking.toString().trim(), resolved.getModelId(),
                 latencyMs, usage[0], usage[1], false);
+    }
+
+    static String extractEmptyStopReason(JsonObject root, AiProtocol proto) {
+        if (root == null) return null;
+        switch (proto) {
+            case GEMINI_NATIVE: {
+                JsonObject feedback = AiProtocolCodec.getObj(root, "promptFeedback");
+                String blockReason = AiProtocolCodec.getStr(feedback, "blockReason");
+                if (!blockReason.isEmpty()) return blockReason;
+                JsonArray cands = AiProtocolCodec.getArr(root, "candidates");
+                if (cands != null && cands.size() > 0 && cands.get(0).isJsonObject()) {
+                    String finish = AiProtocolCodec.getStr(cands.get(0).getAsJsonObject(), "finishReason");
+                    if (!finish.isEmpty()
+                            && !"STOP".equalsIgnoreCase(finish)
+                            && !"FINISH_REASON_UNSPECIFIED".equalsIgnoreCase(finish)) {
+                        return finish;
+                    }
+                }
+                return null;
+            }
+            case OPENAI_CHAT_COMPLETIONS: {
+                JsonArray choices = AiProtocolCodec.getArr(root, "choices");
+                if (choices != null && choices.size() > 0 && choices.get(0).isJsonObject()) {
+                    String finish = AiProtocolCodec.getStr(choices.get(0).getAsJsonObject(), "finish_reason");
+                    if (!finish.isEmpty()
+                            && !"stop".equalsIgnoreCase(finish)
+                            && !"tool_calls".equalsIgnoreCase(finish)) {
+                        return finish;
+                    }
+                }
+                return null;
+            }
+            case ANTHROPIC: {
+                String stop = AiProtocolCodec.getStr(root, "stop_reason");
+                if (stop.isEmpty()) {
+                    JsonObject delta = AiProtocolCodec.getObj(root, "delta");
+                    stop = AiProtocolCodec.getStr(delta, "stop_reason");
+                }
+                if (!stop.isEmpty()
+                        && !"end_turn".equalsIgnoreCase(stop)
+                        && !"tool_use".equalsIgnoreCase(stop)) {
+                    return stop;
+                }
+                return null;
+            }
+            case OPENAI_RESPONSES:
+            default: {
+                String status = AiProtocolCodec.getStr(root, "status");
+                if ("incomplete".equalsIgnoreCase(status)) {
+                    JsonObject details = AiProtocolCodec.getObj(root, "incomplete_details");
+                    String reason = AiProtocolCodec.getStr(details, "reason");
+                    return !reason.isEmpty() ? reason : "incomplete";
+                }
+                if ("failed".equalsIgnoreCase(status)) {
+                    return "failed";
+                }
+                return null;
+            }
+        }
+    }
+
+    static String formatEmptyResponseError(String providerName, String stopReason, boolean hasThinking) {
+        if (stopReason != null && !stopReason.isEmpty()) {
+            String r = stopReason.toUpperCase(Locale.US);
+            if ("SAFETY".equals(r)
+                    || "PROHIBITED_CONTENT".equals(r)
+                    || "BLOCKLIST".equals(r)
+                    || "SPII".equals(r)
+                    || "RECITATION".equals(r)
+                    || "IMAGE_SAFETY".equals(r)
+                    || "CONTENT_FILTER".equals(r)
+                    || "REFUSAL".equals(r)) {
+                return providerName + " blocked the response (reason: " + stopReason + ")";
+            }
+            if ("MAX_TOKENS".equals(r) || "LENGTH".equals(r) || "MAX_OUTPUT_TOKENS".equals(r)) {
+                return hasThinking
+                        ? (providerName + " reached token limit while thinking (reason: " + stopReason
+                                + "). Raise Max Tokens or lower Reasoning.")
+                        : (providerName + " stopped without output (reason: " + stopReason + ")");
+            }
+            return "Empty AI response from " + providerName + " (reason: " + stopReason + ")";
+        }
+        if (hasThinking) {
+            return providerName + " returned thinking only with no final answer";
+        }
+        return "Empty AI response from " + providerName;
     }
 
     public static void extractNonStreamingFields(

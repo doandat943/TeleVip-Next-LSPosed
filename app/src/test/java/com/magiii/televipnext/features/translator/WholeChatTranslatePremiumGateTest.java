@@ -91,15 +91,15 @@ public class WholeChatTranslatePremiumGateTest {
         DexScanner scanner = new DexScanner(apk.getAbsolutePath());
         MappingPipeline.resolveAll(ctx, scanner, WholeChatTranslatePremiumGateTest.class.getClassLoader());
 
-        assertEquals("L", methodMap.get("TranslateController#toggleTranslatingDialog"));
+        assertEquals("M", methodMap.get("TranslateController#toggleTranslatingDialog"));
+        assertEquals("w", methodMap.get("TranslateController#isFeatureAvailable1"));
+        assertEquals("p", methodMap.get("TranslateController#isFeatureAvailableDialogMethods"));
         String gates = methodMap.get("TranslateController#wholeChatPremiumGates");
         assertNotNull(gates);
-        assertTrue("Expected vr1#Bd#1 in " + gates, gates.contains("vr1#Bd#1"));
-        assertTrue("Expected f0c#onClick#1 in " + gates, gates.contains("f0c#onClick#1"));
-        assertTrue("Expected ofa#onClick#1 in " + gates, gates.contains("ofa#onClick#1"));
-        assertTrue("Expected l0#e#2 in " + gates, gates.contains("l0#e#2"));
-        assertTrue("Expected LanguageSelectActivity#i0#2 in " + gates,
-                gates.contains("org.telegram.ui.LanguageSelectActivity#i0#2"));
+        assertTrue("Expected coe#onClick#1 in " + gates, gates.contains("coe#onClick#1"));
+        assertTrue("Expected k0#e#2 in " + gates, gates.contains("k0#e#2"));
+        assertTrue("Expected LanguageSelectActivity#q0#2 in " + gates,
+                gates.contains("org.telegram.ui.LanguageSelectActivity#q0#2"));
     }
 
     @Test

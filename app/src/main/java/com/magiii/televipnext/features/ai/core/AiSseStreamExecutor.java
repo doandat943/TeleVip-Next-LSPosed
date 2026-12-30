@@ -87,7 +87,8 @@ final class AiSseStreamExecutor {
             acc.applyCompletionFallbacks(handle, listener);
             String finalText = acc.contentAcc.toString().trim();
             if (!AiHttpClient.isCancelled(handle) && finalText.isEmpty()) {
-                throw new IOException("Empty AI response from " + resolved.getProviderName());
+                throw new IOException(AiSseParser.formatEmptyResponseError(
+                        resolved.getProviderName(), acc.lastStopReason, acc.thinkingAcc.length() > 0));
             }
             long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
             return new AiResponse(
@@ -163,7 +164,8 @@ final class AiSseStreamExecutor {
     private static JsonObject parseJsonObjectOrThrow(String raw, AiResolvedModel resolved) throws IOException {
         String trimmed = AiSseParser.stripBomAndTrim(raw);
         if (trimmed.isEmpty()) {
-            throw new IOException("Empty AI response from " + resolved.getProviderName());
+            throw new IOException(AiSseParser.formatEmptyResponseError(
+                    resolved.getProviderName(), null, false));
         }
         try {
             JsonElement el = JsonParser.parseString(trimmed);

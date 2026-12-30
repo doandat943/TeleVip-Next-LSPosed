@@ -38,6 +38,7 @@ public class ClassNames {
     public static final String QUICK_ACK_DELEGATE = "org.telegram.tgnet.QuickAckDelegate";
     public static final String WRITE_TO_SOCKET_DELEGATE = "org.telegram.tgnet.WriteToSocketDelegate";
     public static final String TL_HELP_APP_UPDATE = "org.telegram.tgnet.TLRPC$TL_help_appUpdate";
+    public static final String TL_HELP_GET_APP_UPDATE = "org.telegram.tgnet.TLRPC$TL_help_getAppUpdate";
     public static final String BETA_UPDATER = "org.telegram.messenger.BetaUpdater";
     public static final String BUILD_VARS = "org.telegram.messenger.BuildVars";
     public static final String FILE_LOG = "org.telegram.messenger.FileLog";

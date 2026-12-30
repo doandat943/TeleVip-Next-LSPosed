@@ -1,9 +1,8 @@
 package com.magiii.televipnext.features.ui.profile;
 
-import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
-import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingPipeline;
 
 import org.junit.Test;
 
@@ -119,9 +118,7 @@ public class GroupContactsFirstTest {
             checked++;
             MappingContext ctx = new MappingContext(
                     new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-            String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
-            List<DexScanner.MethodInfo> methods = scanner.getMethods(profileDesc);
-            ProfileResolver.resolveProfileMembersTargets(ctx, scanner, profileDesc, methods);
+            MappingPipeline.resolveAll(ctx, scanner, GroupContactsFirstTest.class.getClassLoader());
 
             String updOnline = ctx.methodMap.get("ProfileActivity#updateOnlineCount");
             String sortedUsers = ctx.fieldMap.get("ProfileActivity#sortedUsers");

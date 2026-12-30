@@ -27,6 +27,12 @@ public final class AiProtocolCodec {
     public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private static final int ANTHROPIC_DEFAULT_MAX_TOKENS = 4096;
+    private static final String[] GEMINI_SAFETY_CATEGORIES = {
+            "HARM_CATEGORY_HARASSMENT",
+            "HARM_CATEGORY_HATE_SPEECH",
+            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_DANGEROUS_CONTENT"
+    };
 
     private static final Pattern TOOLS_UNSUPPORTED_RE = Pattern.compile(
             "(?:does not|doesn't) support tools"
@@ -333,6 +339,14 @@ public final class AiProtocolCodec {
                 genCfg.add("thinkingConfig", tc);
             }
             if (genCfg.size() > 0) body.add("generationConfig", genCfg);
+            JsonArray safety = new JsonArray();
+            for (String category : GEMINI_SAFETY_CATEGORIES) {
+                JsonObject rule = new JsonObject();
+                rule.addProperty("category", category);
+                rule.addProperty("threshold", "BLOCK_NONE");
+                safety.add(rule);
+            }
+            body.add("safetySettings", safety);
         }
         return body;
     }
@@ -349,6 +363,7 @@ public final class AiProtocolCodec {
             body.remove("max_tokens");
         }
         if (proto == AiProtocol.GEMINI_NATIVE) {
+            body.remove("safetySettings");
             JsonObject gc = getObj(body, "generationConfig");
             if (gc != null) {
                 gc.remove("temperature");

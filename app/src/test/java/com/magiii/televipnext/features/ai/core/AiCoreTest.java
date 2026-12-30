@@ -662,4 +662,64 @@ public class AiCoreTest {
             assertEquals("deepseek-flash", resolved.getModelId());
         }
     }
+
+    @Test
+    public void gemini_includesBlockNoneSafetySettingsAndReportsBlockAndTokenReasons() throws Exception {
+        AiRequest minimal = AiRequest.builder().userText("Summarize chat").build();
+        AiResolvedModel gemini = makeResolved("p_gem", "Gemini", AiProtocol.GEMINI_NATIVE, "gemini-3.5-flash-lite");
+
+        JsonObject withOptional = AiProtocolCodec.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, minimal, false, true);
+        assertTrue(withOptional.has("safetySettings"));
+        JsonArray rules = withOptional.getAsJsonArray("safetySettings");
+        assertEquals(4, rules.size());
+        for (int i = 0; i < rules.size(); i++) {
+            assertEquals("BLOCK_NONE", rules.get(i).getAsJsonObject().get("threshold").getAsString());
+        }
+
+        JsonObject withoutOptional = AiProtocolCodec.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, minimal, false, false);
+        assertFalse(withoutOptional.has("safetySettings"));
+
+        AiProtocolCodec.stripOptionalParamsFromBody(withOptional, AiProtocol.GEMINI_NATIVE);
+        assertFalse(withOptional.has("safetySettings"));
+
+        // Non-streaming promptFeedback.blockReason
+        try {
+            AiSseParser.parseNonStreamingResponse(
+                    "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}",
+                    AiProtocol.GEMINI_NATIVE, gemini, 10L);
+            throw new AssertionError("Expected IOException for SAFETY block");
+        } catch (IOException e) {
+            assertEquals("Gemini blocked the response (reason: SAFETY)", e.getMessage());
+        }
+
+        // Non-streaming candidates[0].finishReason = PROHIBITED_CONTENT
+        try {
+            AiSseParser.parseNonStreamingResponse(
+                    "{\"candidates\":[{\"finishReason\":\"PROHIBITED_CONTENT\"}]}",
+                    AiProtocol.GEMINI_NATIVE, gemini, 10L);
+            throw new AssertionError("Expected IOException for PROHIBITED_CONTENT");
+        } catch (IOException e) {
+            assertEquals("Gemini blocked the response (reason: PROHIBITED_CONTENT)", e.getMessage());
+        }
+
+        // SSE response with thinking text and MAX_TOKENS
+        String sseMaxTokens =
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"analyzing\"}]}}]}\n\n"
+                        + "data: {\"candidates\":[{\"finishReason\":\"MAX_TOKENS\"}]}\n\n";
+        try {
+            AiSseParser.parseNonStreamingResponse(sseMaxTokens, AiProtocol.GEMINI_NATIVE, gemini, 10L);
+            throw new AssertionError("Expected IOException for MAX_TOKENS");
+        } catch (IOException e) {
+            assertEquals("Gemini reached token limit while thinking (reason: MAX_TOKENS). Raise Max Tokens or lower Reasoning.",
+                    e.getMessage());
+        }
+
+        // Streaming accumulator preserves finishReason across events
+        AiSseParser.SseStreamAccumulator acc = new AiSseParser.SseStreamAccumulator(AiProtocol.GEMINI_NATIVE, false);
+        acc.feedLine("data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"plan\"}]}}]}", null, null);
+        acc.feedLine("data: {\"candidates\":[{\"finishReason\":\"SAFETY\"}]}", null, null);
+        assertEquals("SAFETY", acc.lastStopReason);
+        assertEquals("Gemini blocked the response (reason: SAFETY)",
+                AiSseParser.formatEmptyResponseError("Gemini", acc.lastStopReason, acc.thinkingAcc.length() > 0));
+    }
 }

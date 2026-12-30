@@ -87,8 +87,78 @@ public final class TranslateResolver {
                 }
             }
         }
+        String feat1DialogMethods = null;
+        if (feat1 == null && isChatEnabled != null && userConfigDesc != null && isPremiumMethod != null) {
+            String dialogPerm = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (m.isStatic || !"Z".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                if (callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                        || readsInstanceFieldOfType(scanner, tcDesc, m, "Landroid/util/LongSparseArray;")
+                        || (getClientUidMethod != null
+                                && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod))
+                        || m.readsFieldNamed("translations_disabled")) {
+                    continue;
+                }
+                if (m.readsFieldNamed("autotranslation")
+                        && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, isPremiumMethod)) {
+                    dialogPerm = m.name;
+                    break;
+                }
+            }
+            if (dialogPerm != null) {
+                Set<String> dialogAvail = new LinkedHashSet<>();
+                for (DexScanner.MethodInfo w : scanner.getMethods(tcDesc)) {
+                    if (w.isStatic || !"Z".equals(w.returnDesc)
+                            || w.paramDescs.length != 1 || !"J".equals(w.paramDescs[0])
+                            || dialogPerm.equals(w.name)) {
+                        continue;
+                    }
+                    if (callsMethodNamed(scanner, tcDesc, w, tcDesc, isChatEnabled)
+                            || readsInstanceFieldOfType(scanner, tcDesc, w, "Landroid/util/LongSparseArray;")
+                            || (getClientUidMethod != null
+                                    && callsMethodNamed(scanner, tcDesc, w, userConfigDesc, getClientUidMethod))
+                            || w.readsFieldNamed("translations_disabled")) {
+                        continue;
+                    }
+                    if (callsMethodNamed(scanner, tcDesc, w, tcDesc, dialogPerm)) {
+                        dialogAvail.add(w.name);
+                    }
+                }
+                dialogAvail.add(dialogPerm);
+                for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                    if (m.isStatic || !"Z".equals(m.returnDesc)
+                            || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                        continue;
+                    }
+                    if (!callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                            || readsInstanceFieldOfType(scanner, tcDesc, m, "Landroid/util/LongSparseArray;")
+                            || (getClientUidMethod != null
+                                    && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod))) {
+                        continue;
+                    }
+                    boolean callsDialogAvail = false;
+                    for (String target : dialogAvail) {
+                        if (callsMethodNamed(scanner, tcDesc, m, tcDesc, target)) {
+                            callsDialogAvail = true;
+                            break;
+                        }
+                    }
+                    if (callsDialogAvail) {
+                        feat1 = m.name;
+                        feat1DialogMethods = String.join(",", dialogAvail);
+                        break;
+                    }
+                }
+            }
+        }
         if (feat1 != null) {
             ctx.addMethod("TranslateController", "isFeatureAvailable1", feat1);
+        }
+        if (feat1DialogMethods != null && !feat1DialogMethods.isEmpty()) {
+            ctx.addMethod("TranslateController", "isFeatureAvailableDialogMethods", feat1DialogMethods);
         }
 
         if (msgObjDesc != null) {

@@ -53,6 +53,7 @@ public final class PopupMenuStyler {
 
     private static final int HUB_ITEM_HEIGHT_DP = 56;
     private static final int RIGHT_TEXT_MARGIN_DP = 32;
+    private static final int ICON_GUTTER_PADDING_DP = 43;
 
     /** Span marker placed on the first TeleVip item in {@code fillMessageMenu} when a divider should precede it. */
     public static final class DividerBeforeMarker {}
@@ -114,6 +115,7 @@ public final class PopupMenuStyler {
     static final class SubItemMethods {
         final Method setText;
         final Method setIcon;
+        final Method setTextAndIcon3;
         final Method setRightIcon;
         final Method getRightIcon;
         final Method setSubtext;
@@ -126,6 +128,7 @@ public final class PopupMenuStyler {
         SubItemMethods(
                 Method setText,
                 Method setIcon,
+                Method setTextAndIcon3,
                 Method setRightIcon,
                 Method getRightIcon,
                 Method setSubtext,
@@ -136,6 +139,7 @@ public final class PopupMenuStyler {
                 Method getIconResId) {
             this.setText = setText;
             this.setIcon = setIcon;
+            this.setTextAndIcon3 = setTextAndIcon3;
             this.setRightIcon = setRightIcon;
             this.getRightIcon = getRightIcon;
             this.setSubtext = setSubtext;
@@ -484,24 +488,118 @@ public final class PopupMenuStyler {
         if (ctx == null) return;
         Drawable ghost = GhostDrawable.createMonochromeOutline(UiSheetComponents.dp(ctx, 24));
         SubItemMethods m = resolveSubItemMethods(subItem.getClass());
-        if (m != null && m.setIcon != null) {
+        applySubItemLeadingIcon(subItem, m, null, ghost);
+    }
+
+    static int[] computeIconGutterPadding(
+            int left, int top, int right, int bottom, int minStartPx, boolean rtl) {
+        if (rtl) {
+            return new int[]{left, top, Math.max(right, minStartPx), bottom};
+        }
+        return new int[]{Math.max(left, minStartPx), top, right, bottom};
+    }
+
+    static boolean dispatchSubItemLeadingIcon(
+            Object subItem, SubItemMethods m, CharSequence title, Drawable icon) {
+        if (subItem == null || icon == null) return false;
+        if (m != null && m.setTextAndIcon3 != null && title != null) {
             try {
-                m.setIcon.invoke(subItem, ghost);
-                return;
+                m.setTextAndIcon3.invoke(subItem, title, 0, icon);
+                return true;
             } catch (Throwable t) {
                 Logger.e(t);
             }
         }
-        if (subItem instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) subItem;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                View child = vg.getChildAt(i);
-                if (child instanceof ImageView) {
-                    ((ImageView) child).setImageDrawable(ghost);
-                    return;
+        if (m != null && m.setIcon != null) {
+            try {
+                m.setIcon.invoke(subItem, icon);
+                return true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+        return false;
+    }
+
+    static void applySubItemLeadingIcon(
+            View subItem, SubItemMethods m, CharSequence title, Drawable icon) {
+        if (subItem == null || icon == null) return;
+        CharSequence effectiveTitle = title != null ? title : extractSubItemLabel(subItem);
+        boolean applied = dispatchSubItemLeadingIcon(subItem, m, effectiveTitle, icon);
+        if (!applied && subItem instanceof ViewGroup) {
+            ImageView iv = findFirstImageView((ViewGroup) subItem);
+            if (iv != null) {
+                iv.setImageDrawable(icon);
+            }
+        }
+        ensureLeadingIconPadding(subItem, m);
+    }
+
+    static void ensureLeadingIconPadding(View subItem, SubItemMethods m) {
+        if (subItem == null) return;
+        Context ctx = subItem.getContext();
+        if (ctx == null) return;
+
+        ImageView iconView = null;
+        if (m != null && m.getImageView != null) {
+            try {
+                Object ivObj = m.getImageView.invoke(subItem);
+                if (ivObj instanceof ImageView) iconView = (ImageView) ivObj;
+            } catch (Throwable ignored) {}
+        }
+        if (iconView == null && subItem instanceof ViewGroup) {
+            iconView = findFirstImageView((ViewGroup) subItem);
+        }
+        if (iconView != null) {
+            iconView.setVisibility(View.VISIBLE);
+        }
+
+        int minStartPad = UiSheetComponents.dp(ctx, ICON_GUTTER_PADDING_DP);
+        boolean rtl = Translator.isRtl()
+                || ctx.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
+        TextView subTv = null;
+        if (m != null && m.getSubtextView != null) {
+            try {
+                Object stObj = m.getSubtextView.invoke(subItem);
+                if (stObj instanceof TextView) subTv = (TextView) stObj;
+            } catch (Throwable ignored) {}
+        }
+        TextView tv = null;
+        if (m != null && m.getTextView != null) {
+            try {
+                Object tvObj = m.getTextView.invoke(subItem);
+                if (tvObj instanceof TextView) tv = (TextView) tvObj;
+            } catch (Throwable ignored) {}
+        }
+        if (tv == null) {
+            tv = findFirstLabelTextView(subItem, subTv);
+        }
+        if (tv != null) {
+            int curStart = rtl ? tv.getPaddingRight() : tv.getPaddingLeft();
+            if (curStart < minStartPad) {
+                int[] next = computeIconGutterPadding(
+                        tv.getPaddingLeft(), tv.getPaddingTop(), tv.getPaddingRight(), tv.getPaddingBottom(),
+                        minStartPad, rtl);
+                tv.setPadding(next[0], next[1], next[2], next[3]);
+            }
+            if (subTv != null) {
+                int subStart = rtl ? subTv.getPaddingRight() : subTv.getPaddingLeft();
+                if (subStart < minStartPad) {
+                    subTv.setPadding(tv.getPaddingLeft(), subTv.getPaddingTop(), tv.getPaddingRight(), subTv.getPaddingBottom());
                 }
             }
         }
+    }
+
+    private static ImageView findFirstImageView(ViewGroup vg) {
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child instanceof ImageView) {
+                return (ImageView) child;
+            }
+        }
+        return null;
     }
 
     public static void applyTextToSubItemView(View subItem, CharSequence title) {
@@ -525,16 +623,18 @@ public final class PopupMenuStyler {
             }
 
             if (DECORATED_HUB_VIEWS.add(subItem)) {
-                if (m.setIcon != null) {
-                    Drawable grid = UiVectorIcons.hubGridIcon(Color.WHITE, UiSheetComponents.dp(ctx, 24));
-                    m.setIcon.invoke(subItem, grid);
-                }
+                Drawable grid = UiVectorIcons.hubGridIcon(Color.WHITE, UiSheetComponents.dp(ctx, 24));
+                applySubItemLeadingIcon(subItem, m, title, grid);
                 if (m.setRightIcon != null) {
                     int rightRes = TelegramDrawableResolver.resolveDrawableId(
                             "msg_arrowright", "arrow_more", "msg_settings");
-                    if (rightRes != 0) {
-                        m.setRightIcon.invoke(subItem, rightRes);
-                        if (m.getRightIcon != null) {
+                    boolean canReplace = m.getRightIcon != null;
+                    int effectiveRightRes = rightRes != 0
+                            ? rightRes
+                            : (canReplace ? android.R.drawable.ic_menu_more : 0);
+                    if (effectiveRightRes != 0) {
+                        m.setRightIcon.invoke(subItem, effectiveRightRes);
+                        if (canReplace) {
                             Object rightObj = m.getRightIcon.invoke(subItem);
                             if (rightObj instanceof ImageView) {
                                 Drawable chevron = UiVectorIcons.menuChevronRight(
@@ -545,6 +645,7 @@ public final class PopupMenuStyler {
                     }
                 }
             }
+            ensureLeadingIconPadding(subItem, m);
 
             if (m.setSubtext != null && subtext != null && !subtext.trim().isEmpty()) {
                 m.setSubtext.invoke(subItem, subtext);
@@ -603,6 +704,7 @@ public final class PopupMenuStyler {
         return SUB_ITEM_METHODS.computeIfAbsent(subItemCls, cls -> new SubItemMethods(
                 findMethod(cls, "setText", CharSequence.class),
                 findMethod(cls, "setIcon", Drawable.class),
+                findMethod(cls, "setTextAndIcon", CharSequence.class, int.class, Drawable.class),
                 findMethod(cls, "setRightIcon", int.class),
                 findMethod(cls, "getRightIcon"),
                 findMethod(cls, "setSubtext", CharSequence.class),

@@ -632,6 +632,7 @@ public final class SharedConfigResolver {
         String checkUpd = MappingContext.hasMethodNamed(scanner, launchActDesc, "checkAppUpdate")
                 ? "checkAppUpdate" : null;
         if (checkUpd == null) {
+            String getAppUpdateDesc = ctx.resolvedDescOrRaw(ClassNames.TL_HELP_GET_APP_UPDATE);
             String match = null;
             boolean ambiguous = false;
             for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
@@ -640,13 +641,17 @@ public final class SharedConfigResolver {
                         || !"Z".equals(m.paramDescs[0])) {
                     continue;
                 }
-                boolean triggersUpdate = false;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        launchActDesc, m.name, m.paramDescs, null)) {
-                    if ("Lorg/telegram/tgnet/TLRPC$TL_help_getAppUpdate;".equals(ref.ownerDesc)
-                            || (betaUpdaterDesc != null && betaUpdaterDesc.equals(ref.ownerDesc))) {
-                        triggersUpdate = true;
-                        break;
+                boolean triggersUpdate = m.instantiatesClass("Lorg/telegram/tgnet/TLRPC$TL_help_getAppUpdate;")
+                        || (getAppUpdateDesc != null && m.instantiatesClass(getAppUpdateDesc));
+                if (!triggersUpdate) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            launchActDesc, m.name, m.paramDescs, null)) {
+                        if ("Lorg/telegram/tgnet/TLRPC$TL_help_getAppUpdate;".equals(ref.ownerDesc)
+                                || (getAppUpdateDesc != null && getAppUpdateDesc.equals(ref.ownerDesc))
+                                || (betaUpdaterDesc != null && betaUpdaterDesc.equals(ref.ownerDesc))) {
+                            triggersUpdate = true;
+                            break;
+                        }
                     }
                 }
                 if (triggersUpdate) {

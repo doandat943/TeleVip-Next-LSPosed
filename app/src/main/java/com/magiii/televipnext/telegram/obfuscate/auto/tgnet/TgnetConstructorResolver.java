@@ -70,6 +70,7 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xb106e66c, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0x56a3cbbd, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0x6f02f748, ClassNames.TL_HELP_SAVE_APP_LOG);
+        ctorTargets.put(0x522d5a7d, ClassNames.TL_HELP_GET_APP_UPDATE);
         ctorTargets.put(0x277add7e, ClassNames.TL_PHONE_SAVE_CALL_DEBUG);
         ctorTargets.put(0x41248786, ClassNames.TL_PHONE_SAVE_CALL_LOG);
         ctorTargets.put(0xa1405817, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION);

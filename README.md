@@ -29,7 +29,7 @@
 | Client | Package | Tested |
 | :--- | :--- | :--- |
 | **Telegram** | `org.telegram.messenger` | `13.4.6` |
-| **Telegram** `Web` | `org.telegram.messenger.web` | `13.4.6` |
+| **Telegram** `Web` | `org.telegram.messenger.web` | `13.5.0` |
 | **Telegram** `Beta` | `org.telegram.messenger.beta` | `13.5.0` |
 
 #### Third-Party Clients (22)

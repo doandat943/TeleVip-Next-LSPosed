@@ -1175,7 +1175,7 @@ public final class TranslatorHooks {
 
         hookTcBool(tcCls, "isChatTranslateEnabled", "isChatTranslateEnabled", unlockHook);
         hookTcBool(tcCls, "isFeatureAvailable0", "isFeatureAvailable", unlockHook);
-        hookTcBool(tcCls, "isFeatureAvailable1", "isFeatureAvailable", new BaseMethodHook() {
+        BaseMethodHook dialogFeatureHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled()) return;
@@ -1186,7 +1186,21 @@ public final class TranslatorHooks {
                 }
                 param.setResult(Boolean.TRUE);
             }
-        }, long.class);
+        };
+        Method hookedFeat1 = hookTcBool(tcCls, "isFeatureAvailable1", "isFeatureAvailable", dialogFeatureHook, long.class);
+        String dialogAvailMapped = Obfuscate.getMethodName("TranslateController", "isFeatureAvailableDialogMethods");
+        if (dialogAvailMapped != null && !dialogAvailMapped.isEmpty()
+                && !"isFeatureAvailableDialogMethods".equals(dialogAvailMapped)) {
+            String hookedFeat1Name = hookedFeat1 != null ? hookedFeat1.getName() : null;
+            for (String part : dialogAvailMapped.split(",")) {
+                String mn = part.trim();
+                if (mn.isEmpty() || mn.equals(hookedFeat1Name)) continue;
+                Method m = ReflectHelper.findMethodExactIfExists(tcCls, mn, long.class);
+                if (m != null && m.getReturnType() == boolean.class) {
+                    HMethod.hookMethod(m, dialogFeatureHook);
+                }
+            }
+        }
 
         hookTcBool(tcCls, "isLanguageRestricted", "isLanguageRestricted", new BaseMethodHook() {
             @Override
