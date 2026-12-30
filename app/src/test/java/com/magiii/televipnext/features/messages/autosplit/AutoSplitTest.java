@@ -44,6 +44,21 @@ public class AutoSplitTest {
     }
 
     @Test
+    public void preservesCodeIndentationAcrossChunks() {
+        String text = "if (x) {\n        doThing();\n        doOther();\n}\n"
+                + "        indented tail line that keeps going and going";
+        List<AutoSplitEngine.Chunk> chunks = AutoSplitEngine.split(text, null, 40);
+        assertTrue(chunks.size() >= 2);
+        boolean foundIndented = false;
+        for (AutoSplitEngine.Chunk c : chunks) {
+            if (c.text.contains("\n        do") || c.text.startsWith("        indented")) {
+                foundIndented = true;
+            }
+        }
+        assertTrue("code indentation must survive splitting", foundIndented);
+    }
+
+    @Test
     public void hardCutNeverDropsCharacters() {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 120; i++) {

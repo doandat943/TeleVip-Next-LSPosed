@@ -128,8 +128,10 @@ public final class AutoSplitEngine {
             // Advance cleanly: on hard cuts, nextStart == cut (ZERO dropped characters!).
             int nextStart = cut;
             if (consumedDelimiter) {
+                // Skip only line breaks at the boundary; spaces/tabs are the
+                // next line's indentation (code blocks) and must survive.
                 while (nextStart < totalLen
-                        && Character.isWhitespace(text.charAt(nextStart))
+                        && (text.charAt(nextStart) == '\n' || text.charAt(nextStart) == '\r')
                         && !isCoveredByCustomEmoji(nextStart, safeEntities)) {
                     nextStart++;
                 }
@@ -238,13 +240,15 @@ public final class AutoSplitEngine {
         int effStart = rawStart;
         int effEnd = rawEnd;
         if (trimWhitespace) {
+            // Trim blank lines only; leading/trailing spaces and tabs can be
+            // meaningful indentation in code, so they are preserved.
             while (effStart < effEnd
-                    && Character.isWhitespace(text.charAt(effStart))
+                    && (text.charAt(effStart) == '\n' || text.charAt(effStart) == '\r')
                     && !isCoveredByCustomEmoji(effStart, entities)) {
                 effStart++;
             }
             while (effEnd > effStart
-                    && Character.isWhitespace(text.charAt(effEnd - 1))
+                    && (text.charAt(effEnd - 1) == '\n' || text.charAt(effEnd - 1) == '\r')
                     && !isCoveredByCustomEmoji(effEnd - 1, entities)) {
                 effEnd--;
             }
