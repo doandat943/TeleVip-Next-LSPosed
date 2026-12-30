@@ -225,6 +225,13 @@ public class MessagesController {
     }
 
     /**
+     * Looks up cached {@code MessagesController$DialogPhotos} by dialog ID (0ms RAM lookup).
+     */
+    public Object getDialogPhotos(long dialogId) {
+        return lookupById("getDialogPhotos", dialogId);
+    }
+
+    /**
      * Looks up a cached TLRPC.ChatFull by positive chat/channel ID (0ms RAM lookup, returns {@code null} if not loaded).
      */
     public Object getChatFull(long chatId) {

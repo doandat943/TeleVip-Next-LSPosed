@@ -70,13 +70,39 @@ public class ShowProfileIdDcTest {
     public void formatApproxDateShort_matchesFullYearUtcFormat() {
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
         cal.set(2023, Calendar.AUGUST, 6, 17, 23, 0);
-        assertEquals("~ 06.08.2023 at 17:23", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+        assertEquals("~ 06.08.2023", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
 
         cal.set(2001, Calendar.JANUARY, 1, 0, 0, 0);
-        assertEquals("~ 01.01.2001 at 00:00", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+        assertEquals("~ 01.01.2001", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
 
         cal.set(2025, Calendar.SEPTEMBER, 25, 0, 0, 0);
-        assertEquals("~ 25.09.2025 at 00:00", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+        assertEquals("~ 25.09.2025", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+    }
+
+    @Test
+    public void formatCreationDateValue_formatsExactApproxBeforeAndAfterPrefixes() {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        cal.set(2023, Calendar.AUGUST, 6, 12, 0, 0);
+
+        IdDateEstimator.CreationDateResult exact = new IdDateEstimator.CreationDateResult(
+                IdDateEstimator.Precision.EXACT,
+                ProfilePeerInfoHelper.parseRegistrationMonthEpochSec("04.2023") * 1000L,
+                "04.2023");
+        assertEquals("April 2023", ShowProfileIdDc.formatCreationDateValue(exact, Locale.ENGLISH));
+
+        IdDateEstimator.CreationDateResult approx = new IdDateEstimator.CreationDateResult(
+                IdDateEstimator.Precision.APPROXIMATE, cal.getTimeInMillis(), null);
+        assertEquals("~ 06.08.2023", ShowProfileIdDc.formatCreationDateValue(approx, Locale.ENGLISH));
+
+        cal.set(2013, Calendar.SEPTEMBER, 28, 0, 0, 0);
+        IdDateEstimator.CreationDateResult before = new IdDateEstimator.CreationDateResult(
+                IdDateEstimator.Precision.BEFORE, cal.getTimeInMillis(), null);
+        assertEquals("< 28.09.2013", ShowProfileIdDc.formatCreationDateValue(before, Locale.ENGLISH));
+
+        cal.set(2026, Calendar.OCTOBER, 15, 0, 0, 0);
+        IdDateEstimator.CreationDateResult after = new IdDateEstimator.CreationDateResult(
+                IdDateEstimator.Precision.AFTER, cal.getTimeInMillis(), null);
+        assertEquals("> 15.10.2026", ShowProfileIdDc.formatCreationDateValue(after, Locale.ENGLISH));
     }
 
     @Test

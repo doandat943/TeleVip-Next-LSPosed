@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ui.profile;
 
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Locale;
 
@@ -11,6 +12,15 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ProfilePeerInfoHelperTest {
+
+    @SuppressWarnings("unused")
+    private static final class FakePhoto {
+        int date;
+
+        FakePhoto(int date) {
+            this.date = date;
+        }
+    }
 
     @Test
     public void countryCodeToFlagEmojiHandlesIsoSpecialAndInvalidCodes() {
@@ -87,5 +97,67 @@ public class ProfilePeerInfoHelperTest {
         assertEquals(4, rows.size());
         assertEquals(ShowProfileIdDc.EntryKind.PEER_REG_DATE, rows.findByPosition(3).kind);
         assertEquals(ShowProfileIdDc.EntryKind.SHADOW, rows.findByPosition(4).kind);
+    }
+
+    @Test
+    public void registrationMonthCacheRoundTripsValidatesAndEvictsBounded() {
+        ProfilePeerInfoHelper.clearRegistrationMonthCacheForTest();
+        try {
+            ProfilePeerInfoHelper.recordRegistrationMonth(1001L, "04.2023");
+            ProfilePeerInfoHelper.recordRegistrationMonth(1002L, " 11.2019 ");
+            ProfilePeerInfoHelper.recordRegistrationMonth(777000L, "08.2013"); // service account ignored
+            ProfilePeerInfoHelper.recordRegistrationMonth(1003L, "99.2023");   // invalid month ignored
+
+            assertEquals("04.2023", ProfilePeerInfoHelper.getCachedRegistrationMonth(1001L));
+            assertEquals("11.2019", ProfilePeerInfoHelper.getCachedRegistrationMonth(1002L));
+            assertNull(ProfilePeerInfoHelper.getCachedRegistrationMonth(777000L));
+            assertNull(ProfilePeerInfoHelper.getCachedRegistrationMonth(1003L));
+
+            String serialized = ProfilePeerInfoHelper.serializeRegistrationMonths();
+            ProfilePeerInfoHelper.clearRegistrationMonthCacheForTest();
+            ProfilePeerInfoHelper.deserializeRegistrationMonths(serialized + ";bad;1004:00.2020;777000:08.2013");
+
+            assertEquals(2, ProfilePeerInfoHelper.cachedRegistrationMonthCountForTest());
+            assertEquals("04.2023", ProfilePeerInfoHelper.getCachedRegistrationMonth(1001L));
+            assertEquals("11.2019", ProfilePeerInfoHelper.getCachedRegistrationMonth(1002L));
+
+            // Bounded eviction keeps size <= MAX_CACHED_REG_MONTHS
+            for (int i = 0; i < ProfilePeerInfoHelper.MAX_CACHED_REG_MONTHS + 25; i++) {
+                ProfilePeerInfoHelper.recordRegistrationMonth(10_000L + i, "01.2024");
+            }
+            assertEquals(ProfilePeerInfoHelper.MAX_CACHED_REG_MONTHS,
+                    ProfilePeerInfoHelper.cachedRegistrationMonthCountForTest());
+            assertNull(ProfilePeerInfoHelper.getCachedRegistrationMonth(10_000L));
+            assertEquals("01.2024", ProfilePeerInfoHelper.getCachedRegistrationMonth(
+                    10_000L + ProfilePeerInfoHelper.MAX_CACHED_REG_MONTHS + 24));
+        } finally {
+            ProfilePeerInfoHelper.clearRegistrationMonthCacheForTest();
+        }
+    }
+
+    @Test
+    public void findEarliestPhotoEpochSecPicksMinimumValidPhotoAcrossSources() {
+        long nowSec = 1793491200L; // 2026-11-01
+        FakePhoto profilePhoto = new FakePhoto(1700000000);   // 2023-11-14
+        FakePhoto fallbackPhoto = new FakePhoto(1680000000);  // 2023-03-28
+        FakePhoto olderDialogPhoto = new FakePhoto(1600000000); // 2020-09-13
+        FakePhoto invalidZero = new FakePhoto(0);
+        FakePhoto invalidPreLaunch = new FakePhoto(1200000000); // 2008
+        FakePhoto invalidFuture = new FakePhoto((int) (nowSec + 500_000L));
+
+        long earliest = ProfilePeerInfoHelper.findEarliestPhotoEpochSec(
+                Arrays.asList(invalidZero, invalidPreLaunch, olderDialogPhoto, invalidFuture),
+                profilePhoto,
+                fallbackPhoto,
+                nowSec);
+        assertEquals(1600000000L, earliest);
+
+        long onlyProfileAndFallback = ProfilePeerInfoHelper.findEarliestPhotoEpochSec(
+                null, profilePhoto, fallbackPhoto, nowSec);
+        assertEquals(1680000000L, onlyProfileAndFallback);
+
+        long noneValid = ProfilePeerInfoHelper.findEarliestPhotoEpochSec(
+                Arrays.asList(invalidZero, invalidPreLaunch, invalidFuture), null, null, nowSec);
+        assertEquals(0L, noneValid);
     }
 }

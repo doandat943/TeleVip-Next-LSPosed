@@ -269,6 +269,7 @@ public class ShowProfileIdDc {
             if (profileClass == null || listAdapterClass == null || textDetailCellClass == null) {
                 return;
             }
+            ProfilePeerInfoHelper.preloadRegistrationMonthsAsync();
 
             String updRowsName = Obfuscate.getMethodName("ProfileActivity", "updateRowsIds");
             String rowCountName = Obfuscate.getFieldName("ProfileActivity", "rowCount");
@@ -762,17 +763,21 @@ public class ShowProfileIdDc {
             boolean isHumanUser = isHumanUserAccount(pa, userId);
             String countryDisp = null;
             String regDisp = null;
-            if (showPeerInfo && isHumanUser) {
-                ProfilePeerInfoHelper.PeerInfoData peerInfo =
-                        ProfilePeerInfoHelper.extractPeerInfo(profileObj, userId, pa.getCurrentAccount());
-                if (peerInfo != null) {
-                    Locale tgLocale = ProfilePeerInfoHelper.resolveTelegramLocale();
-                    if (peerInfo.hasPhoneCountry()) {
-                        countryDisp = ProfilePeerInfoHelper.formatCountryDisplay(peerInfo.phoneCountryCode, tgLocale);
+            if (isHumanUser) {
+                if (showPeerInfo) {
+                    ProfilePeerInfoHelper.PeerInfoData peerInfo =
+                            ProfilePeerInfoHelper.extractPeerInfo(profileObj, userId, pa.getCurrentAccount());
+                    if (peerInfo != null) {
+                        Locale tgLocale = ProfilePeerInfoHelper.resolveTelegramLocale();
+                        if (peerInfo.hasPhoneCountry()) {
+                            countryDisp = ProfilePeerInfoHelper.formatCountryDisplay(peerInfo.phoneCountryCode, tgLocale);
+                        }
+                        if (peerInfo.hasRegistrationMonth()) {
+                            regDisp = ProfilePeerInfoHelper.formatRegistrationMonth(peerInfo.registrationMonth, tgLocale);
+                        }
                     }
-                    if (peerInfo.hasRegistrationMonth()) {
-                        regDisp = ProfilePeerInfoHelper.formatRegistrationMonth(peerInfo.registrationMonth, tgLocale);
-                    }
+                } else {
+                    ProfilePeerInfoHelper.resolveRegistrationMonth(profileObj, userId, pa.getCurrentAccount());
                 }
             }
 
@@ -1089,7 +1094,7 @@ public class ShowProfileIdDc {
                     final boolean isSelf = userId > 0 && userId == resolveClientUserId(pa);
                     applyCellImage(itemView, calDrawable, Translator.get(Keys.ApproximateCreationDate), v -> {
                         CharSequence hint = userId > 1
-                                ? buildUserCreationHint(userId, isSelf)
+                                ? buildUserCreationHint(profileObj, pa, userId, isSelf)
                                 : buildChatDateHint(chatTitle, chatJoinDateSec, chatIsCreator, chatIsLeft);
                         showFloatingHint(v, hint);
                     });
@@ -1329,7 +1334,8 @@ public class ShowProfileIdDc {
     private static int readFullPhotoDcId(Object profileObj, String infoKey, String photoFieldName) {
         Object info = MappedReflect.getObject(profileObj, "ProfileActivity", infoKey);
         if (info == null) return 0;
-        Object photo = MappedReflect.getObject(info, photoFieldName);
+        String infoClassKey = "userInfo".equals(infoKey) ? "TLRPC$UserFull" : "TLRPC$ChatFull";
+        Object photo = MappedReflect.getObject(info, infoClassKey, photoFieldName);
         if (photo == null) return 0;
         return MappedReflect.getInt(photo, "TLRPC$Photo", "dc_id");
     }
@@ -1386,11 +1392,31 @@ public class ShowProfileIdDc {
         }
     }
 
-    /** Formats estimated account creation date in "~ dd.MM.yyyy at HH:mm" format. */
+    /** Formats an estimated account creation date in "~ dd.MM.yyyy" UTC format. */
     public static String formatApproxDateShort(long timestampMs) {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy 'at' HH:mm", Locale.US);
+        return "~ " + formatUtcDate(timestampMs);
+    }
+
+    /** Formats a resolved creation date according to its precision (exact, ~, <, or >). */
+    public static String formatCreationDateValue(IdDateEstimator.CreationDateResult result, Locale locale) {
+        if (result == null) return "";
+        switch (result.precision) {
+            case EXACT:
+                return ProfilePeerInfoHelper.formatRegistrationMonth(result.registrationMonth, locale);
+            case BEFORE:
+                return "< " + formatUtcDate(result.timestampMs);
+            case AFTER:
+                return "> " + formatUtcDate(result.timestampMs);
+            case APPROXIMATE:
+            default:
+                return "~ " + formatUtcDate(result.timestampMs);
+        }
+    }
+
+    private static String formatUtcDate(long timestampMs) {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.US);
         sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return "~ " + sdf.format(new Date(timestampMs));
+        return sdf.format(new Date(timestampMs));
     }
 
     /** Formats a chat/channel join epoch (seconds) with full date, year, and time. */
@@ -1406,11 +1432,23 @@ public class ShowProfileIdDc {
         return sdf.format(new Date(epochSeconds * 1000L));
     }
 
-    private static CharSequence buildUserCreationHint(long userId, boolean isSelf) {
-        IdDateEstimator.AgeResult est = IdDateEstimator.getDate(userId);
-        String dateText = formatApproxDateShort(est.timestampMs);
-        String template = Translator.get(isSelf ? Keys.ProfileCreatedSelfHint : Keys.ProfileCreatedOtherHint);
-        return buildBoldPlaceholderText(template, new String[]{"%s"}, new String[]{dateText});
+    private static CharSequence buildUserCreationHint(
+            Object profileObj, ProfileActivity pa, long userId, boolean isSelf) {
+        int currentAccount = pa != null ? pa.getCurrentAccount() : 0;
+        String regMonth = ProfilePeerInfoHelper.resolveRegistrationMonth(profileObj, userId, currentAccount);
+        long earliestPhotoSec = regMonth != null
+                ? 0L
+                : ProfilePeerInfoHelper.findEarliestProfilePhotoEpochSec(profileObj, userId, currentAccount);
+        IdDateEstimator.CreationDateResult result =
+                IdDateEstimator.resolveCreationDate(userId, regMonth, earliestPhotoSec);
+        Locale locale = ProfilePeerInfoHelper.resolveTelegramLocale();
+        String dateText = formatCreationDateValue(result, locale);
+        if (result.precision == IdDateEstimator.Precision.APPROXIMATE) {
+            String template = Translator.get(isSelf ? Keys.ProfileCreatedSelfHint : Keys.ProfileCreatedOtherHint);
+            return buildBoldPlaceholderText(template, new String[]{"%s"}, new String[]{dateText});
+        }
+        String label = Translator.get(Keys.ProfileRegDateLabel);
+        return buildBoldPlaceholderText(label + ": %s", new String[]{"%s"}, new String[]{dateText});
     }
 
     /** Resolves the localization key for a channel/group date hint based on creator/membership flags. */

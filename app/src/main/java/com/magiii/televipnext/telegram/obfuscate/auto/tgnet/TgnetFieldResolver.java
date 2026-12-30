@@ -67,7 +67,7 @@ final class TgnetFieldResolver {
             }
         }
 
-        // 2. TLRPC$Photo (id, access_hash, sizes)
+        // 2. TLRPC$Photo (id, access_hash, date, dc_id, sizes)
         String photoBase = TgnetConstructorResolver.findTlBaseClass(scanner, photoSubDesc, tlObjectDesc);
         if (photoBase != null) {
             ctx.addClass(ClassNames.TLRPC_PHOTO, photoBase);
@@ -80,6 +80,46 @@ final class TgnetFieldResolver {
                 List<String> lists = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, photoSubDesc, photoBase, "Ljava/util/ArrayList;");
                 if (!lists.isEmpty()) {
                     ctx.addField("TLRPC$Photo", "sizes", lists.get(0));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, photoBase, "date")
+                    || !MappingContext.hasFieldNamed(scanner, photoBase, "dc_id")) {
+                List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, photoSubDesc, photoBase, "I");
+                if (ints.size() >= 3) {
+                    if (!MappingContext.hasFieldNamed(scanner, photoBase, "date")) {
+                        ctx.addField("TLRPC$Photo", "date", ints.get(1));
+                    }
+                    if (!MappingContext.hasFieldNamed(scanner, photoBase, "dc_id")) {
+                        ctx.addField("TLRPC$Photo", "dc_id", ints.get(ints.size() - 1));
+                    }
+                }
+            }
+            if (userFullBase != null && !MappingContext.hasFieldNamed(scanner, userFullBase, "profile_photo")) {
+                List<String> ufPhotos = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, userFullSubDesc, userFullBase, photoBase);
+                if (ufPhotos.size() < 3 && userFullSubDesc != null) {
+                    for (DexScanner.MethodInfo m : scanner.getMethods(userFullSubDesc)) {
+                        if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                                || !"Z".equals(m.paramDescs[1]) || m.getInsnsSize() < 100) {
+                            continue;
+                        }
+                        List<String> written = new ArrayList<>();
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                userFullSubDesc, m.name, m.paramDescs, userFullBase)) {
+                            if (photoBase.equals(wf.typeDesc) && !written.contains(wf.name)) {
+                                written.add(wf.name);
+                            }
+                        }
+                        if (written.size() >= 3) {
+                            ufPhotos = written;
+                            break;
+                        }
+                    }
+                }
+                if (ufPhotos.size() >= 3) {
+                    ctx.addField("TLRPC$UserFull", "personal_photo", ufPhotos.get(0));
+                    ctx.addField("TLRPC$UserFull", "profile_photo", ufPhotos.get(1));
+                    ctx.addField("TLRPC$UserFull", "fallback_photo", ufPhotos.get(2));
                 }
             }
         }

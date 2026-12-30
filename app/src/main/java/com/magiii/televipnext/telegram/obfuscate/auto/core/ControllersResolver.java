@@ -529,6 +529,24 @@ public final class ControllersResolver {
             }
         }
 
+        // MessagesController$DialogPhotos + photos + MessagesController#getDialogPhotos(J)
+        String dialogPhotosDesc = resolveDialogPhotosClass(scanner, msgCtrlDesc);
+        if (dialogPhotosDesc != null) {
+            ctx.addClass(ClassNames.MESSAGES_CONTROLLER_DIALOG_PHOTOS, dialogPhotosDesc);
+            String photosField = MappingContext.hasFieldNamed(scanner, dialogPhotosDesc, "photos")
+                    ? "photos"
+                    : scanner.findSingleField(dialogPhotosDesc, false, "Ljava/util/ArrayList;");
+            if (photosField != null) {
+                ctx.addField("MessagesController$DialogPhotos", "photos", photosField);
+            }
+            String getDialogPhotosM = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getDialogPhotos")
+                    ? "getDialogPhotos"
+                    : scanner.findSingleMethod(msgCtrlDesc, false, dialogPhotosDesc, "J");
+            if (getDialogPhotosM != null) {
+                ctx.addMethod("MessagesController", "getDialogPhotos", getDialogPhotosM);
+            }
+        }
+
         resolveContactsController(ctx, scanner, msgCtrlDesc);
         TgnetCoreResolver.resolveGroupAdminMetadata(
                 ctx, scanner, msgCtrlDesc, chatActDesc, ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT));
@@ -1522,6 +1540,37 @@ public final class ControllersResolver {
             ctx.addClass(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, extDesc);
             ctx.addMethod(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, MappingKeys.METHOD_CHECK, checkMethod);
         }
+    }
+
+    private static String resolveDialogPhotosClass(DexScanner scanner, String msgCtrlDesc) {
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/messenger/MessagesController$DialogPhotos;")) {
+            return "Lorg/telegram/messenger/MessagesController$DialogPhotos;";
+        }
+        String anchorDesc = scanner.findClassByStrings(
+                null, null, "REPLACE INTO dialog_photos VALUES(?, ?, ?, ?)");
+        if (anchorDesc == null) return null;
+        if (isDialogPhotosCandidate(scanner, msgCtrlDesc, anchorDesc)) {
+            return anchorDesc;
+        }
+        for (DexScanner.FieldInfo f : scanner.getFields(anchorDesc)) {
+            if (!f.isStatic && f.typeDesc.startsWith("L")
+                    && isDialogPhotosCandidate(scanner, msgCtrlDesc, f.typeDesc)) {
+                return f.typeDesc;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isDialogPhotosCandidate(DexScanner scanner, String msgCtrlDesc, String candDesc) {
+        if (candDesc == null || msgCtrlDesc == null) return false;
+        String photosField = MappingContext.hasFieldNamed(scanner, candDesc, "photos")
+                ? "photos"
+                : scanner.findSingleField(candDesc, false, "Ljava/util/ArrayList;");
+        if (photosField == null) return false;
+        String getter = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getDialogPhotos")
+                ? "getDialogPhotos"
+                : scanner.findSingleMethod(msgCtrlDesc, false, candDesc, "J");
+        return getter != null;
     }
 
     private static boolean classUsesString(DexScanner scanner, String classDesc, String target) {

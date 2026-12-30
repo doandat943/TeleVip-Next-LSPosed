@@ -7,6 +7,7 @@ public class ClassNames {
     public static final String CHAT_USERS_ACTIVITY = "org.telegram.ui.ChatUsersActivity";
     public static final String DRAWABLE = "org.telegram.messenger.R$drawable";
     public static final String MESSAGES_CONTROLLER = "org.telegram.messenger.MessagesController";
+    public static final String MESSAGES_CONTROLLER_DIALOG_PHOTOS = "org.telegram.messenger.MessagesController$DialogPhotos";
     public static final String CONTACTS_CONTROLLER = "org.telegram.messenger.ContactsController";
     public static final String MESSAGES_STORAGE = "org.telegram.messenger.MessagesStorage";
     public static final String THEME = "org.telegram.ui.ActionBar.Theme";
