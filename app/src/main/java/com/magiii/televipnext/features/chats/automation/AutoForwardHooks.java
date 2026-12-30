@@ -102,8 +102,9 @@ public final class AutoForwardHooks {
                                     }
                                     String dedupKey = account + ":" + sourceDid + ":" + msgId + "->" + rule.targetDialogId
                                             + (rule.targetTopicId > 0L ? ("#" + rule.targetTopicId) : "");
-                                    if (!markProcessedOnce(dedupKey)) continue;
+                                    if (isProcessed(dedupKey)) continue;
                                     if (!RATE_LIMITER.tryAcquire(nowMs)) break;
+                                    if (!markProcessedOnce(dedupKey)) continue;
 
                                     if (rule.hideSenderName) {
                                         recordCopyFingerprint(
@@ -119,7 +120,7 @@ public final class AutoForwardHooks {
                                     final String fCopyText = rule.hideCaption ? "" : text;
                                     final String fMediaFp = mediaFp;
                                     MainThread.postDelayed(() ->
-                                            dispatchForward(fAcc, fMsg, fTarget, fTargetTopicId, fHideSender, fHideCaption, fCopyText, fMediaFp), 600L);
+                                            dispatchForward(fAcc, fMsg, fTarget, fTargetTopicId, fHideSender, fHideCaption, fCopyText, fMediaFp, dedupKey), 600L);
                                 }
                             }
                         } catch (Throwable t) {
@@ -129,6 +130,18 @@ public final class AutoForwardHooks {
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
+        }
+    }
+
+    static boolean isProcessed(String key) {
+        synchronized (PROCESSED_KEYS) {
+            return PROCESSED_KEYS.contains(key);
+        }
+    }
+
+    static void unmarkProcessed(String key) {
+        synchronized (PROCESSED_KEYS) {
+            PROCESSED_KEYS.remove(key);
         }
     }
 
@@ -229,7 +242,8 @@ public final class AutoForwardHooks {
             boolean hideSender,
             boolean hideCaption,
             String copyText,
-            String mediaFp) {
+            String mediaFp,
+            String dedupKey) {
         try {
             if (hideSender) {
                 ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
@@ -276,6 +290,7 @@ public final class AutoForwardHooks {
             recordCopyFingerprint(account, targetDialogId, copyText, mediaFp, System.currentTimeMillis());
             ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
         } catch (Throwable t) {
+            unmarkProcessed(dedupKey);
             Logger.e(t);
         }
     }
