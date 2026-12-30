@@ -775,6 +775,12 @@ public class TranslatorEngineTest {
         assertTrue(fallbackCopy.autoFallback);
         assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, tgNoFb.provider);
 
+        // Short homographs are not cached (source language is auto-detected)
+        assertFalse(TranslatorEngine.isCacheableText("chat"));
+        assertFalse(TranslatorEngine.isCacheableText("pain"));
+        assertTrue(TranslatorEngine.isCacheableText("Hello from Telegram"));
+        assertTrue(TranslatorEngine.isCacheableText("bonjour le monde entier"));
+
         // 4. Native bridge dispatch + LRU cache hit + localOnly fail-closed
         int[] calls = new int[]{0};
         String[] seenLang = new String[]{null};

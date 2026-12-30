@@ -236,7 +236,7 @@ public final class TranslatorEngine {
                 out.set(i, src);
                 continue;
             }
-            if (useCache) {
+            if (useCache && isCacheableText(src)) {
                 String cKey = cacheKey(st.provider, normCacheTarget, ctxKey, src);
                 String cached = TRANSLATION_CACHE.get(cKey);
                 if (cached != null) {
@@ -288,7 +288,7 @@ public final class TranslatorEngine {
             String src = missingTexts.get(i);
             String res = translated.get(i) != null ? translated.get(i) : src;
             out.set(origIdx, res);
-            if (useCache && !usedFallback) {
+            if (useCache && !usedFallback && isCacheableText(src)) {
                 TRANSLATION_CACHE.put(cacheKey(st.provider, normCacheTarget, ctxKey, src), res);
             }
         }
@@ -476,8 +476,27 @@ public final class TranslatorEngine {
         }
     }
 
+    /**
+     * Short single-token texts are homographs across languages (French "chat"
+     * = cat, English "chat" = conversation) and providers auto-detect the
+     * source language, so caching them by text alone can serve the wrong
+     * language's translation. They are cheap to re-translate; skip the cache.
+     */
+    static boolean isCacheableText(String text) {
+        if (text == null) return false;
+        String trimmed = text.trim();
+        if (trimmed.length() > 12) return true;
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (Character.isWhitespace(trimmed.charAt(i))) return true;
+        }
+        return false;
+    }
+
     private static String cacheKey(String provider, String targetLang, String ctxKey, String text) {
-        return provider + "|" + targetLang.toLowerCase(Locale.US) + "|" + ctxKey + "|" + text;
+        String detectedSource = OnDeviceLangDetector.peekCached(text);
+        String sourcePart = detectedSource != null ? detectedSource : "und";
+        return provider + "|" + sourcePart + ">" + targetLang.toLowerCase(Locale.US)
+                + "|" + ctxKey + "|" + text;
     }
 
     private static List<String> dispatchProvider(
