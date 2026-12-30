@@ -32,6 +32,7 @@ public final class UpdateArrayPipeline {
     public static final int PRIORITY_AUTO_CATEGORY_FOLDERS = 305;
     public static final int PRIORITY_LOCAL_UNLIMITED_FOLDERS = 310;
     public static final int PRIORITY_OBSERVED_LAST_SEEN = 400;
+    public static final int PRIORITY_AUTO_MERGE = 450;
 
     private static final AtomicLong NEXT_SEQ = new AtomicLong(0L);
     private static final Object LOCK = new Object();

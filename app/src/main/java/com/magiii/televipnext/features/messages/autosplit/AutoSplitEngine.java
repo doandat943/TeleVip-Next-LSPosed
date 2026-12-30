@@ -66,27 +66,53 @@ public final class AutoSplitEngine {
     private AutoSplitEngine() {}
 
     /**
+     * Resolves the effective caption split limit: {@code 1024} standard / {@code 2048} Premium,
+     * capped by {@code maxChunkLength} if smaller. Returns {@code -1} for paid Star messages
+     * ({@code payStars > 0}) so they are never split.
+     */
+    public static int resolveCaptionLimit(boolean isRealPremium, int maxChunkLength, long payStars) {
+        if (payStars > 0L) {
+            return -1;
+        }
+        int base = isRealPremium
+                ? AutoSplitConfig.CAPTION_LIMIT_PREMIUM
+                : AutoSplitConfig.CAPTION_LIMIT_STANDARD;
+        return maxChunkLength > 0 ? Math.min(base, maxChunkLength) : base;
+    }
+
+    /**
      * Splits {@code text} (and its UTF-16 {@code entities}) into ordered non-empty chunks, each
      * guaranteed to have {@code chunk.text.length() <= maxChunkLength} and valid entity bounds.
      */
     public static List<Chunk> split(String text, List<EntitySpan> entities, int maxChunkLength) {
+        return split(text, entities, maxChunkLength, maxChunkLength);
+    }
+
+    /**
+     * Splits {@code text} using {@code firstChunkLimit} for chunk 0 (e.g. media caption limit
+     * 1024/2048) and {@code restChunkLimit} for follow-up chunks (e.g. text limit 4096).
+     */
+    public static List<Chunk> split(
+            String text, List<EntitySpan> entities, int firstChunkLimit, int restChunkLimit) {
         if (text == null || text.isEmpty()) {
             return Collections.emptyList();
         }
-        int limit = Math.max(16, maxChunkLength);
+        int firstLimit = Math.max(16, firstChunkLimit);
+        int restLimit = Math.max(16, restChunkLimit);
         List<EntitySpan> safeEntities = sanitizeEntities(entities, text.length());
 
-        if (text.length() <= limit) {
+        if (text.length() <= firstLimit) {
             Chunk single = buildChunk(text, 0, text.length(), safeEntities, false);
             return single != null ? Collections.singletonList(single) : Collections.emptyList();
         }
 
         List<Chunk> out = new ArrayList<>();
         int totalLen = text.length();
-        int lookbackMax = Math.min(600, Math.max(120, limit / 3));
         int start = 0;
 
         while (start < totalLen) {
+            int limit = out.isEmpty() ? firstLimit : restLimit;
+            int lookbackMax = Math.min(600, Math.max(120, limit / 3));
             int remaining = totalLen - start;
             if (remaining <= limit) {
                 Chunk last = buildChunk(text, start, totalLen, safeEntities, true);

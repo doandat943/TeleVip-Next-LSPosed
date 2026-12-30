@@ -945,6 +945,8 @@ public class Keys {
     public static final String AutoSplitReplyFirstOnlyDesc = "AutoSplitReplyFirstOnlyDesc";
     public static final String AutoSplitSilentFollowUp = "AutoSplitSilentFollowUp";
     public static final String AutoSplitSilentFollowUpDesc = "AutoSplitSilentFollowUpDesc";
+    public static final String AutoSplitSplitCaptions = "AutoSplitSplitCaptions";
+    public static final String AutoSplitSplitCaptionsDesc = "AutoSplitSplitCaptionsDesc";
 
     // Clean Tracking Links & Safe Link Preview
     public static final String CleanLinks = "CleanLinks";
@@ -1868,6 +1870,19 @@ public class Keys {
     public static final String ChatComposerHideKeyboardScrollDesc = "ChatComposerHideKeyboardScrollDesc";
     public static final String ChatComposerSkipForwardedGifSave = "ChatComposerSkipForwardedGifSave";
     public static final String ChatComposerSkipForwardedGifSaveDesc = "ChatComposerSkipForwardedGifSaveDesc";
+    public static final String ChatComposerAutoMerge = "ChatComposerAutoMerge";
+    public static final String ChatComposerAutoMergeDesc = "ChatComposerAutoMergeDesc";
+    public static final String ChatComposerAutoMergeWindow = "ChatComposerAutoMergeWindow";
+    public static final String ChatComposerAutoMergeWindowDesc = "ChatComposerAutoMergeWindowDesc";
+    public static final String ChatComposerShowCharCounter = "ChatComposerShowCharCounter";
+    public static final String ChatComposerShowCharCounterDesc = "ChatComposerShowCharCounterDesc";
+    public static final String ChatComposerMentionSeparator = "ChatComposerMentionSeparator";
+    public static final String ChatComposerMentionSeparatorDesc = "ChatComposerMentionSeparatorDesc";
+    public static final String ChatComposerMentionSepOff = "ChatComposerMentionSepOff";
+    public static final String ChatComposerMentionSepComma = "ChatComposerMentionSepComma";
+    public static final String ChatComposerMentionSepColon = "ChatComposerMentionSepColon";
+    public static final String ChatComposerDropScreenshotCaption = "ChatComposerDropScreenshotCaption";
+    public static final String ChatComposerDropScreenshotCaptionDesc = "ChatComposerDropScreenshotCaptionDesc";
     public static final String DisableNextTopic = "DisableNextTopic";
     public static final String DisableNextTopicDesc = "DisableNextTopicDesc";
     public static final String ChatScreenHideChannelShare = "ChatScreenHideChannelShare";

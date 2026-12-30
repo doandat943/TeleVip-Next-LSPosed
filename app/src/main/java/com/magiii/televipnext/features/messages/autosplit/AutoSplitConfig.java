@@ -12,6 +12,8 @@ public final class AutoSplitConfig {
     public static final int DEFAULT_MAX_CHUNK_LENGTH = 4096;
     public static final int MIN_CHUNK_LENGTH = 500;
     public static final int MAX_CHUNK_LENGTH = 4096;
+    public static final int CAPTION_LIMIT_STANDARD = 1024;
+    public static final int CAPTION_LIMIT_PREMIUM = 2048;
     public static final int DEFAULT_CHUNK_DELAY_MS = 250;
     public static final int MAX_CHUNK_DELAY_MS = 3000;
 
@@ -36,6 +38,7 @@ public final class AutoSplitConfig {
     public static final class State {
         public boolean enabled = false;
         public int maxChunkLength = DEFAULT_MAX_CHUNK_LENGTH;
+        public boolean splitLongCaptions = true;
         public boolean replyFirstChunkOnly = true;
         public boolean silentFollowUpChunks = false;
         public int chunkDelayMs = DEFAULT_CHUNK_DELAY_MS;
@@ -44,6 +47,7 @@ public final class AutoSplitConfig {
             State s = new State();
             s.enabled = this.enabled;
             s.maxChunkLength = this.maxChunkLength;
+            s.splitLongCaptions = this.splitLongCaptions;
             s.replyFirstChunkOnly = this.replyFirstChunkOnly;
             s.silentFollowUpChunks = this.silentFollowUpChunks;
             s.chunkDelayMs = this.chunkDelayMs;

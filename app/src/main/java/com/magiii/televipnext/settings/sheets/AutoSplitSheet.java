@@ -18,8 +18,8 @@ public final class AutoSplitSheet {
 
     private static final UiSheetSchema<AutoSplitConfig.State> SCHEMA = UiSheetSchema
             .<AutoSplitConfig.State>row(Keys.AutoSplit, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
-            .keywords("split long message chunk 4096 markdown paragraph")
-            .sheetHeight(0.85f, 620)
+            .keywords("split long message caption chunk 4096 1024 2048 markdown paragraph")
+            .sheetHeight(0.85f, 640)
             .state(() -> AutoSplitConfig.load().copy(), AutoSplitConfig::save)
             .inlineMasterCard(Keys.AutoSplitHint, s -> s.enabled, (s, v) -> s.enabled = v)
             .card(Keys.AutoSplitOptionsSection, 0xFF007AFF, UiVectorIcons.ICON_MESSAGES, c -> c
@@ -35,6 +35,8 @@ public final class AutoSplitSheet {
                                     ? Translator.get(Keys.AutoSplitDelayInstant)
                                     : (ms >= 1000 && ms % 1000 == 0 ? (ms / 1000) + "s" : ms + "ms"),
                             s -> s.chunkDelayMs, (s, v) -> s.chunkDelayMs = v)
+                    .toggle("SplitLongCaptions", Keys.AutoSplitSplitCaptions, Keys.AutoSplitSplitCaptionsDesc,
+                            s -> s.splitLongCaptions, (s, v) -> s.splitLongCaptions = v)
                     .toggle("ReplyFirstOnly", Keys.AutoSplitReplyFirstOnly, Keys.AutoSplitReplyFirstOnlyDesc,
                             s -> s.replyFirstChunkOnly, (s, v) -> s.replyFirstChunkOnly = v)
                     .toggle("SilentFollowUp", Keys.AutoSplitSilentFollowUp, Keys.AutoSplitSilentFollowUpDesc,

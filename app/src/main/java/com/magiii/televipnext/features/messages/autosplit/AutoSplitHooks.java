@@ -29,7 +29,9 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.features.chats.ChatComposerHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
+import com.magiii.televipnext.features.system.TelePremium;
 /**
  * Two-layer Auto-Split Long Messages hook across all 21 Telegram clients:
  * <ol>
@@ -103,6 +105,7 @@ public final class AutoSplitHooks {
             initialized = true;
             try {
                 installLayer1PreSplitBypass();
+                installCaptionLimitBypass();
                 installLayer2SendMessageSplitter();
             } catch (Throwable t) {
                 initialized = false;
@@ -215,6 +218,32 @@ public final class AutoSplitHooks {
         } catch (Throwable ignored) {}
     }
 
+    private static void installCaptionLimitBypass() {
+        Class<?> ccvCls = ClassLoad.getClass(ClassNames.CAPTION_CONTAINER_VIEW, Utils.classLoader, false);
+        if (ccvCls == null) return;
+        String limitName = Obfuscate.getMethodName("CaptionContainerView", "getCaptionLimit");
+        Method m = null;
+        if (limitName != null && !limitName.isEmpty()) {
+            m = ReflectHelper.findMethodExactIfExists(ccvCls, limitName);
+        }
+        if (m == null && !"getCaptionLimit".equals(limitName)) {
+            m = ReflectHelper.findMethodExactIfExists(ccvCls, "getCaptionLimit");
+        }
+        if (m == null || Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) return;
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                AutoSplitConfig.State cfg = AutoSplitConfig.load();
+                if (!cfg.enabled || !cfg.splitLongCaptions || param.thisObject == null) return;
+                // Only lift chat media caption limits (dialogId != 0); never touch Story captions.
+                long dialogId = MappedReflect.getLong(param.thisObject, "CaptionContainerView", "dialogId", 0L);
+                if (dialogId != 0L) {
+                    param.setResult(BYPASS_SPLIT_LIMIT);
+                }
+            }
+        });
+    }
+
     // -------------------------------------------------------------------------
     // Layer 2: Universal smart splitter in SendMessagesHelper#sendMessage(SendMessageParams)
     // -------------------------------------------------------------------------
@@ -237,12 +266,18 @@ public final class AutoSplitHooks {
     }
 
     private static void handleOutgoingParams(Object helperInstance, Object paramsObj) {
-        if (!isPureTextEligible(paramsObj)) return;
+        AutoSplitConfig.State cfg = AutoSplitConfig.load();
+        if (isPureTextEligible(paramsObj)) {
+            handlePureTextSplit(helperInstance, paramsObj, cfg);
+        } else if (cfg.splitLongCaptions && isMediaCaptionEligible(paramsObj)) {
+            handleMediaCaptionSplit(helperInstance, paramsObj, cfg);
+        }
+    }
 
+    private static void handlePureTextSplit(Object helperInstance, Object paramsObj, AutoSplitConfig.State cfg) {
         String text = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
         if (text == null || text.isEmpty()) return;
 
-        AutoSplitConfig.State cfg = AutoSplitConfig.load();
         int effectiveLimit = cfg.maxChunkLength;
 
         // Paid-message safety: never split below 4096 if payStars > 0 (avoids extra Star charges!)
@@ -265,20 +300,90 @@ public final class AutoSplitHooks {
         if (acc < 0) acc = UserConfig.getSelectedAccount();
         String queueKey = acc + ":" + peer;
 
+        List<QueuedChunk> followUps = buildFollowUpChunks(
+                helperInstance, paramsObj, origEntities, chunks, cfg, false);
+        if (followUps == null) return;
+
+        // All follow-up clones built cleanly; now materialize and apply chunk 0 in-place.
+        AutoSplitEngine.Chunk first = chunks.get(0);
+        ArrayList<Object> firstEntities = materializeEntities(origEntities, first.entities);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", first.text);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", firstEntities);
+
+        if (!followUps.isEmpty()) {
+            ChatComposerHooks.invalidateAutoMergeSlot(acc, peer);
+            enqueueFollowUpChunks(queueKey, followUps);
+        }
+    }
+
+    private static void handleMediaCaptionSplit(Object helperInstance, Object paramsObj, AutoSplitConfig.State cfg) {
+        String caption = MappedReflect.getString(paramsObj, "SendMessageParams", "caption");
+        if (caption == null || caption.isEmpty()) return;
+
+        long payStars = MappedReflect.getLong(paramsObj, "SendMessageParams", "payStars");
+        int acc = MessagesStorage.resolveAccountFromController(helperInstance);
+        if (acc < 0) acc = UserConfig.getSelectedAccount();
+        boolean isRealPremium = TelePremium.isRealServerPremium(acc);
+        int captionLimit = AutoSplitEngine.resolveCaptionLimit(isRealPremium, cfg.maxChunkLength, payStars);
+        if (captionLimit <= 0 || caption.length() <= captionLimit) return;
+
+        int followUpLimit = Math.max(captionLimit, cfg.maxChunkLength);
+        Object rawEntitiesObj = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
+        List<?> origEntities = (rawEntitiesObj instanceof List<?>) ? (List<?>) rawEntitiesObj : null;
+        List<AutoSplitEngine.EntitySpan> spans = extractEntitySpans(origEntities);
+
+        List<AutoSplitEngine.Chunk> chunks = AutoSplitEngine.split(caption, spans, captionLimit, followUpLimit);
+        if (chunks.size() <= 1) return;
+
+        long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
+        String queueKey = acc + ":" + peer;
+
+        List<QueuedChunk> followUps = buildFollowUpChunks(
+                helperInstance, paramsObj, origEntities, chunks, cfg, true);
+        if (followUps == null) return;
+
+        AutoSplitEngine.Chunk first = chunks.get(0);
+        ArrayList<Object> firstEntities = materializeEntities(origEntities, first.entities);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "caption", first.text);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", firstEntities);
+
+        if (!followUps.isEmpty()) {
+            ChatComposerHooks.invalidateAutoMergeSlot(acc, peer);
+            enqueueFollowUpChunks(queueKey, followUps);
+        }
+    }
+
+    private static List<QueuedChunk> buildFollowUpChunks(
+            Object helperInstance,
+            Object paramsObj,
+            List<?> origEntities,
+            List<AutoSplitEngine.Chunk> chunks,
+            AutoSplitConfig.State cfg,
+            boolean clearMediaFields) {
         List<QueuedChunk> followUps = new ArrayList<>(chunks.size() - 1);
         for (int i = 1; i < chunks.size(); i++) {
             AutoSplitEngine.Chunk chunk = chunks.get(i);
             Object clone = allocateAndShallowCopy(paramsObj);
             if (clone == null || !MappedReflect.setObject(clone, "SendMessageParams", "message", chunk.text)) {
                 Logger.w("AutoSplitHooks: failed to clone/populate SendMessageParams for chunk " + i + ", aborting split");
-                return;
+                return null;
             }
             MappedReflect.setObject(clone, "SendMessageParams", "entities", materializeEntities(origEntities, chunk.entities));
 
             // Clone HashMap params to avoid concurrent mutation between chunks
             Object origMap = MappedReflect.getObject(paramsObj, "SendMessageParams", "params");
             if (origMap instanceof Map<?, ?>) {
-                MappedReflect.setObject(clone, "SendMessageParams", "params", new HashMap<>((Map<?, ?>) origMap));
+                Map<Object, Object> copiedMap = new HashMap<>((Map<?, ?>) origMap);
+                if (clearMediaFields) {
+                    // Strip album grouping keys so follow-up text never attaches to the media group.
+                    copiedMap.remove("groupId");
+                    copiedMap.remove("grouped_id");
+                }
+                MappedReflect.setObject(clone, "SendMessageParams", "params", copiedMap);
+            }
+
+            if (clearMediaFields) {
+                clearFollowUpMediaFields(clone);
             }
 
             // Always clear single-message visual/preview extras on follow-up chunks
@@ -288,7 +393,7 @@ public final class AutoSplitHooks {
             MappedReflect.setBoolean(clone, "SendMessageParams", "searchLinks", false);
             MappedReflect.setLong(clone, "SendMessageParams", "effect_id", 0L);
 
-            // Keep replyToTopMsg intact for forum topics / discussion threads; clear replyToMsg if configured
+            // Keep replyToTopMsg, scheduleDate, peer intact; clear replyToMsg if configured
             if (cfg.replyFirstChunkOnly) {
                 MappedReflect.setObject(clone, "SendMessageParams", "replyToMsg", null);
                 MappedReflect.setObject(clone, "SendMessageParams", "replyQuote", null);
@@ -301,16 +406,31 @@ public final class AutoSplitHooks {
 
             followUps.add(new QueuedChunk(helperInstance, clone, cfg.chunkDelayMs));
         }
+        return followUps;
+    }
 
-        // All follow-up clones built cleanly; now materialize and apply chunk 0 in-place.
-        AutoSplitEngine.Chunk first = chunks.get(0);
-        ArrayList<Object> firstEntities = materializeEntities(origEntities, first.entities);
-        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", first.text);
-        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", firstEntities);
+    static void clearFollowUpMediaFields(Object clone) {
+        MappedReflect.setObject(clone, "SendMessageParams", "caption", null);
+        MappedReflect.setObject(clone, "SendMessageParams", "photo", null);
+        MappedReflect.setObject(clone, "SendMessageParams", "document", null);
+        MappedReflect.setObject(clone, "SendMessageParams", "path", null);
+        MappedReflect.setObject(clone, "SendMessageParams", "videoEditedInfo", null);
+        MappedReflect.setBoolean(clone, "SendMessageParams", "hasMediaSpoilers", false);
+        MappedReflect.setBoolean(clone, "SendMessageParams", "invert_media", false);
+        MappedReflect.setInt(clone, "SendMessageParams", "ttl", 0);
+    }
 
-        if (!followUps.isEmpty()) {
-            enqueueFollowUpChunks(queueKey, followUps);
-        }
+    private static boolean isMediaCaptionEligible(Object paramsObj) {
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "location") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "user") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "richMessage") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null) return false;
+        String caption = MappedReflect.getString(paramsObj, "SendMessageParams", "caption");
+        if (caption == null || caption.isEmpty()) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "photo") != null) return true;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "document") != null) return true;
+        String path = MappedReflect.getString(paramsObj, "SendMessageParams", "path");
+        return path != null && !path.isEmpty();
     }
 
     private static boolean isPureTextEligible(Object paramsObj) {
@@ -418,10 +538,12 @@ public final class AutoSplitHooks {
             if (m != null && next.helperInstance != null && next.paramsObj != null) {
                 markBypass(next.paramsObj);
                 ConfirmSendingHooks.markBypass(next.paramsObj);
+                ChatComposerHooks.markAutoMergeBypass(next.paramsObj);
                 try {
                     m.invoke(next.helperInstance, next.paramsObj);
                 } finally {
                     consumeBypass(next.paramsObj);
+                    ChatComposerHooks.consumeAutoMergeBypass(next.paramsObj);
                 }
             }
         } catch (Throwable t) {
@@ -476,7 +598,7 @@ public final class AutoSplitHooks {
     // R8-safe object allocation & shallow field copy (handles stripped <init>()V)
     // -------------------------------------------------------------------------
 
-    static Object allocateAndShallowCopy(Object source) {
+    public static Object allocateAndShallowCopy(Object source) {
         if (source == null) return null;
         Class<?> cls = source.getClass();
         Object copy = ReflectHelper.allocateInstance(cls);

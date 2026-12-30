@@ -192,8 +192,47 @@ public class AutoSplitTest {
 
         AutoSplitConfig.State roundTrip = AutoSplitConfig.parse(AutoSplitConfig.serialize(norm));
         assertTrue(roundTrip.enabled);
+        assertTrue(roundTrip.splitLongCaptions);
         assertEquals(4096, roundTrip.maxChunkLength);
         assertEquals(1000, roundTrip.chunkDelayMs);
+
+        AutoSplitConfig.State legacy = AutoSplitConfig.parse("{\"enabled\":true,\"maxChunkLength\":3000}");
+        assertTrue(legacy.enabled);
+        assertTrue(legacy.splitLongCaptions);
+        assertEquals(3000, legacy.maxChunkLength);
+    }
+
+    @Test
+    public void smartLongCaptionLimitsAndAsymmetricSplitWithEntities() {
+        assertEquals(1024, AutoSplitEngine.resolveCaptionLimit(false, 4096, 0L));
+        assertEquals(2048, AutoSplitEngine.resolveCaptionLimit(true, 4096, 0L));
+        assertEquals(600, AutoSplitEngine.resolveCaptionLimit(false, 600, 0L));
+        assertEquals(600, AutoSplitEngine.resolveCaptionLimit(true, 600, 0L));
+        // Paid Star captions must NEVER split.
+        assertEquals(-1, AutoSplitEngine.resolveCaptionLimit(false, 4096, 10L));
+        assertEquals(-1, AutoSplitEngine.resolveCaptionLimit(true, 600, 1L));
+
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            sb.append("Caption sentence ").append(i).append(". ");
+        }
+        // Append a second long block so total length ~2600 (> 1024, <= 1024 + 4096)
+        while (sb.length() < 2600) {
+            sb.append("More detail here. ");
+        }
+        String text = sb.toString().trim();
+        List<AutoSplitEngine.EntitySpan> spans = Collections.singletonList(
+                new AutoSplitEngine.EntitySpan(0, 0, text.length(), false, false));
+
+        List<AutoSplitEngine.Chunk> chunks = AutoSplitEngine.split(text, spans, 1024, 4096);
+        assertEquals("1024 caption + 4096 follow-up should yield 2 chunks", 2, chunks.size());
+        assertTrue(chunks.get(0).text.length() <= 1024);
+        assertTrue(chunks.get(1).text.length() <= 4096);
+        for (AutoSplitEngine.Chunk c : chunks) {
+            assertEquals(1, c.entities.size());
+            assertEquals(0, c.entities.get(0).offset);
+            assertEquals(c.text.length(), c.entities.get(0).length);
+        }
     }
 
     @Test

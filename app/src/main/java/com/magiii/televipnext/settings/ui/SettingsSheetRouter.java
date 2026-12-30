@@ -319,6 +319,7 @@ public final class SettingsSheetRouter {
                 (ctx, item, p, cb) -> ChatComposerSheet.show(ctx, p, () -> {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ChatComposer));
                     if (ChatComposerConfig.isEnabled()) ChatComposerHooks.init();
+                    ChatComposerHooks.refreshCharCounters();
                 }));
 
         reg(m, Keys.ChatScreen,

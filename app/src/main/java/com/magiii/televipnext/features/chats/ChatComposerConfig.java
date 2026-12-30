@@ -20,6 +20,15 @@ public final class ChatComposerConfig {
     public static final String MARK_LRM = "\u200E";
     public static final String MARK_ZWNJ = "\u200C";
 
+    public static final int DEFAULT_AUTO_MERGE_WINDOW_SEC = 120;
+    public static final int MIN_AUTO_MERGE_WINDOW_SEC = 10;
+    public static final int MAX_AUTO_MERGE_WINDOW_SEC = 3600;
+    public static final int[] AUTO_MERGE_WINDOW_PRESETS = {60, 120, 300};
+
+    public static final int MENTION_SEP_OFF = MentionSeparatorHelper.MODE_OFF;
+    public static final int MENTION_SEP_COMMA = MentionSeparatorHelper.MODE_COMMA;
+    public static final int MENTION_SEP_COLON = MentionSeparatorHelper.MODE_COLON;
+
     private static final Pattern MENTION_ID_PATTERN =
             Pattern.compile("(?:(?<![A-Za-z0-9_])@|tg://user\\?id=)(\\d{5,15})(?![0-9])");
 
@@ -43,6 +52,11 @@ public final class ChatComposerConfig {
         public boolean guardPhotoCropAndCaptions = false;
         public boolean hideKeyboardOnScroll = false;
         public boolean skipForwardedGifSave = false;
+        public boolean autoMergeMessages = false;
+        public int autoMergeWindowSec = DEFAULT_AUTO_MERGE_WINDOW_SEC;
+        public boolean showCharCounter = false;
+        public int mentionSeparatorMode = MENTION_SEP_OFF;
+        public boolean dropScreenshotCaption = false;
 
         public State copy() {
             State c = new State();
@@ -53,6 +67,11 @@ public final class ChatComposerConfig {
             c.guardPhotoCropAndCaptions = this.guardPhotoCropAndCaptions;
             c.hideKeyboardOnScroll = this.hideKeyboardOnScroll;
             c.skipForwardedGifSave = this.skipForwardedGifSave;
+            c.autoMergeMessages = this.autoMergeMessages;
+            c.autoMergeWindowSec = this.autoMergeWindowSec;
+            c.showCharCounter = this.showCharCounter;
+            c.mentionSeparatorMode = this.mentionSeparatorMode;
+            c.dropScreenshotCaption = this.dropScreenshotCaption;
             return c;
         }
 
@@ -64,6 +83,10 @@ public final class ChatComposerConfig {
             if (guardPhotoCropAndCaptions) n++;
             if (hideKeyboardOnScroll) n++;
             if (skipForwardedGifSave) n++;
+            if (autoMergeMessages) n++;
+            if (showCharCounter) n++;
+            if (normalizeMentionSeparatorMode(mentionSeparatorMode) != MENTION_SEP_OFF) n++;
+            if (dropScreenshotCaption) n++;
             return n;
         }
     }
@@ -90,7 +113,19 @@ public final class ChatComposerConfig {
 
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
+        norm.autoMergeWindowSec = normalizeAutoMergeWindowSec(norm.autoMergeWindowSec);
+        norm.mentionSeparatorMode = normalizeMentionSeparatorMode(norm.mentionSeparatorMode);
         STORE.save(norm);
+    }
+
+    public static int normalizeAutoMergeWindowSec(int sec) {
+        if (sec < MIN_AUTO_MERGE_WINDOW_SEC) return MIN_AUTO_MERGE_WINDOW_SEC;
+        if (sec > MAX_AUTO_MERGE_WINDOW_SEC) return MAX_AUTO_MERGE_WINDOW_SEC;
+        return sec;
+    }
+
+    public static int normalizeMentionSeparatorMode(int mode) {
+        return MentionSeparatorHelper.normalizeMode(mode);
     }
 
     public static boolean isEnabled() {
@@ -136,6 +171,11 @@ public final class ChatComposerConfig {
         o.addProperty("guardPhotoCropAndCaptions", s.guardPhotoCropAndCaptions);
         o.addProperty("hideKeyboardOnScroll", s.hideKeyboardOnScroll);
         o.addProperty("skipForwardedGifSave", s.skipForwardedGifSave);
+        o.addProperty("autoMergeMessages", s.autoMergeMessages);
+        o.addProperty("autoMergeWindowSec", normalizeAutoMergeWindowSec(s.autoMergeWindowSec));
+        o.addProperty("showCharCounter", s.showCharCounter);
+        o.addProperty("mentionSeparatorMode", normalizeMentionSeparatorMode(s.mentionSeparatorMode));
+        o.addProperty("dropScreenshotCaption", s.dropScreenshotCaption);
         return o.toString();
     }
 
@@ -150,6 +190,13 @@ public final class ChatComposerConfig {
         s.guardPhotoCropAndCaptions = JsonConfigStore.optBool(o, "guardPhotoCropAndCaptions", false);
         s.hideKeyboardOnScroll = JsonConfigStore.optBool(o, "hideKeyboardOnScroll", false);
         s.skipForwardedGifSave = JsonConfigStore.optBool(o, "skipForwardedGifSave", false);
+        s.autoMergeMessages = JsonConfigStore.optBool(o, "autoMergeMessages", false);
+        s.autoMergeWindowSec = normalizeAutoMergeWindowSec(
+                JsonConfigStore.optInt(o, "autoMergeWindowSec", DEFAULT_AUTO_MERGE_WINDOW_SEC));
+        s.showCharCounter = JsonConfigStore.optBool(o, "showCharCounter", false);
+        s.mentionSeparatorMode = normalizeMentionSeparatorMode(
+                JsonConfigStore.optInt(o, "mentionSeparatorMode", MENTION_SEP_OFF));
+        s.dropScreenshotCaption = JsonConfigStore.optBool(o, "dropScreenshotCaption", false);
         return s;
     }
 

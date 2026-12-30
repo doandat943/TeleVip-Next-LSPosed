@@ -805,6 +805,7 @@ public final class UiChatResolver {
         if (resolvedEnterViewDesc != null) {
             ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, resolvedEnterViewDesc);
             resolveChatEnterViewConfirmHooks(ctx, scanner, resolvedEnterViewDesc);
+            resolveChatEnterViewReplaceWithText(ctx, scanner, resolvedEnterViewDesc);
         }
 
         // 4. NotificationsController.replaceSpoilers(MessageObject) -> String
@@ -1040,6 +1041,77 @@ public final class UiChatResolver {
             ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE, foundDelegate[0]);
             ctx.addField("ChatActivityEnterView$EmojiViewDelegate", "outerEnterView", foundOuterField[0]);
             ctx.addMethod("ChatActivityEnterView$EmojiViewDelegate", "onGifSelected", foundGifMethod[0]);
+        }
+    }
+
+    private static void resolveChatEnterViewReplaceWithText(
+            MappingContext ctx, DexScanner scanner, String enterViewDesc) {
+        if (enterViewDesc == null) return;
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(enterViewDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 4 || m.codeOff == 0) {
+                continue;
+            }
+            boolean standardSig = "I".equals(m.paramDescs[0])
+                    && "I".equals(m.paramDescs[1])
+                    && "Ljava/lang/CharSequence;".equals(m.paramDescs[2])
+                    && "Z".equals(m.paramDescs[3]);
+            boolean reorderedSig = "Ljava/lang/CharSequence;".equals(m.paramDescs[0])
+                    && "I".equals(m.paramDescs[1])
+                    && "I".equals(m.paramDescs[2])
+                    && "Z".equals(m.paramDescs[3]);
+            if (!standardSig && !reorderedSig) continue;
+
+            boolean callsSsbReplace = false;
+            boolean callsSetText = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    enterViewDesc, m.name, m.paramDescs, null)) {
+                if ("Landroid/text/SpannableStringBuilder;".equals(ref.ownerDesc)
+                        && "replace".equals(ref.name)) {
+                    callsSsbReplace = true;
+                } else if ("Landroid/widget/TextView;".equals(ref.ownerDesc)
+                        && "setText".equals(ref.name)) {
+                    callsSetText = true;
+                }
+                if (callsSsbReplace && callsSetText) break;
+            }
+            if (!callsSsbReplace || !callsSetText) continue;
+
+            if ("replaceWithText".equals(m.name) && standardSig) {
+                best = m;
+                break;
+            }
+            if (best == null || (standardSig && !"I".equals(best.paramDescs[0]))) {
+                best = m;
+            }
+        }
+        if (best != null) {
+            ctx.addMethod("ChatActivityEnterView", "replaceWithText", best.name);
+            String msgEditTextField = MappingContext.hasFieldNamed(scanner, enterViewDesc, "messageEditText")
+                    ? "messageEditText" : null;
+            if (msgEditTextField == null) {
+                String candidate = null;
+                boolean ambiguous = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        enterViewDesc, best.name, best.paramDescs, enterViewDesc)) {
+                    if (rf.isStatic || rf.typeDesc == null) continue;
+                    if ("Landroid/widget/EditText;".equals(rf.typeDesc)
+                            || scanner.isSubclassOf(rf.typeDesc, "Landroid/widget/EditText;")) {
+                        if (candidate == null) {
+                            candidate = rf.name;
+                        } else if (!candidate.equals(rf.name)) {
+                            ambiguous = true;
+                            break;
+                        }
+                    }
+                }
+                if (!ambiguous) {
+                    msgEditTextField = candidate;
+                }
+            }
+            if (msgEditTextField != null) {
+                ctx.addField("ChatActivityEnterView", "messageEditText", msgEditTextField);
+            }
         }
     }
 

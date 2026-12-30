@@ -22,6 +22,12 @@ public class ChatComposerTest {
     public void chatUxAndAppearanceRoundTripAndStickerScaleNormalization() {
         ChatComposerConfig.State ux = new ChatComposerConfig.State();
         assertFalse(ux.skipForwardedGifSave);
+        assertFalse(ux.autoMergeMessages);
+        assertEquals(120, ux.autoMergeWindowSec);
+        assertFalse(ux.showCharCounter);
+        assertEquals(ChatComposerConfig.MENTION_SEP_OFF, ux.mentionSeparatorMode);
+        assertFalse(ux.dropScreenshotCaption);
+
         ux.enabled = true;
         ux.mentionById = false;
         ux.useNormalPaste = true;
@@ -29,9 +35,19 @@ public class ChatComposerTest {
         ux.guardPhotoCropAndCaptions = true;
         ux.hideKeyboardOnScroll = true;
         ux.skipForwardedGifSave = true;
+        ux.autoMergeMessages = true;
+        ux.autoMergeWindowSec = 300;
+        ux.showCharCounter = true;
+        ux.mentionSeparatorMode = ChatComposerConfig.MENTION_SEP_COLON;
+        ux.dropScreenshotCaption = true;
 
         ChatComposerConfig.State copiedUx = ux.copy();
         assertTrue(copiedUx.skipForwardedGifSave);
+        assertTrue(copiedUx.autoMergeMessages);
+        assertEquals(300, copiedUx.autoMergeWindowSec);
+        assertTrue(copiedUx.showCharCounter);
+        assertEquals(ChatComposerConfig.MENTION_SEP_COLON, copiedUx.mentionSeparatorMode);
+        assertTrue(copiedUx.dropScreenshotCaption);
 
         ChatComposerConfig.State restoredUx = ChatComposerConfig.deserialize(ChatComposerConfig.serialize(ux));
         assertTrue(restoredUx.enabled);
@@ -41,10 +57,24 @@ public class ChatComposerTest {
         assertTrue(restoredUx.guardPhotoCropAndCaptions);
         assertTrue(restoredUx.hideKeyboardOnScroll);
         assertTrue(restoredUx.skipForwardedGifSave);
-        assertEquals(5, restoredUx.activeCount());
+        assertTrue(restoredUx.autoMergeMessages);
+        assertEquals(300, restoredUx.autoMergeWindowSec);
+        assertTrue(restoredUx.showCharCounter);
+        assertEquals(ChatComposerConfig.MENTION_SEP_COLON, restoredUx.mentionSeparatorMode);
+        assertTrue(restoredUx.dropScreenshotCaption);
+        assertEquals(9, restoredUx.activeCount());
+
+        assertEquals(10, ChatComposerConfig.normalizeAutoMergeWindowSec(1));
+        assertEquals(3600, ChatComposerConfig.normalizeAutoMergeWindowSec(99999));
+        assertEquals(ChatComposerConfig.MENTION_SEP_OFF, ChatComposerConfig.normalizeMentionSeparatorMode(7));
 
         ChatComposerConfig.State legacyUx = ChatComposerConfig.deserialize("{\"enabled\":true}");
         assertFalse(legacyUx.skipForwardedGifSave);
+        assertFalse(legacyUx.autoMergeMessages);
+        assertEquals(120, legacyUx.autoMergeWindowSec);
+        assertFalse(legacyUx.showCharCounter);
+        assertEquals(0, legacyUx.mentionSeparatorMode);
+        assertFalse(legacyUx.dropScreenshotCaption);
 
         ChatScreenConfig.State ap = new ChatScreenConfig.State();
         ap.enabled = true;

@@ -394,6 +394,7 @@ public final class MediaResolver {
                         ? ofTextFactory.paramDescs[12] : null;
                 List<String> writtenStrs = new ArrayList<>();
                 List<String> writtenMsgObjs = new ArrayList<>();
+                List<String> writtenInts = new ArrayList<>();
                 List<String> writtenBools = new ArrayList<>();
                 String firstLong = null;
                 String firstList = null;
@@ -407,6 +408,8 @@ public final class MediaResolver {
                         writtenStrs.add(wf.name);
                     } else if (msgObjDesc != null && msgObjDesc.equals(wf.typeDesc) && !writtenMsgObjs.contains(wf.name)) {
                         writtenMsgObjs.add(wf.name);
+                    } else if ("I".equals(wf.typeDesc) && !writtenInts.contains(wf.name)) {
+                        writtenInts.add(wf.name);
                     } else if ("Z".equals(wf.typeDesc) && !writtenBools.contains(wf.name)) {
                         writtenBools.add(wf.name);
                     } else if (firstLong == null && "J".equals(wf.typeDesc)) {
@@ -432,9 +435,22 @@ public final class MediaResolver {
                 if (firstLong != null) ctx.addField("SendMessageParams", "peer", firstLong);
                 if (firstList != null) ctx.addField("SendMessageParams", "entities", firstList);
                 if (writtenMsgObjs.size() >= 1) ctx.addField("SendMessageParams", "replyToMsg", writtenMsgObjs.get(0));
-                if (writtenMsgObjs.size() >= 3) {
+                if (writtenMsgObjs.size() >= 2) {
                     // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
+                    ctx.addField("SendMessageParams", "replyToTopMsg", writtenMsgObjs.get(1));
+                }
+                if (writtenMsgObjs.size() >= 3) {
                     ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));
+                }
+                if (writtenInts.size() >= 1) {
+                    // masterFactory writes [scheduleDate, scheduleRepeatPeriod, ttl]
+                    ctx.addField("SendMessageParams", "scheduleDate", writtenInts.get(0));
+                }
+                if (writtenInts.size() >= 2) {
+                    ctx.addField("SendMessageParams", "scheduleRepeatPeriod", writtenInts.get(1));
+                }
+                if (writtenInts.size() >= 3) {
+                    ctx.addField("SendMessageParams", "ttl", writtenInts.get(2));
                 }
                 if (writtenBools.size() >= 4) {
                     // Tail order is stable across forks (Nagram prepends canSendGames):

@@ -2,15 +2,24 @@ package com.magiii.televipnext.features.chats;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.ActionMode;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,34 +27,47 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.ghost.GhostActions;
+import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
+import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
+import com.magiii.televipnext.xposed.pipelines.UpdateArrayPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -66,11 +88,24 @@ public final class ChatComposerHooks {
 
     private static final int TAG_HIDE_KB_ATTACHED = 0x54564B42;
     private static final int TAG_TEXT_DIR_ATTACHED = 0x54564452;
+    private static final int TAG_CHAR_COUNTER_ATTACHED = 0x54564343;
+    private static final int TAG_MENTION_SEP_WATCHER = 0x54564D53;
+    private static final int MAX_AUTO_MERGE_BYPASS = 64;
+    private static final int EDIT_TEXT_EMOJI_STYLE_STORY = 2;
+    private static final int EDIT_TEXT_EMOJI_STYLE_PHOTOVIEWER = 3;
+    private static final int EDIT_TEXT_EMOJI_STYLE_CALL = 4;
     private static final long CROP_FAILURE_GUARD_TTL_MS = 15_000L;
     private static final long SERVER_UNSAVE_FALLBACK_DELAY_MS = 1_800L;
     private static final String EXTRA_UPDATE_MEDIA_PATHS_INC = "televip_upd_media_paths_inc";
 
     private static final ForwardedGifTracker FORWARDED_GIF_TRACKER = new ForwardedGifTracker();
+    private static final AutoMergePolicy AUTO_MERGE = new AutoMergePolicy();
+    private static final Map<Object, Boolean> AUTO_MERGE_BYPASS =
+            Collections.synchronizedMap(new IdentityHashMap<>());
+    private static final Deque<Object> AUTO_MERGE_BYPASS_ORDER = new ArrayDeque<>(MAX_AUTO_MERGE_BYPASS);
+    private static final Map<TextView, Runnable> LIVE_CHAR_COUNTERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile boolean replaceWithTextHookInstalled = false;
     private static final ThreadLocal<int[]> IN_UPDATE_MEDIA_PATHS = ThreadLocal.withInitial(() -> new int[]{0});
 
     private static volatile boolean initialized = false;
@@ -96,6 +131,10 @@ public final class ChatComposerHooks {
         initialized = true;
         try {
             hookMentionById();
+            hookDropScreenshotCaption();
+            hookAutoMerge();
+            hookMentionSeparator();
+            hookCharCounter();
             hookNormalPaste();
             hookHideKeyboardOnScroll();
             hookComposerTextDirectionMenu();
@@ -921,5 +960,783 @@ public final class ChatComposerHooks {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    // -------------------------------------------------------------------------
+    // Drop Screenshot Caption (SendMessagePipeline PRIORITY_SCREENSHOT_CAPTION)
+    // -------------------------------------------------------------------------
+
+    private static void hookDropScreenshotCaption() {
+        SendMessagePipeline.register(
+                "chat_ux_drop_screenshot_caption",
+                SendMessagePipeline.PRIORITY_SCREENSHOT_CAPTION,
+                ctx -> {
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                    if (!cfg.enabled || !cfg.dropScreenshotCaption) return;
+                    try {
+                        String caption = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "caption");
+                        if (caption == null || caption.isEmpty()) return;
+                        String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
+                        if (ScreenshotCaptionFilter.shouldDropCaption(caption, path)) {
+                            MappedReflect.setObject(ctx.sendParams, "SendMessageParams", "caption", null);
+                            MappedReflect.setObject(ctx.sendParams, "SendMessageParams", "entities", null);
+                        }
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                });
+    }
+
+    // -------------------------------------------------------------------------
+    // Auto-Merge Consecutive Outgoing Messages (TL_messages_editMessage 25/25)
+    // -------------------------------------------------------------------------
+
+    private static void hookAutoMerge() {
+        UpdateArrayPipeline.registerAfter(
+                "chat_composer_auto_merge",
+                UpdateArrayPipeline.PRIORITY_AUTO_MERGE,
+                ctx -> {
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                    if (!cfg.enabled || !cfg.autoMergeMessages) return;
+                    List<?> updates = ctx.getUpdatesAsList();
+                    if (updates == null || updates.isEmpty()) return;
+                    int acc = ctx.getAccount();
+                    long nowMs = System.currentTimeMillis();
+                    long windowMs = ChatComposerConfig.normalizeAutoMergeWindowSec(cfg.autoMergeWindowSec) * 1000L;
+                    for (int i = 0; i < updates.size(); i++) {
+                        Object upd = updates.get(i);
+                        if (upd == null) continue;
+                        try {
+                            handleAutoMergeUpdate(acc, upd, nowMs, windowMs);
+                        } catch (Throwable ignored) {}
+                    }
+                });
+
+        SendMessagePipeline.register(
+                "chat_ux_auto_merge",
+                SendMessagePipeline.PRIORITY_AUTO_MERGE,
+                ctx -> {
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                    if (!cfg.enabled || !cfg.autoMergeMessages) return;
+                    if (consumeAutoMergeBypass(ctx.sendParams)) return;
+                    try {
+                        if (tryAutoMergeOutgoing(ctx, cfg)) {
+                            ctx.cancel();
+                        }
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                });
+    }
+
+    private static void handleAutoMergeUpdate(int account, Object upd, long nowMs, long windowMs) {
+        if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_MESSAGE, "TL_updateNewMessage")
+                || ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, "TL_updateNewChannelMessage")) {
+            Object msg = extractMessageFromUpdate(upd);
+            if (msg == null) return;
+            long dialogId = resolveDialogIdFromMessage(msg);
+            if (dialogId == 0L) return;
+            boolean out = MappedReflect.getBoolean(msg, "TLRPC$Message", "out", false);
+            if (!out) {
+                AUTO_MERGE.invalidate(account, dialogId, nowMs);
+                return;
+            }
+            int msgId = MappedReflect.getInt(msg, "TLRPC$Message", "id", 0);
+            int dateSec = MappedReflect.getInt(msg, "TLRPC$Message", "date", 0);
+            long sentAtMs = AutoMergePolicy.serverDateSecToSentAtMs(dateSec, nowMs);
+            if (msgId <= 0 || !isPureTextTlMessage(msg)) {
+                AUTO_MERGE.invalidate(account, dialogId, nowMs);
+                return;
+            }
+            if (nowMs - sentAtMs > windowMs) {
+                // Ignore historical replays synced from server.
+                return;
+            }
+            String text = MappedReflect.getString(msg, "TLRPC$Message", "message");
+            int[] thread = extractReplyHeaderIds(msg);
+            List<AutoMergePolicy.EntityItem> ents = extractEntities(
+                    MappedReflect.getObject(msg, "TLRPC$Message", "entities"));
+            AUTO_MERGE.recordOutgoing(new AutoMergePolicy.Slot(
+                    account, dialogId, thread[0], msgId, thread[1], text, ents, sentAtMs, true, true));
+            return;
+        }
+
+        if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_MESSAGE, "TL_updateEditMessage")
+                || ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE, "TL_updateEditChannelMessage")) {
+            Object msg = extractMessageFromUpdate(upd);
+            if (msg == null) return;
+            long dialogId = resolveDialogIdFromMessage(msg);
+            int msgId = MappedReflect.getInt(msg, "TLRPC$Message", "id", 0);
+            String editedText = MappedReflect.getString(msg, "TLRPC$Message", "message");
+            AUTO_MERGE.invalidateIfExternalEdit(account, dialogId, msgId, editedText, nowMs);
+            return;
+        }
+
+        if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_DELETE_MESSAGES, "TL_updateDeleteMessages")
+                || ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_DELETE_CHANNEL_MESSAGES, "TL_updateDeleteChannelMessages")) {
+            List<Integer> ids = extractDeletedMessageIds(upd);
+            AUTO_MERGE.invalidateIfAnyMessageDeleted(account, ids, nowMs);
+        }
+    }
+
+    public static void invalidateAutoMergeSlot(int account, long dialogId) {
+        if (dialogId == 0L) return;
+        AUTO_MERGE.invalidate(account, dialogId, System.currentTimeMillis());
+    }
+
+    private static boolean tryAutoMergeOutgoing(SendMessagePipeline.SendContext ctx, ChatComposerConfig.State cfg) {
+        Object paramsObj = ctx.sendParams;
+        long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer", 0L);
+        if (peer == 0L || AutoMergePolicy.isEncryptedDialog(peer)) return false;
+        int acc = ctx.account;
+        long nowMs = System.currentTimeMillis();
+        int windowSec = ChatComposerConfig.normalizeAutoMergeWindowSec(cfg.autoMergeWindowSec);
+
+        boolean pureText = isPureTextSendParams(paramsObj);
+        String text = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
+        int scheduleDate = MappedReflect.getInt(paramsObj, "SendMessageParams", "scheduleDate", 0);
+        if (!pureText || scheduleDate > 0 || text == null || text.isEmpty() || AutoMergePolicy.isBotCommand(text)) {
+            AUTO_MERGE.invalidate(acc, peer, nowMs);
+            return false;
+        }
+
+        MessagesController mc = MessagesController.getInstance(acc);
+        if (mc == null || mc.getMessagesControllerObject() == null) return false;
+
+        AutoMergePolicy.Slot prev = resolveVerifiedLatestSlot(mc, acc, peer, nowMs, windowSec);
+        if (prev == null) {
+            AUTO_MERGE.invalidate(acc, peer, nowMs);
+            return false;
+        }
+
+        int[] nextThread = extractSendParamsThreadIds(paramsObj);
+        List<AutoMergePolicy.EntityItem> nextEnts = extractEntities(
+                MappedReflect.getObject(paramsObj, "SendMessageParams", "entities"));
+        boolean hasWebPage = MappedReflect.getObject(paramsObj, "SendMessageParams", "webPage") != null
+                || MappedReflect.getObject(paramsObj, "SendMessageParams", "mediaWebPage") != null;
+        boolean hasRich = MappedReflect.getObject(paramsObj, "SendMessageParams", "richMessage") != null;
+        boolean hasRetry = MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null;
+        boolean hasEffect = MappedReflect.getLong(paramsObj, "SendMessageParams", "effect_id", 0L) != 0L;
+        long payStars = MappedReflect.getLong(paramsObj, "SendMessageParams", "payStars", 0L);
+
+        AutoMergePolicy.Candidate candidate = new AutoMergePolicy.Candidate(
+                acc, peer, nextThread[0], nextThread[1], text, nextEnts,
+                true, false, false, payStars, hasWebPage, hasRich, hasRetry, hasEffect);
+
+        AutoMergePolicy.MergeResult result = AutoMergePolicy.evaluate(prev, candidate, nowMs, windowSec);
+        if (!result.eligible) {
+            AUTO_MERGE.invalidate(acc, peer, nowMs);
+            return false;
+        }
+
+        if (!AUTO_MERGE.tryMarkInFlight(acc, peer, prev.messageId)) {
+            AUTO_MERGE.invalidate(acc, peer, nowMs);
+            return false;
+        }
+
+        Object req = buildMergeEditRequest(mc, peer, prev.messageId, result.mergedText, result.mergedEntities);
+        if (req == null) {
+            AUTO_MERGE.clearInFlight(acc, peer, prev.messageId);
+            return false;
+        }
+
+        final int mergedMsgId = prev.messageId;
+        final String mergedText = result.mergedText;
+        final List<AutoMergePolicy.EntityItem> mergedEnts = result.mergedEntities;
+        final Object helperRef = ctx.helper;
+        final Object origParams = ctx.sendParams;
+        final Method sendMethod = ctx.targetMethod;
+
+        try {
+            Object delegate = RequestDelegate.run((rpcRes, err) -> {
+                if (err == null && rpcRes != null) {
+                    AUTO_MERGE.commitMerged(acc, peer, mergedMsgId, mergedText, mergedEnts);
+                    MainThread.post(() -> mc.processUpdates(rpcRes, false));
+                } else {
+                    AUTO_MERGE.invalidate(acc, peer, System.currentTimeMillis());
+                    MainThread.post(() -> resendFallbackParams(helperRef, origParams, sendMethod));
+                }
+            });
+            ConnectionsManager.getInstance(acc).sendRequest(req, delegate);
+            return true;
+        } catch (Throwable t) {
+            AUTO_MERGE.clearInFlight(acc, peer, mergedMsgId);
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static AutoMergePolicy.Slot resolveVerifiedLatestSlot(
+            MessagesController mc, int account, long dialogId, long nowMs, int windowSec) {
+        LongSparseArray dialogMessages = mc.getDialogMessage();
+        if (dialogMessages == null) return null;
+        Object latestMsgObj = dialogMessages.get(dialogId);
+        if (latestMsgObj == null) return null;
+        Object owner = MappedReflect.getObject(latestMsgObj, "MessageObject", "messageOwner");
+        if (owner == null) return null;
+
+        int latestId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
+        boolean latestOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
+        if (latestId <= 0 || !latestOut) {
+            return null;
+        }
+
+        AutoMergePolicy.Slot cached = AUTO_MERGE.getSlot(account, dialogId);
+        if (cached != null && cached.messageId == latestId) {
+            return cached.inFlight ? null : cached;
+        }
+
+        int dateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
+        long sentAtMs = AutoMergePolicy.serverDateSecToSentAtMs(dateSec, nowMs);
+        if (AUTO_MERGE.isInvalidatedAfter(account, dialogId, sentAtMs)) {
+            return null;
+        }
+        if ((nowMs - sentAtMs) > windowSec * 1000L || !isPureTextTlMessage(owner)) {
+            return null;
+        }
+
+        String text = MappedReflect.getString(owner, "TLRPC$Message", "message");
+        int[] thread = extractReplyHeaderIds(owner);
+        List<AutoMergePolicy.EntityItem> ents = extractEntities(
+                MappedReflect.getObject(owner, "TLRPC$Message", "entities"));
+        AutoMergePolicy.Slot slot = new AutoMergePolicy.Slot(
+                account, dialogId, thread[0], latestId, thread[1], text, ents, sentAtMs, true, true);
+        AUTO_MERGE.recordOutgoing(slot);
+        return slot;
+    }
+
+    private static Object buildMergeEditRequest(
+            MessagesController mc,
+            long dialogId,
+            int msgId,
+            String mergedText,
+            List<AutoMergePolicy.EntityItem> mergedEntities) {
+        Object inputPeer = mc.getInputPeer(dialogId);
+        if (inputPeer == null) return null;
+        Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_EDIT_MESSAGE);
+        if (req == null) return null;
+
+        boolean ok = MappedReflect.setObject(req, "TLRPC$TL_messages_editMessage", "peer", inputPeer)
+                && MappedReflect.setInt(req, "TLRPC$TL_messages_editMessage", "id", msgId)
+                && MappedReflect.setObject(req, "TLRPC$TL_messages_editMessage", "message", mergedText);
+        if (!ok) return null;
+
+        ArrayList<Object> tlEntities = materializeMergedEntities(mergedEntities);
+        boolean entsSet = tlEntities != null && !tlEntities.isEmpty()
+                && MappedReflect.setObject(req, "TLRPC$TL_messages_editMessage", "entities", tlEntities);
+        int flags = AutoMergePolicy.computeEditFlags(entsSet);
+        if (!MappedReflect.setInt(req, "TLRPC$TL_messages_editMessage", "flags", flags)) {
+            return null;
+        }
+        return req;
+    }
+
+    private static ArrayList<Object> materializeMergedEntities(List<AutoMergePolicy.EntityItem> items) {
+        if (items == null || items.isEmpty()) return null;
+        ArrayList<Object> out = new ArrayList<>(items.size());
+        for (AutoMergePolicy.EntityItem item : items) {
+            if (item == null || item.nativeEntity == null) continue;
+            Object copy = AutoSplitHooks.allocateAndShallowCopy(item.nativeEntity);
+            if (copy == null) continue;
+            MappedReflect.setInt(copy, "TLRPC$MessageEntity", "offset", item.offset);
+            MappedReflect.setInt(copy, "TLRPC$MessageEntity", "length", item.length);
+            out.add(copy);
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static void resendFallbackParams(Object helper, Object paramsObj, Method targetMethod) {
+        if (helper == null || paramsObj == null) return;
+        Method m = targetMethod != null ? targetMethod : SendMessagePipeline.getTargetMethod();
+        if (m == null) return;
+        markAutoMergeBypass(paramsObj);
+        ConfirmSendingHooks.markBypass(paramsObj);
+        try {
+            m.setAccessible(true);
+            m.invoke(helper, paramsObj);
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            consumeAutoMergeBypass(paramsObj);
+        }
+    }
+
+    private static boolean isPureTextSendParams(Object paramsObj) {
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "caption") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "document") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "photo") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "location") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "user") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "richMessage") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "replyToStoryItem") != null) return false;
+        if (MappedReflect.getObjectOptional(paramsObj, "SendMessageParams", "sendingStory") != null) return false;
+        String quickShortcut = MappedReflect.getString(paramsObj, "SendMessageParams", "quick_reply_shortcut");
+        if (quickShortcut != null && !quickShortcut.isEmpty()) return false;
+        if (MappedReflect.getInt(paramsObj, "SendMessageParams", "quick_reply_shortcut_id", 0) > 0) return false;
+        String path = MappedReflect.getString(paramsObj, "SendMessageParams", "path");
+        return path == null || path.isEmpty();
+    }
+
+    private static boolean isPureTextTlMessage(Object msg) {
+        if (msg == null) return false;
+        String text = MappedReflect.getString(msg, "TLRPC$Message", "message");
+        if (text == null || text.isEmpty() || AutoMergePolicy.isBotCommand(text)) return false;
+        Object media = MappedReflect.getObject(msg, "TLRPC$Message", "media");
+        if (media != null && !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty")) {
+            return false;
+        }
+        if (MappedReflect.getObject(msg, "TLRPC$Message", "fwd_from") != null) return false;
+        if (MappedReflect.getLong(msg, "TLRPC$Message", "via_bot_id", 0L) != 0L) return false;
+        if (MappedReflect.getBoolean(msg, "TLRPC$Message", "post", false)) return false;
+        return true;
+    }
+
+    private static Object extractMessageFromUpdate(Object upd) {
+        Object msg = MappedReflect.getObjectOptional(upd, "TLRPC$TL_updateNewMessage", "message");
+        if (msg != null) return msg;
+        msg = MappedReflect.getObjectOptional(upd, "TLRPC$TL_updateNewChannelMessage", "message");
+        if (msg != null) return msg;
+        Class<?> msgBaseCls = ClassLoad.getClass(ClassNames.MESSAGE, Utils.classLoader, false);
+        if (msgBaseCls != null) {
+            for (Field f : upd.getClass().getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && msgBaseCls.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(upd);
+                        if (v != null) return v;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Integer> extractDeletedMessageIds(Object upd) {
+        Object list = MappedReflect.getObjectOptional(upd, "TLRPC$TL_updateDeleteMessages", "messages");
+        if (!(list instanceof List<?>)) {
+            list = MappedReflect.getObjectOptional(upd, "TLRPC$TL_updateDeleteChannelMessages", "messages");
+        }
+        if (!(list instanceof List<?>)) {
+            for (Field f : upd.getClass().getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(upd);
+                        if (v instanceof List<?>) {
+                            list = v;
+                            break;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        if (!(list instanceof List<?>)) return Collections.emptyList();
+        List<?> raw = (List<?>) list;
+        List<Integer> out = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            Object item = raw.get(i);
+            if (item instanceof Integer) {
+                out.add((Integer) item);
+            }
+        }
+        return out;
+    }
+
+    private static long resolveDialogIdFromMessage(Object msg) {
+        long did = MappedReflect.getLong(msg, "TLRPC$Message", "dialog_id", 0L);
+        if (did != 0L) return did;
+        Object peer = MappedReflect.getObject(msg, "TLRPC$Message", "peer_id");
+        if (peer == null) return 0L;
+        long channelId = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id", 0L);
+        if (channelId > 0L) return -1000000000000L - channelId;
+        long chatId = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id", 0L);
+        if (chatId > 0L) return -chatId;
+        return MappedReflect.getLong(peer, "TLRPC$Peer", "user_id", 0L);
+    }
+
+    private static int[] extractReplyHeaderIds(Object msg) {
+        Object rh = MappedReflect.getObject(msg, "TLRPC$Message", "reply_to");
+        if (rh == null) return new int[]{0, 0};
+        int topId = MappedReflect.getInt(rh, "TLRPC$MessageReplyHeader", "reply_to_top_id", 0);
+        int msgId = MappedReflect.getInt(rh, "TLRPC$MessageReplyHeader", "reply_to_msg_id", 0);
+        boolean isForum = MappedReflect.getBoolean(rh, "TLRPC$MessageReplyHeader", "forum_topic", false);
+        return AutoMergePolicy.normalizeThreadIds(topId, msgId, isForum);
+    }
+
+    private static int[] extractSendParamsThreadIds(Object paramsObj) {
+        int topId = extractMessageObjectId(MappedReflect.getObject(paramsObj, "SendMessageParams", "replyToTopMsg"));
+        int replyId = extractMessageObjectId(MappedReflect.getObject(paramsObj, "SendMessageParams", "replyToMsg"));
+        return AutoMergePolicy.normalizeThreadIds(topId, replyId, false);
+    }
+
+    private static int extractMessageObjectId(Object msgObj) {
+        if (msgObj == null) return 0;
+        Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+        if (owner == null) return 0;
+        return MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
+    }
+
+    private static List<AutoMergePolicy.EntityItem> extractEntities(Object rawEntities) {
+        if (!(rawEntities instanceof List<?>)) return Collections.emptyList();
+        List<?> list = (List<?>) rawEntities;
+        if (list.isEmpty()) return Collections.emptyList();
+        List<AutoMergePolicy.EntityItem> out = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            Object ent = list.get(i);
+            if (ent == null) continue;
+            int off = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset", -1);
+            int len = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length", 0);
+            if (off >= 0 && len > 0) {
+                out.add(new AutoMergePolicy.EntityItem(off, len, ent));
+            }
+        }
+        return out;
+    }
+
+    public static void markAutoMergeBypass(Object obj) {
+        if (obj == null) return;
+        synchronized (AUTO_MERGE_BYPASS) {
+            if (!AUTO_MERGE_BYPASS.containsKey(obj)) {
+                while (AUTO_MERGE_BYPASS.size() >= MAX_AUTO_MERGE_BYPASS && !AUTO_MERGE_BYPASS_ORDER.isEmpty()) {
+                    Object oldest = AUTO_MERGE_BYPASS_ORDER.pollFirst();
+                    if (oldest != null) AUTO_MERGE_BYPASS.remove(oldest);
+                }
+                AUTO_MERGE_BYPASS.put(obj, Boolean.TRUE);
+                AUTO_MERGE_BYPASS_ORDER.addLast(obj);
+            }
+        }
+    }
+
+    public static boolean consumeAutoMergeBypass(Object obj) {
+        if (obj == null) return false;
+        synchronized (AUTO_MERGE_BYPASS) {
+            boolean removed = AUTO_MERGE_BYPASS.remove(obj) != null;
+            if (removed) {
+                Iterator<Object> it = AUTO_MERGE_BYPASS_ORDER.iterator();
+                while (it.hasNext()) {
+                    if (it.next() == obj) {
+                        it.remove();
+                        break;
+                    }
+                }
+            }
+            return removed;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Auto Separator After @mention (ChatActivityEnterView#replaceWithText 25/25)
+    // -------------------------------------------------------------------------
+
+    private static void hookMentionSeparator() {
+        Class<?> caevCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, Utils.classLoader, false);
+        if (caevCls == null) return;
+        String mappedName = Obfuscate.getMethodName("ChatActivityEnterView", "replaceWithText");
+        Method target = null;
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(caevCls)) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            String name = m.getName();
+            if (!name.equals(mappedName) && !"replaceWithText".equals(name)) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length != 4 || pt[3] != boolean.class) continue;
+            boolean standard = pt[0] == int.class && pt[1] == int.class && pt[2] == CharSequence.class;
+            boolean reordered = pt[0] == CharSequence.class && pt[1] == int.class && pt[2] == int.class;
+            if (standard || reordered) {
+                target = m;
+                break;
+            }
+        }
+        if (target == null) return;
+        replaceWithTextHookInstalled = true;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                int mode = ChatComposerConfig.normalizeMentionSeparatorMode(cfg.mentionSeparatorMode);
+                if (!cfg.enabled || mode == MentionSeparatorHelper.MODE_OFF) return;
+                if (param.args == null || param.args.length < 4) return;
+                int startIdx;
+                int lenIdx;
+                int textIdx;
+                if (param.args[0] instanceof Integer && param.args[1] instanceof Integer
+                        && param.args[2] instanceof CharSequence) {
+                    startIdx = 0;
+                    lenIdx = 1;
+                    textIdx = 2;
+                } else if (param.args[0] instanceof CharSequence && param.args[1] instanceof Integer
+                        && param.args[2] instanceof Integer) {
+                    textIdx = 0;
+                    startIdx = 1;
+                    lenIdx = 2;
+                } else {
+                    return;
+                }
+                CharSequence inserted = (CharSequence) param.args[textIdx];
+                int start = (Integer) param.args[startIdx];
+                int len = (Integer) param.args[lenIdx];
+                EditText et = resolveComposerEditText(param.thisObject);
+                CharSequence existing = et != null ? et.getText() : null;
+                int end = Math.max(0, start + Math.max(0, len));
+                String updated = MentionSeparatorHelper.buildReplacement(existing, start, end, inserted, mode);
+                if (updated == null) return;
+                if (inserted instanceof Spanned) {
+                    SpannableStringBuilder ssb = new SpannableStringBuilder(inserted);
+                    int trimTail = MentionSeparatorHelper.trailingSpaceLength(inserted);
+                    if (trimTail > 0 && ssb.length() >= trimTail) {
+                        ssb.delete(ssb.length() - trimTail, ssb.length());
+                    }
+                    ssb.append(MentionSeparatorHelper.separatorForMode(mode));
+                    param.args[textIdx] = ssb;
+                } else {
+                    param.args[textIdx] = updated;
+                }
+            }
+        });
+    }
+
+    private static EditText resolveComposerEditText(Object enterView) {
+        if (enterView == null) return null;
+        Object mapped = MappedReflect.getObjectOptional(enterView, "ChatActivityEnterView", "messageEditText");
+        if (mapped instanceof EditText) return (EditText) mapped;
+        Field f = ReflectHelper.findFieldIfExists(enterView.getClass(), "messageEditText");
+        if (f != null && EditText.class.isAssignableFrom(f.getType())) {
+            try {
+                f.setAccessible(true);
+                Object v = f.get(enterView);
+                if (v instanceof EditText) return (EditText) v;
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    // -------------------------------------------------------------------------
+    // Live Composer Character Counter (EditTextEmoji#editText 25/25)
+    // -------------------------------------------------------------------------
+
+    private static void hookCharCounter() {
+        ActiveChatTracker.registerCreateViewAnyListener((chatFrag, account, dialogId) -> {
+            if (chatFrag == null) return;
+            Object enterView = MappedReflect.getObject(chatFrag, "ChatActivity", "chatActivityEnterView");
+            if (enterView instanceof View) {
+                final int acc = account;
+                ((View) enterView).post(() -> maybeAttachChatEnterViewCharCounter((View) enterView, acc));
+            }
+        });
+
+        Class<?> eteCls = ClassLoad.getClass(ClassNames.EDIT_TEXT_EMOJI, Utils.classLoader, false);
+        if (eteCls == null) return;
+        Method onAttach = ReflectHelper.findMethodInHierarchy(eteCls, "onAttachedToWindow");
+        if (onAttach == null) return;
+        HMethod.hookMethod(onAttach, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof View)) return;
+                View ete = (View) param.thisObject;
+                ete.post(() -> maybeAttachCharCounter(ete));
+            }
+        });
+    }
+
+    public static void refreshCharCounters() {
+        MainThread.post(() -> {
+            List<Runnable> tasks;
+            synchronized (LIVE_CHAR_COUNTERS) {
+                tasks = new ArrayList<>(LIVE_CHAR_COUNTERS.values());
+            }
+            for (Runnable r : tasks) {
+                try {
+                    r.run();
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void maybeAttachChatEnterViewCharCounter(View enterView, int account) {
+        if (enterView == null) return;
+        EditText et = resolveComposerEditText(enterView);
+        if (et == null) return;
+        FrameLayout host = et.getParent() instanceof FrameLayout
+                ? (FrameLayout) et.getParent()
+                : (enterView instanceof FrameLayout ? (FrameLayout) enterView : null);
+        if (host == null) return;
+        attachCharCounterToEditText(host, et, enterView, false, account);
+    }
+
+    private static void maybeAttachCharCounter(View eteView) {
+        if (!(eteView instanceof FrameLayout)) return;
+        int style = MappedReflect.getInt(eteView, "EditTextEmoji", "currentStyle", -1);
+        if (style == EDIT_TEXT_EMOJI_STYLE_CALL || style == EDIT_TEXT_EMOJI_STYLE_STORY) {
+            return;
+        }
+        Object mappedEt = MappedReflect.getObject(eteView, "EditTextEmoji", "editText");
+        if (!(mappedEt instanceof EditText)) return;
+        EditText et = (EditText) mappedEt;
+        boolean isCaption = isCaptionContainerContext(eteView, style);
+        attachCharCounterToEditText((FrameLayout) eteView, et, eteView, isCaption, -1);
+    }
+
+    private static void attachCharCounterToEditText(
+            FrameLayout host, EditText et, View ownerView, boolean isCaption, int explicitAccount) {
+        if (!replaceWithTextHookInstalled && !Boolean.TRUE.equals(et.getTag(TAG_MENTION_SEP_WATCHER))) {
+            et.setTag(TAG_MENTION_SEP_WATCHER, Boolean.TRUE);
+            attachMentionSeparatorFallbackWatcher(et);
+        }
+
+        if (Boolean.TRUE.equals(et.getTag(TAG_CHAR_COUNTER_ATTACHED))) return;
+        et.setTag(TAG_CHAR_COUNTER_ATTACHED, Boolean.TRUE);
+
+        Context ctx = host.getContext();
+        TextView badge = new TextView(ctx);
+        badge.setSingleLine(true);
+        badge.setClickable(false);
+        badge.setFocusable(false);
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        badge.setIncludeFontPadding(false);
+        int padH = AndroidHelpers.dp(ctx, 5);
+        int padV = AndroidHelpers.dp(ctx, 1.5f);
+        badge.setPadding(padH, padV, padH, padV);
+        badge.setVisibility(View.GONE);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 7));
+        badge.setBackground(bg);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        lp.topMargin = AndroidHelpers.dp(ctx, 2);
+        lp.setMarginEnd(AndroidHelpers.dp(ctx, 8));
+        host.addView(badge, lp);
+
+        final WeakReference<EditText> etRef = new WeakReference<>(et);
+        final WeakReference<TextView> badgeRef = new WeakReference<>(badge);
+        final WeakReference<View> ownerRef = new WeakReference<>(ownerView);
+
+        final Runnable updater = () -> updateCharCounterBadge(
+                etRef.get(), badgeRef.get(), ownerRef.get(), isCaption, explicitAccount);
+        LIVE_CHAR_COUNTERS.put(badge, updater);
+
+        et.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updater.run();
+            }
+        });
+        updater.run();
+    }
+
+    private static void updateCharCounterBadge(
+            EditText et, TextView badge, View ownerView, boolean isCaption, int explicitAccount) {
+        if (et == null || badge == null) return;
+        ChatComposerConfig.State cfg = ChatComposerConfig.load();
+        if (!cfg.enabled || !cfg.showCharCounter) {
+            badge.setVisibility(View.GONE);
+            return;
+        }
+        int account = explicitAccount >= 0 ? explicitAccount : resolveAccountForEditTextEmoji(ownerView);
+        boolean isRealPremium = isCaption && TelePremium.isRealServerPremium(account);
+        int limit = ComposerCharCounterHelper.resolveLimit(isCaption, isRealPremium);
+        ComposerCharCounterHelper.BadgeState state = ComposerCharCounterHelper.format(et.getText(), limit);
+        if (!state.visible) {
+            badge.setVisibility(View.GONE);
+            return;
+        }
+        badge.setText(state.text);
+        boolean light = Theme.isLight();
+        int fg;
+        int bgColor;
+        if (state.severity == ComposerCharCounterHelper.SEVERITY_OVER) {
+            fg = Color.WHITE;
+            bgColor = 0xD9EF4444;
+        } else if (state.severity == ComposerCharCounterHelper.SEVERITY_WARN) {
+            fg = Color.WHITE;
+            bgColor = 0xD9F59E0B;
+        } else {
+            fg = light ? 0xFF475569 : 0xFFE2E8F0;
+            bgColor = light ? 0x1F0F172A : 0x2EFFFFFF;
+        }
+        badge.setTextColor(fg);
+        if (badge.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) badge.getBackground()).setColor(bgColor);
+        }
+        badge.setVisibility(View.VISIBLE);
+    }
+
+    private static boolean isCaptionContainerContext(View eteView, int style) {
+        if (style == EDIT_TEXT_EMOJI_STYLE_PHOTOVIEWER) return true;
+        Class<?> ccvCls = ClassLoad.getClass(ClassNames.CAPTION_CONTAINER_VIEW, Utils.classLoader, false);
+        if (ccvCls == null || eteView == null) return false;
+        android.view.ViewParent cur = eteView.getParent();
+        for (int hop = 0; hop < 6 && cur != null; hop++) {
+            if (ccvCls.isInstance(cur)) return true;
+            cur = cur.getParent();
+        }
+        return false;
+    }
+
+    private static int resolveAccountForEditTextEmoji(View eteView) {
+        if (eteView != null) {
+            Object frag = MappedReflect.getObject(eteView, "EditTextEmoji", "parentFragment");
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (frag != null && chatCls != null && chatCls.isInstance(frag)) {
+                try {
+                    int acc = new ChatActivity(frag).getCurrentAccount();
+                    if (acc >= 0) return acc;
+                } catch (Throwable ignored) {}
+            }
+        }
+        int active = ActiveChatTracker.getActiveAccount();
+        return active >= 0 ? active : UserConfig.getSelectedAccount();
+    }
+
+    private static void attachMentionSeparatorFallbackWatcher(EditText et) {
+        final WeakReference<EditText> etRef = new WeakReference<>(et);
+        final boolean[] applying = {false};
+        final int[] lastChange = {0, 0};
+        et.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                lastChange[0] = start;
+                lastChange[1] = count;
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (applying[0] || s == null) return;
+                ChatComposerConfig.State cfg = ChatComposerConfig.load();
+                int mode = ChatComposerConfig.normalizeMentionSeparatorMode(cfg.mentionSeparatorMode);
+                if (!cfg.enabled || mode == MentionSeparatorHelper.MODE_OFF) return;
+                int start = lastChange[0];
+                int count = lastChange[1];
+                String replacement = MentionSeparatorHelper.detectAutocompleteInsertion(s, start, count, mode);
+                if (replacement == null) return;
+                applying[0] = true;
+                try {
+                    int end = start + count;
+                    int trimTail = MentionSeparatorHelper.trailingSpaceLength(s.subSequence(start, end));
+                    s.replace(end - trimTail, end, MentionSeparatorHelper.separatorForMode(mode));
+                    EditText target = etRef.get();
+                    if (target != null) {
+                        int sel = Math.min(s.length(), start + replacement.length());
+                        target.setSelection(sel);
+                    }
+                } finally {
+                    applying[0] = false;
+                }
+            }
+        });
     }
 }
