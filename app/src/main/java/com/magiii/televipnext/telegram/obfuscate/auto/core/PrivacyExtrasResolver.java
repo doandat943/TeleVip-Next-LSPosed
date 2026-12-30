@@ -584,6 +584,10 @@ public final class PrivacyExtrasResolver {
             resolveReactionsLayoutTargets(ctx, scanner, chatCellDesc, msgObjDesc, drawReactM);
         }
 
+        // 5B. ChatActivity$ChatMessageCellDelegate#didPressUrl & FileUploadOperation#uploadingFilePath
+        resolveDidPressUrlTarget(ctx, scanner, chatCellDesc);
+        resolveFileUploadPathTarget(ctx, scanner);
+
         // 6. PhotoViewer video seek, videoPlayer, parentActivity, currentMessageObject & mute
         if (photoViewerDesc != null) {
             String resolvedVpDesc = null;
@@ -1989,5 +1993,78 @@ public final class PrivacyExtrasResolver {
             }
         }
         return null;
+    }
+
+    private static void resolveDidPressUrlTarget(
+            MappingContext ctx, DexScanner scanner, String chatCellDesc) {
+        if (ctx == null || scanner == null || chatCellDesc == null) return;
+        String delDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL_DELEGATE);
+        if (delDesc == null) return;
+        if (MappingContext.hasMethodNamed(scanner, delDesc, "didPressUrl")) {
+            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressUrl", "didPressUrl");
+            return;
+        }
+        String matched = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(delDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            boolean match3 = m.paramDescs.length == 3
+                    && chatCellDesc.equals(m.paramDescs[0])
+                    && "Landroid/text/style/CharacterStyle;".equals(m.paramDescs[1])
+                    && "Z".equals(m.paramDescs[2]);
+            boolean match4 = m.paramDescs.length == 4
+                    && chatCellDesc.equals(m.paramDescs[0])
+                    && "Landroid/text/style/CharacterStyle;".equals(m.paramDescs[1])
+                    && "Ljava/lang/String;".equals(m.paramDescs[2])
+                    && "Z".equals(m.paramDescs[3]);
+            if (!match3 && !match4) continue;
+            if (matched != null) return; // ambiguous
+            matched = m.name;
+        }
+        if (matched != null) {
+            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressUrl", matched);
+        }
+    }
+
+    private static void resolveFileUploadPathTarget(MappingContext ctx, DexScanner scanner) {
+        if (ctx == null || scanner == null) return;
+        String fuoDesc = ctx.resolvedDescOrRaw(ClassNames.FILE_UPLOAD_OPERATION);
+        if (fuoDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, fuoDesc, "uploadingFilePath")) {
+            ctx.addField("FileUploadOperation", "uploadingFilePath", "uploadingFilePath");
+            return;
+        }
+        String startM = ctx.methodMap.get("FileUploadOperation#start");
+        Set<String> readInStart = new LinkedHashSet<>();
+        if (startM != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    fuoDesc, startM, new String[0], fuoDesc)) {
+                if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                    readInStart.add(rf.name);
+                }
+            }
+        }
+        List<String> ctorStrs = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(fuoDesc)) {
+            if (!"<init>".equals(m.name)) continue;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    fuoDesc, m.name, m.paramDescs, fuoDesc)) {
+                if ("Ljava/lang/String;".equals(wf.typeDesc) && !ctorStrs.contains(wf.name)) {
+                    ctorStrs.add(wf.name);
+                }
+            }
+        }
+        String pathField = null;
+        if (readInStart.size() == 1) {
+            String only = readInStart.iterator().next();
+            if (ctorStrs.contains(only)) {
+                pathField = only;
+            }
+        }
+        if (pathField == null && ctorStrs.size() == 1) {
+            pathField = ctorStrs.get(0);
+        }
+        if (pathField != null) {
+            ctx.addField("FileUploadOperation", "uploadingFilePath", pathField);
+        }
     }
 }

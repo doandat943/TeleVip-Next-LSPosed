@@ -35,6 +35,7 @@ public class PrivacyShieldTest {
         s.dontShareNumberByDefault = true;
         s.blockContactSync = true;
         s.bypassEmulatorCheck = true;
+        s.stripMediaMetadata = true;
         PrivacyShieldConfig.setAccountPaused(s, 1, true);
         s.duressPinHash = PrivacyShieldConfig.hashDuressPin("9944");
 
@@ -58,12 +59,13 @@ public class PrivacyShieldTest {
         assertTrue(parsed.dontShareNumberByDefault);
         assertTrue(parsed.blockContactSync);
         assertTrue(parsed.bypassEmulatorCheck);
+        assertTrue(parsed.stripMediaMetadata);
         assertFalse(PrivacyShieldConfig.isAccountPaused(parsed, 0));
         assertTrue(PrivacyShieldConfig.isAccountPaused(parsed, 1));
         assertTrue(PrivacyShieldConfig.matchesDuressPin(parsed, "9944"));
         assertFalse(PrivacyShieldConfig.matchesDuressPin(parsed, "0000"));
-        assertEquals(17, parsed.activeGuardCount());
-        assertEquals("On (17)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals(18, parsed.activeGuardCount());
+        assertEquals("On (18)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test

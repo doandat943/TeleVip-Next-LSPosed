@@ -24,6 +24,7 @@ import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -32,6 +33,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -61,6 +63,8 @@ public final class PrivacyShieldHooks {
     private static final java.util.Map<Object, Boolean> CAMERA_TAP_UNLOCKED =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    private static final long MAX_SYNC_CLEAN_BYTES_MAIN_THREAD = 8L * 1024L * 1024L;
+
     private static final AtomicLong BLOCKED_ANALYTICS = new AtomicLong(0);
     private static final AtomicLong BLOCKED_CALL_DEBUG = new AtomicLong(0);
     private static final AtomicLong BLOCKED_SCREENSHOTS = new AtomicLong(0);
@@ -85,6 +89,7 @@ public final class PrivacyShieldHooks {
             hookContactAddPrivacy();
             hookEmulatorCheckBypass();
             hookDuressPasscode();
+            hookOutgoingMediaMetadataCleaner();
             registerInstantLockLifecycle();
         } catch (Throwable t) {
             initialized = false;
@@ -493,6 +498,68 @@ public final class PrivacyShieldHooks {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void hookOutgoingMediaMetadataCleaner() {
+        // 1. SendMessagePipeline (small media <= 8 MB immediately so preview/send uses stripped copy without main-thread ANR)
+        SendMessagePipeline.register("metadata_cleaner", SendMessagePipeline.PRIORITY_METADATA_CLEANER, ctx -> {
+            PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+            if (!cfg.enabled || !cfg.stripMediaMetadata) return;
+            try {
+                String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
+                String cleaned = stripOutgoingMediaPath(path, MAX_SYNC_CLEAN_BYTES_MAIN_THREAD);
+                if (cleaned != null) {
+                    MappedReflect.setObject(ctx.sendParams, "SendMessageParams", "path", cleaned);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
+
+        // 2. FileUploadOperation#start()V (runs on background fileUploadQueue — handles all gallery + uncompressed uploads up to 256 MB)
+        Class<?> fuoCls = ClassLoad.getClass(ClassNames.FILE_UPLOAD_OPERATION, Utils.classLoader, false);
+        if (fuoCls == null) return;
+        String startName = Obfuscate.getMethodName("FileUploadOperation", "start");
+        Method startM = ReflectHelper.findMethodExactIfExists(fuoCls, startName);
+        if (startM == null && !"start".equals(startName)) {
+            startM = ReflectHelper.findMethodExactIfExists(fuoCls, "start");
+        }
+        if (startM == null || Modifier.isStatic(startM.getModifiers())) return;
+
+        HMethod.hookMethod(startM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (param.thisObject == null) return;
+                PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                if (!cfg.enabled || !cfg.stripMediaMetadata) return;
+                try {
+                    String path = MappedReflect.getString(
+                            param.thisObject, "FileUploadOperation", "uploadingFilePath");
+                    String cleaned = stripOutgoingMediaPath(path, MediaMetadataCleaner.DEFAULT_MAX_FILE_BYTES);
+                    if (cleaned != null) {
+                        MappedReflect.setObject(
+                                param.thisObject, "FileUploadOperation", "uploadingFilePath", cleaned);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+    }
+
+    private static String stripOutgoingMediaPath(String rawPath, long maxFileBytes) {
+        if (rawPath == null || rawPath.isEmpty()) return null;
+        Context appCtx = HostApplicationContext.getApplicationContext();
+        if (appCtx == null) return null;
+        File src = new File(rawPath);
+        if (!src.isFile() || src.length() > maxFileBytes) return null;
+        File cacheDir = new File(appCtx.getCacheDir(), "televipnext_clean_media");
+        MediaMetadataCleaner.CleanResult res = MediaMetadataCleaner.cleanToCache(
+                src, cacheDir, MediaMetadataCleaner.DEFAULT_MAX_CACHE_BYTES, maxFileBytes);
+        if (res.modified && res.outputFile != null) {
+            return res.outputFile.getAbsolutePath();
+        }
+        return null;
     }
 
     private static void registerInstantLockLifecycle() {

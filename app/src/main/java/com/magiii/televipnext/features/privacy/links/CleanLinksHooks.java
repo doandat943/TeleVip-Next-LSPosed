@@ -9,6 +9,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.text.Layout;
+import android.text.Spanned;
+import android.text.style.CharacterStyle;
+import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -38,12 +42,14 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -74,7 +80,9 @@ public final class CleanLinksHooks {
 
     private static final ThreadLocal<Integer> IN_OPEN_URL_CORE = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> BYPASS_PREVIEW = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> BYPASS_MISMATCH = new ThreadLocal<>();
     private static final Map<String, Long> APPROVED_URLS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> APPROVED_MISMATCH_URLS = new ConcurrentHashMap<>();
 
     private static final ExecutorService RESOLVE_EXECUTOR =
             ModuleStorage.newTimeoutDaemonPool(4, 45L, "TeleVipNext-CleanLinks-");
@@ -92,6 +100,7 @@ public final class CleanLinksHooks {
             initialized = true;
             try {
                 installBrowserHooks();
+                installLinkMismatchHook();
                 installOutgoingHook();
                 installClipboardHook();
                 installPasteHook();
@@ -253,6 +262,307 @@ public final class CleanLinksHooks {
             }
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phishing / Mismatched Hyperlink Warning (ChatMessageCellDelegate#didPressUrl)
+    // -------------------------------------------------------------------------
+
+    private static void installLinkMismatchHook() {
+        Class<?> delCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, Utils.classLoader, false);
+        if (delCls == null) return;
+        String methodName = Obfuscate.getMethodName("ChatActivity$ChatMessageCellDelegate", "didPressUrl");
+        if (methodName == null || methodName.isEmpty()) return;
+
+        XposedCompat.hookAllMethods(delCls, methodName, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                try {
+                    if (param.args == null || param.args.length < 3 || param.thisObject == null) return;
+                    if (!(param.args[1] instanceof CharacterStyle)) return;
+                    // 3-arg: (ChatMessageCell, CharacterStyle, boolean longPress)
+                    // 4-arg (Telegraph): (ChatMessageCell, CharacterStyle, String url, boolean longPress)
+                    boolean longPress;
+                    String explicitUrl = null;
+                    if (param.args.length == 3 && param.args[2] instanceof Boolean) {
+                        longPress = (Boolean) param.args[2];
+                    } else if (param.args.length == 4 && param.args[3] instanceof Boolean) {
+                        longPress = (Boolean) param.args[3];
+                        if (param.args[2] instanceof String) {
+                            explicitUrl = (String) param.args[2];
+                        }
+                    } else {
+                        return;
+                    }
+                    if (longPress) return;
+
+                    CleanLinksConfig.State cfg = CleanLinksConfig.load();
+                    if (!cfg.enabled || !cfg.warnMismatchedLinks || Boolean.TRUE.equals(BYPASS_MISMATCH.get())) {
+                        return;
+                    }
+
+                    CharacterStyle span = (CharacterStyle) param.args[1];
+                    String targetUrl = explicitUrl;
+                    if ((targetUrl == null || targetUrl.isEmpty()) && span instanceof URLSpan) {
+                        targetUrl = ((URLSpan) span).getURL();
+                    }
+                    if (targetUrl == null || targetUrl.isEmpty()) return;
+
+                    // Ignore internal non-URL spans (@mentions, #hashtags, /botcommands) unless BiDi chars appear
+                    if (!isCheckableLinkTarget(targetUrl) && !LinkMismatchDetector.containsBidiControl(targetUrl)) {
+                        return;
+                    }
+
+                    if (consumeMismatchApprovedUrl(targetUrl)) return;
+
+                    String displayedText = extractDisplayedSpanText(param.args[0], span, targetUrl);
+                    LinkMismatchDetector.CheckResult res = LinkMismatchDetector.check(displayedText, targetUrl);
+                    if (!res.suspicious) return;
+
+                    Activity act = resolveCellActivity(param.args[0]);
+                    if (act == null || act.isFinishing() || act.isDestroyed()) return;
+
+                    final Object targetObj = param.thisObject;
+                    final Object[] savedArgs = param.args.clone();
+                    final Member targetMember = param.method;
+                    final String approvedRaw = targetUrl;
+                    final String displayOpenUrl = cfg.cleanIncomingOpen
+                            ? UrlCleaner.cleanUrlDetailed(targetUrl, cfg.unwrapRedirects).url
+                            : targetUrl;
+
+                    param.setResult(null);
+                    showLinkMismatchDialog(act, res, displayOpenUrl, () -> {
+                        reinvokeInstanceWithBypass(targetMember, targetObj, savedArgs, approvedRaw);
+                    });
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+    }
+
+    private static boolean isCheckableLinkTarget(String url) {
+        String lower = url.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://")
+                || lower.startsWith("https://")
+                || lower.startsWith("tg://")
+                || lower.startsWith("mailto:")
+                || lower.startsWith("javascript:")
+                || lower.startsWith("intent:");
+    }
+
+    private static Activity resolveCellActivity(Object cellObj) {
+        if (cellObj instanceof View) {
+            Activity act = AndroidHelpers.resolveActivityOrCurrent(((View) cellObj).getContext());
+            if (act != null) return act;
+        }
+        return Utils.getCurrentActivity();
+    }
+
+    private static String extractDisplayedSpanText(Object cellObj, CharacterStyle span, String targetUrl) {
+        if (cellObj == null) return "";
+        try {
+            com.magiii.televipnext.telegram.virtuals.ui.cells.ChatMessageCell cell =
+                    new com.magiii.televipnext.telegram.virtuals.ui.cells.ChatMessageCell(cellObj);
+            com.magiii.televipnext.telegram.virtuals.messenger.MessageObject mo = cell.getMessageObject();
+            Object rawMo = mo != null ? mo.getMessageObject() : null;
+            if (rawMo != null) {
+                for (String fieldKey : new String[]{"messageText", "caption"}) {
+                    Object csObj = MappedReflect.getObject(rawMo, "MessageObject", fieldKey);
+                    String hit = extractSpanSubstring(csObj, span);
+                    if (hit != null) return hit;
+                }
+            }
+            // Fallback: inspect direct Layout / CharSequence fields on ChatMessageCell (covers quotes, previews, translations)
+            for (Field f : cellObj.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (!Layout.class.isAssignableFrom(ft) && !CharSequence.class.isAssignableFrom(ft)) continue;
+                f.setAccessible(true);
+                Object val = f.get(cellObj);
+                if (val instanceof Layout) {
+                    String hit = extractSpanSubstring(((Layout) val).getText(), span);
+                    if (hit != null) return hit;
+                } else if (val instanceof Spanned) {
+                    String hit = extractSpanSubstring(val, span);
+                    if (hit != null) return hit;
+                }
+            }
+            // Fallback: inspect TL_messageEntityTextUrl matching targetUrl on raw messageOwner
+            if (rawMo != null) {
+                com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Message msg = mo.getMessageOwner();
+                Object rawMsg = msg != null ? msg.get_Message() : null;
+                if (rawMsg != null) {
+                    String text = MappedReflect.getString(rawMsg, "TLRPC$Message", "message");
+                    Object entsObj = MappedReflect.getObject(rawMsg, "TLRPC$Message", "entities");
+                    if (text != null && entsObj instanceof List<?>) {
+                        for (Object ent : (List<?>) entsObj) {
+                            if (ent == null) continue;
+                            if (!ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL, "TL_messageEntityTextUrl")) {
+                                continue;
+                            }
+                            String entUrl = MappedReflect.getString(ent, "TLRPC$MessageEntity", "url");
+                            if (targetUrl.equals(entUrl)) {
+                                int off = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset");
+                                int len = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length");
+                                if (off >= 0 && len > 0 && off + len <= text.length()) {
+                                    return text.substring(off, off + len);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    private static String extractSpanSubstring(Object csObj, CharacterStyle span) {
+        if (!(csObj instanceof Spanned)) return null;
+        Spanned sp = (Spanned) csObj;
+        int start = sp.getSpanStart(span);
+        int end = sp.getSpanEnd(span);
+        if (start >= 0 && end > start && end <= sp.length()) {
+            return sp.subSequence(start, end).toString();
+        }
+        return null;
+    }
+
+    private static void showLinkMismatchDialog(
+            Activity activity,
+            LinkMismatchDetector.CheckResult res,
+            String displayOpenUrl,
+            Runnable onOpenAnyway) {
+        boolean light = Theme.isLight();
+        boolean rtl = Translator.isRtl();
+        UiDesign.Palette p = UiDesign.Palette.of(light);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
+
+        String warnKey;
+        if (res.reason == LinkMismatchDetector.Reason.BIDI_OVERRIDE) {
+            warnKey = Keys.LinkMismatchWarnBidi;
+        } else if (res.reason == LinkMismatchDetector.Reason.HOMOGRAPH_OR_PUNYCODE) {
+            warnKey = Keys.LinkMismatchWarnHomograph;
+        } else {
+            warnKey = Keys.LinkMismatchWarnDomain;
+        }
+
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        TextView warnTv = new TextView(activity);
+        warnTv.setText(Translator.get(warnKey));
+        warnTv.setTextColor(Color.rgb(229, 72, 77));
+        warnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        warnTv.setTypeface(mediumTf);
+        warnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        warnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        GradientDrawable warnBg = new GradientDrawable();
+        warnBg.setCornerRadius(AndroidHelpers.dp(activity, 10));
+        warnBg.setColor(Color.argb(26, 229, 72, 77));
+        warnTv.setBackground(warnBg);
+        warnTv.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8),
+                AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wLp.bottomMargin = AndroidHelpers.dp(activity, 10);
+        body.addView(warnTv, wLp);
+
+        if (res.displayedText != null && !res.displayedText.isEmpty()) {
+            body.addView(buildLinkInfoCard(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.LinkMismatchDisplayed),
+                    res.displayedText,
+                    p.textPrimary,
+                    Color.argb(light ? 14 : 24, 128, 128, 128),
+                    false));
+        }
+
+        LinearLayout destCard = buildLinkInfoCard(
+                activity, p, mediumTf, rtl,
+                Translator.get(Keys.LinkMismatchDestination),
+                displayOpenUrl,
+                p.textPrimary,
+                p.accentSoft,
+                true);
+        LinearLayout.LayoutParams destLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        destLp.topMargin = AndroidHelpers.dp(activity, 8);
+        body.addView(destCard, destLp);
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(body, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.LinkMismatchTitle))
+                .setScrollableView(scroll)
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .setNeutralButton(Translator.get(Keys.SafeLinkPreviewCopy), () -> {
+                    AndroidHelpers.copyToClipboard(activity, displayOpenUrl);
+                    Toast.makeText(activity, Translator.get(Keys.SafeLinkPreviewCopied), Toast.LENGTH_SHORT).show();
+                })
+                .setPositiveButton(Translator.get(Keys.LinkMismatchOpenAnyway), onOpenAnyway)
+                .show();
+    }
+
+    private static LinearLayout buildLinkInfoCard(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String label,
+            String value,
+            int valueColor,
+            int bgColor,
+            boolean accentLabel) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidHelpers.dp(activity, 12));
+        bg.setColor(bgColor);
+        card.setBackground(bg);
+        card.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
+
+        TextView labelTv = new TextView(activity);
+        labelTv.setText(label);
+        labelTv.setTextColor(accentLabel ? p.accentBlue : p.textSecondary);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        labelTv.setTypeface(mediumTf);
+        labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        card.addView(labelTv);
+
+        TextView valTv = new TextView(activity);
+        valTv.setText(value);
+        valTv.setTextColor(valueColor);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        valTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        valTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vLp.topMargin = AndroidHelpers.dp(activity, 4);
+        card.addView(valTv, vLp);
+        return card;
+    }
+
+    private static void reinvokeInstanceWithBypass(
+            Member member, Object target, Object[] args, String approvedUrl) {
+        if (!(member instanceof Method) || target == null) return;
+        Method method = (Method) member;
+        method.setAccessible(true);
+        markMismatchApprovedUrl(approvedUrl);
+        BYPASS_MISMATCH.set(Boolean.TRUE);
+        try {
+            method.invoke(target, args);
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            BYPASS_MISMATCH.remove();
         }
     }
 
@@ -728,28 +1038,44 @@ public final class CleanLinksHooks {
     }
 
     private static void markApprovedUrl(String url) {
-        if (url == null || url.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        pruneExpiredApprovals(now);
-        APPROVED_URLS.put(url, now + APPROVED_URL_TTL_MS);
+        markApproval(APPROVED_URLS, url);
     }
 
     private static boolean consumeApprovedUrl(String url) {
+        return consumeApproval(APPROVED_URLS, url);
+    }
+
+    private static void markMismatchApprovedUrl(String url) {
+        markApproval(APPROVED_MISMATCH_URLS, url);
+    }
+
+    private static boolean consumeMismatchApprovedUrl(String url) {
+        return consumeApproval(APPROVED_MISMATCH_URLS, url);
+    }
+
+    private static void markApproval(Map<String, Long> map, String url) {
+        if (url == null || url.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        pruneExpiredApprovals(map, now);
+        map.put(url, now + APPROVED_URL_TTL_MS);
+    }
+
+    private static boolean consumeApproval(Map<String, Long> map, String url) {
         if (url == null || url.isEmpty()) return false;
         long now = System.currentTimeMillis();
-        Long exp = APPROVED_URLS.get(url);
+        Long exp = map.get(url);
         if (exp == null) return false;
         if (exp >= now) {
-            // Keep alive briefly for async Instant View callback re-entering openUrlCore
+            // Keep alive briefly for async callbacks re-entering the hook
             return true;
         }
-        APPROVED_URLS.remove(url);
+        map.remove(url);
         return false;
     }
 
-    private static void pruneExpiredApprovals(long now) {
-        if (APPROVED_URLS.size() < 16) return;
-        Iterator<Map.Entry<String, Long>> it = APPROVED_URLS.entrySet().iterator();
+    private static void pruneExpiredApprovals(Map<String, Long> map, long now) {
+        if (map.size() < 16) return;
+        Iterator<Map.Entry<String, Long>> it = map.entrySet().iterator();
         while (it.hasNext()) {
             if (it.next().getValue() < now) {
                 it.remove();

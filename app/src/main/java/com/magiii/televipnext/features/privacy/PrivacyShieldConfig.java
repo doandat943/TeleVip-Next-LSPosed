@@ -53,6 +53,7 @@ public final class PrivacyShieldConfig {
         public boolean dontShareNumberByDefault = false;
         public boolean blockContactSync = false;
         public boolean bypassEmulatorCheck = false;
+        public boolean stripMediaMetadata = false;
         public int pausedAccountMask = 0;
         public String duressPinHash = "";
 
@@ -75,6 +76,7 @@ public final class PrivacyShieldConfig {
             c.dontShareNumberByDefault = this.dontShareNumberByDefault;
             c.blockContactSync = this.blockContactSync;
             c.bypassEmulatorCheck = this.bypassEmulatorCheck;
+            c.stripMediaMetadata = this.stripMediaMetadata;
             c.pausedAccountMask = this.pausedAccountMask & 0x0F;
             c.duressPinHash = this.duressPinHash != null ? this.duressPinHash : "";
             return c;
@@ -98,6 +100,7 @@ public final class PrivacyShieldConfig {
             if (dontShareNumberByDefault) n++;
             if (blockContactSync) n++;
             if (bypassEmulatorCheck) n++;
+            if (stripMediaMetadata) n++;
             if ((pausedAccountMask & 0x0F) != 0) n++;
             if (duressPinHash != null && !duressPinHash.isEmpty()) n++;
             return n;
@@ -222,6 +225,7 @@ public final class PrivacyShieldConfig {
         o.addProperty("dontShareNumberByDefault", s.dontShareNumberByDefault);
         o.addProperty("blockContactSync", s.blockContactSync);
         o.addProperty("bypassEmulatorCheck", s.bypassEmulatorCheck);
+        o.addProperty("stripMediaMetadata", s.stripMediaMetadata);
         o.addProperty("pausedAccountMask", s.pausedAccountMask & 0x0F);
         o.addProperty("duressPinHash", s.duressPinHash != null ? s.duressPinHash : "");
         return o.toString();
@@ -249,6 +253,7 @@ public final class PrivacyShieldConfig {
         s.dontShareNumberByDefault = JsonConfigStore.optBool(o, "dontShareNumberByDefault", false);
         s.blockContactSync = JsonConfigStore.optBool(o, "blockContactSync", false);
         s.bypassEmulatorCheck = JsonConfigStore.optBool(o, "bypassEmulatorCheck", false);
+        s.stripMediaMetadata = JsonConfigStore.optBool(o, "stripMediaMetadata", false);
         s.pausedAccountMask = JsonConfigStore.optInt(o, "pausedAccountMask", 0) & 0x0F;
         s.duressPinHash = JsonConfigStore.optString(o, "duressPinHash", "");
         return s;

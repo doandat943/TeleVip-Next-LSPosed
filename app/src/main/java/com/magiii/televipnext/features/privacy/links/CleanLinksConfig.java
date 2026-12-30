@@ -29,7 +29,7 @@ public final class CleanLinksConfig {
             .mirrorEnabled(s -> s.enabled)
             .build();
 
-    public static final int TOTAL_FEATURES = 8;
+    public static final int TOTAL_FEATURES = 9;
 
     public static final class State {
         public boolean enabled = false;
@@ -37,6 +37,7 @@ public final class CleanLinksConfig {
         public boolean cleanOutgoingSend = true;
         public boolean cleanClipboardCopy = false;
         public boolean safeLinkPreview = true;
+        public boolean warnMismatchedLinks = true;
         public boolean unwrapRedirects = true;
         public boolean cleanOnPaste = false;
         public boolean noTelegramAutoSignIn = false;
@@ -50,6 +51,7 @@ public final class CleanLinksConfig {
             s.cleanOutgoingSend = this.cleanOutgoingSend;
             s.cleanClipboardCopy = this.cleanClipboardCopy;
             s.safeLinkPreview = this.safeLinkPreview;
+            s.warnMismatchedLinks = this.warnMismatchedLinks;
             s.unwrapRedirects = this.unwrapRedirects;
             s.cleanOnPaste = this.cleanOnPaste;
             s.noTelegramAutoSignIn = this.noTelegramAutoSignIn;
@@ -65,6 +67,7 @@ public final class CleanLinksConfig {
             if (cleanOutgoingSend) n++;
             if (cleanClipboardCopy) n++;
             if (safeLinkPreview) n++;
+            if (warnMismatchedLinks) n++;
             if (unwrapRedirects) n++;
             if (cleanOnPaste) n++;
             if (noTelegramAutoSignIn) n++;

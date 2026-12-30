@@ -57,6 +57,8 @@ public final class CleanLinksSheet {
             UiOptionSpec.of("NoAutoSignIn", Keys.CleanLinksNoAutoSignIn, Keys.CleanLinksNoAutoSignInDesc);
     private static final UiOptionSpec OPT_SAFE_PREVIEW =
             UiOptionSpec.of("SafePreview", Keys.CleanLinksSafePreview, Keys.CleanLinksSafePreviewDesc);
+    private static final UiOptionSpec OPT_WARN_MISMATCHED =
+            UiOptionSpec.of("WarnMismatched", Keys.CleanLinksWarnMismatched, Keys.CleanLinksWarnMismatchedDesc);
     private static final UiOptionSpec OPT_FIX_PREVIEWS =
             UiOptionSpec.of("FixPreviews", Keys.CleanLinksFixPreviews, Keys.CleanLinksFixPreviewsDesc);
     private static final UiOptionSpec OPT_PREVIEW_RULES =
@@ -66,7 +68,7 @@ public final class CleanLinksSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.CleanLinks, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
-            .keywords("clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy clearurls browser login fixupx fxtwitter kkinstagram vxtiktok rxddit")
+            .keywords("clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy clearurls browser login phishing mismatch spoof bidi punycode homograph fixupx fxtwitter kkinstagram vxtiktok rxddit")
             .options(
                     OPT_INCOMING,
                     OPT_OUTGOING,
@@ -75,6 +77,7 @@ public final class CleanLinksSheet {
                     OPT_PASTE,
                     OPT_NO_AUTO_SIGN_IN,
                     OPT_SAFE_PREVIEW,
+                    OPT_WARN_MISMATCHED,
                     OPT_FIX_PREVIEWS,
                     OPT_PREVIEW_RULES,
                     OPT_CLEAR_URLS)
@@ -155,6 +158,9 @@ public final class CleanLinksSheet {
                     persistAndRefresh);
             ui.toggle(previewsCard, OPT_SAFE_PREVIEW,
                     () -> state.safeLinkPreview, v -> { if (v) ensureMasterEnabled.run(); state.safeLinkPreview = v; },
+                    persistAndRefresh);
+            ui.toggle(previewsCard, OPT_WARN_MISMATCHED,
+                    () -> state.warnMismatchedLinks, v -> { if (v) ensureMasterEnabled.run(); state.warnMismatchedLinks = v; },
                     persistAndRefresh);
             ui.toggle(previewsCard, OPT_FIX_PREVIEWS,
                     () -> state.fixLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.fixLinkPreviews = v; },

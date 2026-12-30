@@ -153,14 +153,15 @@ public class CleanLinksTest {
         CleanLinksConfig.State st = new CleanLinksConfig.State();
         assertEquals("Off", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.enabled = true;
-        assertEquals("On (4/8)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (5/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.cleanClipboardCopy = true;
-        assertEquals("On (5/8)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (6/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
 
         CleanLinksConfig.State roundTrip = CleanLinksConfig.parse(CleanLinksConfig.serialize(st));
         assertTrue(roundTrip.enabled);
         assertTrue(roundTrip.cleanClipboardCopy);
         assertTrue(roundTrip.safeLinkPreview);
+        assertTrue(roundTrip.warnMismatchedLinks);
         assertTrue(roundTrip.unwrapRedirects);
     }
 

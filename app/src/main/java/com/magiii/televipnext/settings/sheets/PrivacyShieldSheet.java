@@ -60,6 +60,8 @@ public final class PrivacyShieldSheet {
             UiOptionSpec.of("DontShareNumber", Keys.PrivacyShieldDontShareNumber, Keys.PrivacyShieldDontShareNumberDesc);
     private static final UiOptionSpec OPT_BLOCK_CONTACT_SYNC =
             UiOptionSpec.of("BlockContactSync", Keys.PrivacyShieldBlockContactSync, Keys.PrivacyShieldBlockContactSyncDesc);
+    private static final UiOptionSpec OPT_STRIP_METADATA =
+            UiOptionSpec.of("StripMediaMetadata", Keys.PrivacyShieldStripMetadata, Keys.PrivacyShieldStripMetadataDesc);
     private static final UiOptionSpec OPT_DISABLE_DRAFT_PREVIEWS =
             UiOptionSpec.of("DisableDraftPreviews", Keys.PrivacyShieldDisableDraftPreviews, Keys.PrivacyShieldDisableDraftPreviewsDesc);
     private static final UiOptionSpec OPT_KEEP_DRAFTS_LOCAL =
@@ -79,7 +81,7 @@ public final class PrivacyShieldSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.PrivacyShield, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
-            .keywords("privacy shield analytics log screenshot draft local search secret chat location lock passcode receive only camera gallery rear lens contacts sync import emulator duress pin power off account")
+            .keywords("privacy shield analytics log screenshot draft local search secret chat location lock passcode receive only camera gallery rear lens contacts sync import emulator duress pin power off account exif gps metadata xmp mp4 heic webp png jpeg strip")
             .options(
                     OPT_DISABLE_ANALYTICS,
                     OPT_DISABLE_CALL_DEBUG,
@@ -91,6 +93,7 @@ public final class PrivacyShieldSheet {
                     OPT_CAMERA_REAR_LENS,
                     OPT_DONT_SHARE_NUMBER,
                     OPT_BLOCK_CONTACT_SYNC,
+                    OPT_STRIP_METADATA,
                     OPT_DISABLE_DRAFT_PREVIEWS,
                     OPT_KEEP_DRAFTS_LOCAL,
                     OPT_LOCAL_ONLY_SEARCH,
@@ -203,6 +206,8 @@ public final class PrivacyShieldSheet {
                     () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh);
             ui.toggle(cameraCard, OPT_BLOCK_CONTACT_SYNC,
                     () -> state.blockContactSync, v -> { if (v) ensureMasterEnabled.run(); state.blockContactSync = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_STRIP_METADATA,
+                    () -> state.stripMediaMetadata, v -> { if (v) ensureMasterEnabled.run(); state.stripMediaMetadata = v; }, persistAndRefresh);
             tc.pages[0].addView(cameraCard, UiSheetComponents.topMarginLp(activity, 12));
 
             LinearLayout draftsCard = ui.card();

@@ -2283,6 +2283,17 @@ public class Keys {
     public static final String AiNoMatchingModels = "AiNoMatchingModels";
     public static final String ChatComposerCropFailedToast = "ChatComposerCropFailedToast";
     public static final String CleanLinksClearUrlsResetConfirm = "CleanLinksClearUrlsResetConfirm";
+    public static final String CleanLinksWarnMismatched = "CleanLinksWarnMismatched";
+    public static final String CleanLinksWarnMismatchedDesc = "CleanLinksWarnMismatchedDesc";
+    public static final String LinkMismatchTitle = "LinkMismatchTitle";
+    public static final String LinkMismatchDisplayed = "LinkMismatchDisplayed";
+    public static final String LinkMismatchDestination = "LinkMismatchDestination";
+    public static final String LinkMismatchWarnDomain = "LinkMismatchWarnDomain";
+    public static final String LinkMismatchWarnBidi = "LinkMismatchWarnBidi";
+    public static final String LinkMismatchWarnHomograph = "LinkMismatchWarnHomograph";
+    public static final String LinkMismatchOpenAnyway = "LinkMismatchOpenAnyway";
+    public static final String PrivacyShieldStripMetadata = "PrivacyShieldStripMetadata";
+    public static final String PrivacyShieldStripMetadataDesc = "PrivacyShieldStripMetadataDesc";
     public static final String CommonConfirm = "CommonConfirm";
     public static final String ComposeTranslateFailedToast = "ComposeTranslateFailedToast";
     public static final String CustomFontImportingToast = "CustomFontImportingToast";
