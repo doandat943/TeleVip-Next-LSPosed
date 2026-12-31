@@ -2514,4 +2514,32 @@ public class Keys {
     public static final String TranslatorInstantViewDesc = "TranslatorInstantViewDesc";
     public static final String TranslatorBotGreeting = "TranslatorBotGreeting";
     public static final String TranslatorBotGreetingDesc = "TranslatorBotGreetingDesc";
+
+    // Chat Gestures (Double-Tap, Swipe, Floating Side Button)
+    public static final String ChatScreenGesturesSection = "ChatScreenGesturesSection";
+    public static final String ChatGestureDoubleTap = "ChatGestureDoubleTap";
+    public static final String ChatGestureDoubleTapDesc = "ChatGestureDoubleTapDesc";
+    public static final String ChatGestureSwipe = "ChatGestureSwipe";
+    public static final String ChatGestureSwipeDesc = "ChatGestureSwipeDesc";
+    public static final String ChatGestureSideButton = "ChatGestureSideButton";
+    public static final String ChatGestureSideButtonDesc = "ChatGestureSideButtonDesc";
+    public static final String ChatGestureDefaultReaction = "ChatGestureDefaultReaction";
+    public static final String ChatGestureDefaultReply = "ChatGestureDefaultReply";
+    public static final String ChatGestureDefaultOff = "ChatGestureDefaultOff";
+    public static final String ChatGestureActionDefault = "ChatGestureActionDefault";
+    public static final String ChatGestureActionNone = "ChatGestureActionNone";
+    public static final String ChatGestureActionReply = "ChatGestureActionReply";
+    public static final String ChatGestureActionTranslate = "ChatGestureActionTranslate";
+    public static final String ChatGestureActionForward = "ChatGestureActionForward";
+    public static final String ChatGestureActionForwardNoQuote = "ChatGestureActionForwardNoQuote";
+    public static final String ChatGestureActionCopy = "ChatGestureActionCopy";
+    public static final String ChatGestureActionSave = "ChatGestureActionSave";
+    public static final String ChatGestureActionBookmark = "ChatGestureActionBookmark";
+    public static final String ChatGestureActionDetails = "ChatGestureActionDetails";
+    public static final String ChatGestureActionEdit = "ChatGestureActionEdit";
+    public static final String ChatGestureActionDelete = "ChatGestureActionDelete";
+    public static final String ChatGestureActionAi = "ChatGestureActionAi";
+    public static final String ChatGestureActionPicker = "ChatGestureActionPicker";
+    public static final String ChatGesturePickerTitle = "ChatGesturePickerTitle";
+    public static final String ChatGestureEditUnavailable = "ChatGestureEditUnavailable";
 }

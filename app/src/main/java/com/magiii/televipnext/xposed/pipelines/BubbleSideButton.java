@@ -21,6 +21,7 @@ public final class BubbleSideButton {
 
     public static final int PRIORITY_TRANSLATE = 10;
     public static final int PRIORITY_FILTER_REHIDE = 20;
+    public static final int PRIORITY_CUSTOM_ACTION = 30;
 
     public static final int POSITION_FLAG_LEFT = 1;
     public static final int POSITION_FLAG_RIGHT = 2;

@@ -1154,7 +1154,7 @@ public final class TranslatorHooks {
                 && AiModelUtil.isLocalUrl(st.deeplCustomUrl);
     }
 
-    static State preparePrivacySafeState(int account, long dialogId, State st) {
+    public static State preparePrivacySafeState(int account, long dialogId, State st) {
         if (st == null) return null;
         if (dialogId == 0L) {
             AiConfig.State aiCfg = AiConfig.getState();
@@ -2162,7 +2162,7 @@ public final class TranslatorHooks {
         return null;
     }
 
-    static int extractMessageAccount(Object rawMsgObj) {
+    public static int extractMessageAccount(Object rawMsgObj) {
         int account = MappedReflect.getInt(rawMsgObj, "MessageObject", "currentAccount", -1);
         if (account < 0 || account >= 16) {
             try {
@@ -2201,7 +2201,7 @@ public final class TranslatorHooks {
         return isMessageInlineTranslatedByKey(extractMessageKey(rawMsgObj), rawMsgObj);
     }
 
-    static boolean isMessageInlineTranslatedByKey(String key, Object rawMsgObj) {
+    public static boolean isMessageInlineTranslatedByKey(String key, Object rawMsgObj) {
         if (key == null) return false;
         if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key)) {
             InlineTranslationEntry entry = INLINE_TRANSLATION_CACHE.get(key);

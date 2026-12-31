@@ -989,17 +989,22 @@ public final class MessageMenuHubHooks {
     }
 
     public static void executeNativeOption(MessageMenuContext ctx, int optionId) {
-        if (ctx == null || ctx.chatFrag == null || ctx.rawMsgObj == null) return;
+        if (ctx == null) return;
+        executeNativeOption(ctx.chatFrag, ctx.rawMsgObj, optionId);
+    }
+
+    public static void executeNativeOption(Object chatFrag, Object rawMsgObj, int optionId) {
+        if (chatFrag == null || rawMsgObj == null) return;
         try {
             String selField = Obfuscate.getFieldName("ChatActivity", "selectedObject");
             if (selField != null && !selField.isEmpty()) {
-                ReflectHelper.setObjectField(ctx.chatFrag, selField, ctx.rawMsgObj);
+                ReflectHelper.setObjectField(chatFrag, selField, rawMsgObj);
             }
             String procMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-            Method m = ReflectHelper.findMethodInHierarchy(ctx.chatFrag.getClass(), procMethod, int.class);
+            Method m = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), procMethod, int.class);
             if (m != null) {
                 m.setAccessible(true);
-                m.invoke(ctx.chatFrag, optionId);
+                m.invoke(chatFrag, optionId);
             }
         } catch (Throwable t) {
             Logger.e(t);

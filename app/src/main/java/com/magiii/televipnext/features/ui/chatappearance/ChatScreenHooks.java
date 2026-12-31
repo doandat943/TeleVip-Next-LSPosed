@@ -1,19 +1,30 @@
 package com.magiii.televipnext.features.ui.chatappearance;
 
+import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig.ChatGestureAction;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
+import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -21,18 +32,25 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runtime hooks for Chat Screen &amp; Declutter:
  * greeting stickers, channel share/bar buttons, Send-As button,
- * reactions visibility &amp; effects, double-tap reaction disable,
- * and sticker timestamp/scale/cache protection.
+ * chat gestures (double-tap, swipe, floating side button),
+ * reactions visibility &amp; effects, and sticker timestamp/scale/cache protection.
  */
 public final class ChatScreenHooks {
 
@@ -41,7 +59,9 @@ public final class ChatScreenHooks {
     private static volatile boolean listenerRegistered = false;
     private static volatile boolean shareButtonHooked = false;
     private static volatile boolean reactionsHideHooked = false;
-    private static volatile boolean doubleTapHooked = false;
+    private static volatile boolean chatListGesturesHooked = false;
+    private static volatile boolean showFieldPanelHooked = false;
+    private static volatile boolean sideButtonRegistered = false;
     private static volatile boolean reactionEffectsHooked = false;
     private static volatile boolean sendAsHooked = false;
     private static volatile boolean greetingHooked = false;
@@ -52,6 +72,18 @@ public final class ChatScreenHooks {
     private static volatile boolean stickerDeleteHooked = false;
     private static final Set<Class<?>> HOOKED_DOUBLE_TAP_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Set<Class<?>> HOOKED_GESTURE_DETECTOR_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final Set<Class<?>> HOOKED_SWIPE_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, WeakReference<Object>> LISTENER_TO_CHAT =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, WeakReference<Object>> CHAT_LIST_TO_CHAT =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<int[]> SWIPE_TOUCH_DEPTH =
+            ThreadLocal.withInitial(() -> new int[]{0});
+    private static final ThreadLocal<int[]> DOUBLE_TAP_GESTURE_DEPTH =
+            ThreadLocal.withInitial(() -> new int[]{0});
     private static final ConcurrentHashMap<Class<?>, ImageReceiverAccess> IR_ACCESS_CACHE =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> CELL_GET_MSG_OBJ_CACHE =
@@ -129,6 +161,9 @@ public final class ChatScreenHooks {
 
     private static void syncHooksForCurrentConfig() {
         ChatScreenConfig.State cfg = ChatScreenConfig.load();
+        if (sideButtonRegistered) {
+            invalidateLiveCellsForSideButton();
+        }
         if (cfg == null || !cfg.enabled) return;
         synchronized (ChatScreenHooks.class) {
             try {
@@ -140,9 +175,27 @@ public final class ChatScreenHooks {
                     reactionsHideHooked = true;
                     hookReactionsVisibilityDeclutter();
                 }
-                if (cfg.disableDoubleTapReaction && !doubleTapHooked) {
-                    doubleTapHooked = true;
-                    hookDoubleTapReactionGuard();
+                boolean anyGestureActive = shouldHookDoubleTap(cfg)
+                        || shouldHookSwipe(cfg)
+                        || shouldRegisterSideButton(cfg);
+                if (anyGestureActive) {
+                    if (!chatListGesturesHooked) {
+                        chatListGesturesHooked = true;
+                        hookChatListGestures();
+                    }
+                    Object liveChat = ActiveChatTracker.getActiveChatFragment();
+                    if (liveChat != null) {
+                        attachConcreteChatListGestures(liveChat, cfg);
+                    }
+                }
+                if (shouldHookSwipe(cfg) && !showFieldPanelHooked) {
+                    showFieldPanelHooked = true;
+                    hookSwipeShowFieldPanel();
+                }
+                if (shouldRegisterSideButton(cfg) && !sideButtonRegistered) {
+                    sideButtonRegistered = true;
+                    registerCustomSideButton();
+                    invalidateLiveCellsForSideButton();
                 }
                 if (cfg.turnOffReactionEffects && !reactionEffectsHooked) {
                     reactionEffectsHooked = true;
@@ -279,53 +332,479 @@ public final class ChatScreenHooks {
         }
     }
 
-    private static void hookDoubleTapReactionGuard() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
+    static boolean shouldHookDoubleTap(ChatScreenConfig.State cfg) {
+        return cfg != null && cfg.enabled
+                && cfg.effectiveDoubleTapAction() != ChatGestureAction.DEFAULT;
+    }
 
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewM = ReflectHelper.findMethodInHierarchy(
-                chatCls, createViewName, android.content.Context.class);
-        if (createViewM == null && !"createView".equals(createViewName)) {
-            createViewM = ReflectHelper.findMethodInHierarchy(
-                    chatCls, "createView", android.content.Context.class);
+    static boolean shouldHookSwipe(ChatScreenConfig.State cfg) {
+        return cfg != null && cfg.enabled
+                && cfg.effectiveSwipeAction() != ChatGestureAction.DEFAULT;
+    }
+
+    static boolean shouldRegisterSideButton(ChatScreenConfig.State cfg) {
+        return cfg != null && cfg.enabled
+                && cfg.effectiveSideButtonAction() != ChatGestureAction.DEFAULT;
+    }
+
+    static void enterSwipeTouchScope() {
+        SWIPE_TOUCH_DEPTH.get()[0]++;
+    }
+
+    static void exitSwipeTouchScope() {
+        int[] depth = SWIPE_TOUCH_DEPTH.get();
+        if (depth[0] > 1) {
+            depth[0]--;
+        } else {
+            SWIPE_TOUCH_DEPTH.remove();
         }
-        if (createViewM == null) return;
+    }
 
-        HMethod.hookMethod(createViewM, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                if (!cfg.enabled || !cfg.disableDoubleTapReaction || param.thisObject == null) return;
-                attachConcreteDoubleTapGuard(param.thisObject);
+    static boolean isSwipeTouchScopeActive() {
+        return SWIPE_TOUCH_DEPTH.get()[0] > 0;
+    }
+
+    static void runInSwipeTouchScope(Runnable action) {
+        if (action == null) return;
+        enterSwipeTouchScope();
+        try {
+            action.run();
+        } finally {
+            exitSwipeTouchScope();
+        }
+    }
+
+    static boolean shouldInterceptSwipeShowFieldPanel(boolean swipeTouchActive, Object[] args) {
+        return swipeTouchActive
+                && args != null
+                && args.length >= 8
+                && Boolean.TRUE.equals(args[0])
+                && args[1] != null;
+    }
+
+    static Method findProcessTouchEventMethod(Class<?> chatListViewCls) {
+        if (chatListViewCls == null || chatListViewCls.isInterface()
+                || Modifier.isAbstract(chatListViewCls.getModifiers())) {
+            return null;
+        }
+        Method named = null;
+        Method single = null;
+        int count = 0;
+        for (Method m : chatListViewCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
+            if (m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length != 1 || pt[0] != MotionEvent.class) continue;
+            if ("processTouchEvent".equals(m.getName())) {
+                named = m;
             }
+            single = m;
+            count++;
+        }
+        if (named != null) return named;
+        return count == 1 ? single : null;
+    }
+
+    static void enterDoubleTapGestureScope() {
+        DOUBLE_TAP_GESTURE_DEPTH.get()[0]++;
+    }
+
+    static void exitDoubleTapGestureScope() {
+        int[] depth = DOUBLE_TAP_GESTURE_DEPTH.get();
+        if (depth[0] > 1) {
+            depth[0]--;
+        } else {
+            DOUBLE_TAP_GESTURE_DEPTH.remove();
+        }
+    }
+
+    static boolean isDoubleTapGestureScopeActive() {
+        return DOUBLE_TAP_GESTURE_DEPTH.get()[0] > 0;
+    }
+
+    static void runInDoubleTapGestureScope(Runnable action) {
+        if (action == null) return;
+        enterDoubleTapGestureScope();
+        try {
+            action.run();
+        } finally {
+            exitDoubleTapGestureScope();
+        }
+    }
+
+    static View findViewArg(Object[] args) {
+        if (args == null) return null;
+        for (Object arg : args) {
+            if (arg instanceof View) return (View) arg;
+        }
+        return null;
+    }
+
+    private static void hookChatListGestures() {
+        ActiveChatTracker.registerCreateViewAnyListener((chatFrag, account, dialogId) -> {
+            ChatScreenConfig.State cfg = ChatScreenConfig.load();
+            if (chatFrag == null) return;
+            if (!shouldHookDoubleTap(cfg) && !shouldHookSwipe(cfg) && !shouldRegisterSideButton(cfg)) {
+                return;
+            }
+            attachConcreteChatListGestures(chatFrag, cfg);
         });
     }
 
-    private static void attachConcreteDoubleTapGuard(Object chatActivity) {
+    private static void attachConcreteChatListGestures(Object chatActivity, ChatScreenConfig.State cfg) {
         try {
             Object lvObj = MappedReflect.getObject(chatActivity, "ChatActivity", "chatListView");
             if (lvObj == null) return;
-            for (Class<?> c = lvObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                    f.setAccessible(true);
-                    Object candidate = f.get(lvObj);
-                    if (candidate == null || candidate instanceof View) continue;
-                    hookConcreteDoubleTapListenerClass(candidate.getClass());
+            if (lvObj instanceof View) {
+                CHAT_LIST_TO_CHAT.put((View) lvObj, new WeakReference<>(chatActivity));
+            }
+            if (shouldHookSwipe(cfg)) {
+                hookConcreteSwipeMethod(lvObj.getClass());
+            }
+            if (shouldHookDoubleTap(cfg)) {
+                boolean needsGestureScope = false;
+                for (Class<?> c = lvObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                        f.setAccessible(true);
+                        Object candidate = f.get(lvObj);
+                        if (candidate == null || candidate instanceof View) continue;
+                        DoubleTapMethods methods = findDoubleTapMethods(candidate.getClass());
+                        if (methods != null) {
+                            LISTENER_TO_CHAT.put(candidate, new WeakReference<>(chatActivity));
+                            hookConcreteDoubleTapListenerClass(candidate.getClass(), methods);
+                            if (methods.requiresGestureScope()) {
+                                needsGestureScope = true;
+                            }
+                        }
+                    }
+                }
+                if (needsGestureScope) {
+                    attachGestureDetectorDoubleTapScopeHooks(lvObj);
                 }
             }
         } catch (Throwable ignored) {}
     }
 
+    private static boolean isTraversableAppClass(Class<?> cls) {
+        if (cls == null || cls.isPrimitive() || cls.isArray() || cls.isEnum() || cls.isAnnotation()) {
+            return false;
+        }
+        String name = cls.getName();
+        return !(name.startsWith("java.")
+                || name.startsWith("javax.")
+                || name.startsWith("kotlin.")
+                || name.startsWith("kotlinx.")
+                || name.startsWith("android.")
+                || name.startsWith("androidx.")
+                || name.startsWith("dalvik.")
+                || name.startsWith("sun.")
+                || name.startsWith("libcore."));
+    }
+
+    static Set<Class<?>> findDoubleTapGestureListenerClasses(Object root) {
+        if (root == null) return Collections.emptySet();
+        final int maxDepth = 3;
+        final int maxVisited = 256;
+        Set<Class<?>> found = new LinkedHashSet<>();
+        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        ArrayDeque<Object[]> queue = new ArrayDeque<>();
+        queue.add(new Object[]{root, 0});
+        while (!queue.isEmpty() && visited.size() < maxVisited) {
+            Object[] node = queue.poll();
+            Object current = node[0];
+            int depth = (Integer) node[1];
+            if (current == null || !visited.add(current)) continue;
+
+            if (current instanceof GestureDetector.OnDoubleTapListener
+                    && current.getClass() != GestureDetector.SimpleOnGestureListener.class) {
+                found.add(current.getClass());
+                continue;
+            }
+            if (current instanceof GestureDetector) {
+                if (depth < maxDepth) {
+                    for (String fn : new String[]{"mListener", "mDoubleTapListener"}) {
+                        try {
+                            Field gf = ReflectHelper.findFieldIfExists(GestureDetector.class, fn);
+                            if (gf != null) {
+                                gf.setAccessible(true);
+                                Object gl = gf.get(current);
+                                if (gl != null) {
+                                    queue.add(new Object[]{gl, depth + 1});
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                continue;
+            }
+            if (depth >= maxDepth) continue;
+            if (current instanceof List<?>) {
+                for (Object item : (List<?>) current) {
+                    if (item != null && !(item instanceof View)) {
+                        queue.add(new Object[]{item, depth + 1});
+                    }
+                }
+                continue;
+            }
+            for (Class<?> c = current.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                if (depth == 0 && "android.view.ViewGroup".equals(c.getName())) {
+                    break;
+                }
+                if (depth > 0 && !isTraversableAppClass(c)) {
+                    break;
+                }
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || f.getType().isPrimitive()) {
+                        continue;
+                    }
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(current);
+                        if (val == null || val instanceof View || val instanceof Context
+                                || val instanceof Resources || val instanceof String
+                                || val instanceof Class<?> || val.getClass().isArray()) {
+                            continue;
+                        }
+                        if (val instanceof GestureDetector.OnDoubleTapListener
+                                || val instanceof GestureDetector
+                                || (depth == 0 && val instanceof List<?>)
+                                || isTraversableAppClass(val.getClass())) {
+                            queue.add(new Object[]{val, depth + 1});
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void attachGestureDetectorDoubleTapScopeHooks(Object lvObj) {
+        for (Class<?> listenerCls : findDoubleTapGestureListenerClasses(lvObj)) {
+            hookGestureOnDoubleTapMethod(listenerCls);
+        }
+    }
+
+    private static void hookGestureOnDoubleTapMethod(Class<?> listenerCls) {
+        if (listenerCls == null || !HOOKED_GESTURE_DETECTOR_CLASSES.add(listenerCls)) return;
+        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, "onDoubleTap", MotionEvent.class);
+        if (m == null || Modifier.isAbstract(m.getModifiers())
+                || m.getDeclaringClass() == GestureDetector.SimpleOnGestureListener.class) {
+            return;
+        }
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                enterDoubleTapGestureScope();
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                exitDoubleTapGestureScope();
+            }
+        });
+    }
+
+    private static void hookConcreteSwipeMethod(Class<?> chatListViewCls) {
+        Method swipeM = findProcessTouchEventMethod(chatListViewCls);
+        if (swipeM == null) return;
+        if (!HOOKED_SWIPE_CLASSES.add(chatListViewCls)) return;
+        HMethod.hookMethod(swipeM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                enterSwipeTouchScope();
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                exitSwipeTouchScope();
+            }
+        });
+    }
+
+    private static void hookSwipeShowFieldPanel() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        String showPanelName = Obfuscate.getMethodName("ChatActivity", "showFieldPanel");
+        if (showPanelName == null || showPanelName.isEmpty()) return;
+        XposedCompat.hookAllMethods(chatCls, showPanelName, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isSwipeTouchScopeActive() || param.thisObject == null) return;
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!cfg.enabled) return;
+                ChatGestureAction swipe = cfg.effectiveSwipeAction();
+                if (swipe == ChatGestureAction.DEFAULT) return;
+                if (!shouldInterceptSwipeShowFieldPanel(true, param.args)) return;
+                Object rawMsgObj = param.args[1];
+                if (ChatGestureActionDispatcher.isServiceMessage(rawMsgObj)) return;
+                param.setResult(null);
+                if (swipe == ChatGestureAction.NONE) return;
+                final WeakReference<Object> chatRef = new WeakReference<>(param.thisObject);
+                final WeakReference<Object> msgRef = new WeakReference<>(rawMsgObj);
+                MainThread.post(() -> {
+                    Object cf = chatRef.get();
+                    Object mo = msgRef.get();
+                    if (cf != null && mo != null) {
+                        ChatGestureActionDispatcher.dispatch(swipe, cf, null, mo);
+                    }
+                });
+            }
+        });
+    }
+
+    private static void registerCustomSideButton() {
+        MessageBubblePipeline.registerSideButton(new BubbleSideButton.Action() {
+            @Override
+            public String getId() {
+                return ChatGestureActionDispatcher.SIDE_BUTTON_ID;
+            }
+
+            @Override
+            public int getPriority() {
+                return BubbleSideButton.PRIORITY_CUSTOM_ACTION;
+            }
+
+            @Override
+            public boolean isGloballyEnabled() {
+                return shouldRegisterSideButton(ChatScreenConfig.load());
+            }
+
+            @Override
+            public BubbleSideButton.ButtonState evaluate(View cell, Object rawMsgObj) {
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!shouldRegisterSideButton(cfg)) return null;
+                return ChatGestureActionDispatcher.evaluateSideButton(
+                        cfg.effectiveSideButtonAction(), cell, rawMsgObj, resolveChatForCell(cell, rawMsgObj));
+            }
+
+            @Override
+            public void drawIcon(
+                    Context ctx,
+                    Canvas canvas,
+                    float cx,
+                    float cy,
+                    float iconSizePx,
+                    BubbleSideButton.ButtonState state) {
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                ChatGestureActionDispatcher.drawSideButtonIcon(
+                        ctx, cfg.effectiveSideButtonAction(), canvas, cx, cy, iconSizePx, state);
+            }
+
+            @Override
+            public void onTap(View cell, Object rawMsgObj) {
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!shouldRegisterSideButton(cfg)) return;
+                ChatGestureActionDispatcher.dispatch(
+                        cfg.effectiveSideButtonAction(), resolveChatForCell(cell, rawMsgObj), cell, rawMsgObj);
+            }
+        });
+    }
+
+    private static void invalidateLiveCellsForSideButton() {
+        MainThread.post(() -> {
+            try {
+                for (View cell : MessageBubblePipeline.snapshotLiveCells()) {
+                    MessageBubblePipeline.invalidateCellWithParent(cell);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    static Object resolveChatWithFallback(Object primaryChat, Object trackerChatByDialog, Object trackerActiveChat) {
+        if (primaryChat != null) return primaryChat;
+        if (trackerChatByDialog != null) return trackerChatByDialog;
+        return trackerActiveChat;
+    }
+
+    private static Object resolveFallbackChatFromTracker(Object rawMsgObj) {
+        long dialogId = 0L;
+        int account = 0;
+        if (rawMsgObj != null) {
+            try {
+                Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+                dialogId = MessageObject.resolveDialogId(rawMsgObj, owner);
+                account = readMessageAccountSafe(rawMsgObj);
+            } catch (Throwable ignored) {}
+        }
+        Object byAccount = dialogId != 0L ? ActiveChatTracker.getChatFragment(account, dialogId) : null;
+        if (byAccount != null) return byAccount;
+        Object byDialog = dialogId != 0L ? ActiveChatTracker.getChatFragmentForDialog(dialogId) : null;
+        return resolveChatWithFallback(null, byDialog, ActiveChatTracker.getActiveChatFragment());
+    }
+
+    private static int readMessageAccountSafe(Object rawMsgObj) {
+        try {
+            return Math.max(0, com.magiii.televipnext.features.translator.TranslatorHooks.extractMessageAccount(rawMsgObj));
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static Object resolveChatForListener(Object listener, Object rawMsgObj) {
+        Object primary = null;
+        if (listener != null) {
+            WeakReference<Object> ref = LISTENER_TO_CHAT.get(listener);
+            primary = ref != null ? ref.get() : null;
+        }
+        return primary != null ? primary : resolveFallbackChatFromTracker(rawMsgObj);
+    }
+
+    private static Object resolveChatForCell(View cell, Object rawMsgObj) {
+        if (cell != null) {
+            ViewParent p = cell.getParent();
+            for (int depth = 0; p != null && depth < 4; depth++, p = p.getParent()) {
+                if (p instanceof View) {
+                    WeakReference<Object> ref = CHAT_LIST_TO_CHAT.get(p);
+                    if (ref != null) {
+                        Object chat = ref.get();
+                        if (chat != null) return chat;
+                    }
+                }
+            }
+        }
+        return resolveFallbackChatFromTracker(rawMsgObj);
+    }
+
     static final class DoubleTapMethods {
         final Method hasDoubleTap;
         final Method onDoubleTap;
+        final Method[] ambiguousOnDoubleTapCandidates;
 
         DoubleTapMethods(Method hasDoubleTap, Method onDoubleTap) {
+            this(hasDoubleTap, onDoubleTap, null);
+        }
+
+        DoubleTapMethods(Method hasDoubleTap, Method onDoubleTap, Method[] ambiguousOnDoubleTapCandidates) {
             this.hasDoubleTap = hasDoubleTap;
             this.onDoubleTap = onDoubleTap;
+            this.ambiguousOnDoubleTapCandidates = ambiguousOnDoubleTapCandidates;
         }
+
+        boolean requiresGestureScope() {
+            return onDoubleTap == null
+                    && ambiguousOnDoubleTapCandidates != null
+                    && ambiguousOnDoubleTapCandidates.length > 0;
+        }
+    }
+
+    private static boolean isInterfaceDefaultMatch(Class<?> listenerCls, Method impl) {
+        ArrayDeque<Class<?>> queue = new ArrayDeque<>(Arrays.asList(listenerCls.getInterfaces()));
+        Set<Class<?>> seen = new HashSet<>();
+        while (!queue.isEmpty()) {
+            Class<?> iface = queue.poll();
+            if (iface == null || !seen.add(iface)) continue;
+            try {
+                Method im = iface.getDeclaredMethod(impl.getName(), impl.getParameterTypes());
+                if (im.getReturnType() == impl.getReturnType()
+                        && !Modifier.isStatic(im.getModifiers())
+                        && !Modifier.isAbstract(im.getModifiers())) {
+                    return true;
+                }
+            } catch (NoSuchMethodException ignored) {}
+            queue.addAll(Arrays.asList(iface.getInterfaces()));
+        }
+        return false;
     }
 
     static DoubleTapMethods findDoubleTapMethods(Class<?> listenerCls) {
@@ -338,7 +817,7 @@ public final class ChatScreenHooks {
         Method onDoubleTap4 = null;
         Method onDoubleTap3 = null;
         int onDoubleTap3Count = 0;
-        boolean hasFourArgClickSignature = false;
+        List<Method> fourArgMethods = new ArrayList<>(2);
         for (Method m : listenerCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
             Class<?>[] pt = m.getParameterTypes();
@@ -358,7 +837,7 @@ public final class ChatScreenHooks {
                         else if (p == float.class) floats++;
                     }
                     if (views == 1 && ints == 1 && floats == 2) {
-                        hasFourArgClickSignature = true;
+                        fourArgMethods.add(m);
                         if (pt[0] == View.class && pt[1] == int.class
                                 && pt[2] == float.class && pt[3] == float.class
                                 && "onDoubleTap".equals(m.getName())) {
@@ -372,19 +851,69 @@ public final class ChatScreenHooks {
                 }
             }
         }
-        if (!hasFourArgClickSignature) return null;
+        if (fourArgMethods.isEmpty()) return null;
         Method hasDoubleTap = hasDoubleTap2 != null
                 ? hasDoubleTap2
                 : (hasDoubleTap1Count == 1 ? hasDoubleTap1 : null);
         if (hasDoubleTap == null) return null;
-        Method onDoubleTap = onDoubleTap4 != null
-                ? onDoubleTap4
-                : (onDoubleTap3Count == 1 ? onDoubleTap3 : null);
-        return new DoubleTapMethods(hasDoubleTap, onDoubleTap);
+
+        if (onDoubleTap4 != null) {
+            return new DoubleTapMethods(hasDoubleTap, onDoubleTap4);
+        }
+        if (fourArgMethods.size() == 2) {
+            Method defaultMatch = null;
+            int defaultCount = 0;
+            for (Method cand : fourArgMethods) {
+                if (isInterfaceDefaultMatch(listenerCls, cand)) {
+                    defaultMatch = cand;
+                    defaultCount++;
+                }
+            }
+            if (defaultCount == 1) {
+                return new DoubleTapMethods(hasDoubleTap, defaultMatch);
+            }
+        }
+        if (onDoubleTap3Count == 1) {
+            return new DoubleTapMethods(hasDoubleTap, onDoubleTap3);
+        }
+        if (fourArgMethods.size() == 2) {
+            return new DoubleTapMethods(hasDoubleTap, null, fourArgMethods.toArray(new Method[0]));
+        }
+        return new DoubleTapMethods(hasDoubleTap, null);
     }
 
-    private static void hookConcreteDoubleTapListenerClass(Class<?> listenerCls) {
-        DoubleTapMethods methods = findDoubleTapMethods(listenerCls);
+    private static Object resolveDoubleTapTargetMessage(ChatGestureAction dt, View cell, Object rawMsgObj) {
+        if (rawMsgObj == null) return null;
+        return dt == ChatGestureAction.TRANSLATE
+                ? MessageBubblePipeline.resolveAlbumPrimaryTextMessage(cell, rawMsgObj)
+                : rawMsgObj;
+    }
+
+    private static void handleOnDoubleTapIntercept(BaseMethodHook.MethodHookParam param, boolean requireGestureScope) {
+        if (requireGestureScope && !isDoubleTapGestureScopeActive()) return;
+        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+        if (!cfg.enabled) return;
+        ChatGestureAction dt = cfg.effectiveDoubleTapAction();
+        if (dt == ChatGestureAction.DEFAULT) return;
+        param.setResult(null);
+        if (dt == ChatGestureAction.NONE) return;
+        View cell = findViewArg(param.args);
+        Object rawMsgObj = readCellMessageObject(cell);
+        Object targetMsgObj = resolveDoubleTapTargetMessage(dt, cell, rawMsgObj);
+        if (targetMsgObj == null) return;
+        Object chatFrag = resolveChatForListener(param.thisObject, targetMsgObj);
+        final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        final WeakReference<View> cellRef = new WeakReference<>(cell);
+        final WeakReference<Object> msgRef = new WeakReference<>(targetMsgObj);
+        MainThread.post(() -> {
+            Object mo = msgRef.get();
+            if (mo != null) {
+                ChatGestureActionDispatcher.dispatch(dt, chatRef.get(), cellRef.get(), mo);
+            }
+        });
+    }
+
+    private static void hookConcreteDoubleTapListenerClass(Class<?> listenerCls, DoubleTapMethods methods) {
         if (methods == null) return;
         if (!HOOKED_DOUBLE_TAP_CLASSES.add(listenerCls)) return;
 
@@ -392,21 +921,39 @@ public final class ChatScreenHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                if (cfg.enabled && cfg.disableDoubleTapReaction) {
+                if (!cfg.enabled) return;
+                ChatGestureAction dt = cfg.effectiveDoubleTapAction();
+                if (dt == ChatGestureAction.DEFAULT) return;
+                if (dt == ChatGestureAction.NONE) {
                     param.setResult(Boolean.FALSE);
+                    return;
                 }
+                View cell = findViewArg(param.args);
+                Object rawMsgObj = readCellMessageObject(cell);
+                Object targetMsgObj = resolveDoubleTapTargetMessage(dt, cell, rawMsgObj);
+                Object chatFrag = resolveChatForListener(param.thisObject, targetMsgObj);
+                boolean eligible = targetMsgObj != null
+                        && ChatGestureActionDispatcher.isEligible(dt, targetMsgObj, chatFrag);
+                param.setResult(eligible);
             }
         });
         if (methods.onDoubleTap != null) {
             HMethod.hookMethod(methods.onDoubleTap, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                    if (cfg.enabled && cfg.disableDoubleTapReaction) {
-                        param.setResult(null);
-                    }
+                    handleOnDoubleTapIntercept(param, false);
                 }
             });
+        } else if (methods.ambiguousOnDoubleTapCandidates != null) {
+            BaseMethodHook scopedHook = new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    handleOnDoubleTapIntercept(param, true);
+                }
+            };
+            for (Method cand : methods.ambiguousOnDoubleTapCandidates) {
+                HMethod.hookMethod(cand, scopedHook);
+            }
         }
     }
 
