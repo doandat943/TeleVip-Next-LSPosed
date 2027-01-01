@@ -106,4 +106,48 @@ public class DialogsHeaderGlassTest {
         assertEquals(span2, DialogsHeaderGlass.computeCompactMenuAdjustedItemsWidthPx(span2, 0, item26, item26, d));
         assertEquals(0f, DialogsHeaderGlass.computeCompactMenuCenteredTranslationX(abW, menuLeft2, 0f, 0f, pill2, d), 0.01f);
     }
+
+    @Test
+    public void shrinkWrapsTitleCapsuleToMeasuredContentWithinOriginalBounds() {
+        float d = 3.0f;
+        int origLeft = 0;
+        int origRight = 720;
+        int edgeInset = Math.round(6f * d);
+        int endPad = Math.round(16f * d);
+        int minTotal = Math.round(46f * d) + edgeInset * 2;
+
+        // Short custom title ("Hi") with avatar (content ending at 240px) shrinks tightly
+        int[] shortRes = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                origLeft, origRight, 40f, 240f, true, false, d);
+        assertEquals(origLeft, shortRes[0]);
+        assertEquals(240 + endPad + edgeInset, shortRes[1]);
+
+        // Tiny content still respects the 46dp minimum circular capsule width
+        int[] tinyRes = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                origLeft, origRight, 20f, 50f, true, false, d);
+        assertEquals(origLeft, tinyRes[0]);
+        assertEquals(minTotal, tinyRes[1]);
+
+        // Content overflowing past original right edge clamps cleanly at origRight
+        int[] overflowRes = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                origLeft, origRight, 40f, 700f, true, false, d);
+        assertEquals(origLeft, overflowRes[0]);
+        assertEquals(origRight, overflowRes[1]);
+
+        // RTL mirrors from origRight toward left
+        int[] rtlRes = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                360, 1080, 840f, 1040f, true, true, d);
+        assertEquals(840 - endPad - edgeInset, rtlRes[0]);
+        assertEquals(1080, rtlRes[1]);
+
+        // No content or invalid bounds preserve original rectangle unchanged
+        int[] emptyRes = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                origLeft, origRight, 40f, 240f, false, false, d);
+        assertEquals(origLeft, emptyRes[0]);
+        assertEquals(origRight, emptyRes[1]);
+        int[] badSpan = DialogsHeaderGlass.computeShrinkWrappedTitlePillBoundsPx(
+                origLeft, origRight, 200f, 200f, true, false, d);
+        assertEquals(origLeft, badSpan[0]);
+        assertEquals(origRight, badSpan[1]);
+    }
 }

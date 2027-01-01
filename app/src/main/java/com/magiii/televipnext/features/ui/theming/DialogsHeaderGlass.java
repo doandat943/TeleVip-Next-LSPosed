@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.text.TextPaint;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -31,7 +32,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Manages {@code DialogsActivity}'s native AGSL Liquid Glass header in both
@@ -49,6 +52,152 @@ final class DialogsHeaderGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, HeaderState> COMPACT_PILL_MENUS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<HeaderState> ACTIVE_TITLE_DRAW_STATE = new ThreadLocal<>();
+    private static final Set<Class<?>> HOOKED_TITLE_DRAWABLE_CLASSES =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final ConcurrentHashMap<Class<?>, SimpleTextMetrics> SIMPLE_TEXT_METRICS_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, AnimatedTextMetrics> ANIMATED_TEXT_METRICS_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field[]> STORIES_DRAWABLE_FIELDS_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Field[] NO_FIELDS = new Field[0];
+    private static final Method MISSING_METHOD = resolveMissingMethodSentinel();
+    private static final Field MISSING_FIELD = resolveMissingFieldSentinel();
+
+    private static Method resolveMissingMethodSentinel() {
+        try {
+            return DialogsHeaderGlass.class.getDeclaredMethod("resolveMissingMethodSentinel");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Field resolveMissingFieldSentinel() {
+        try {
+            return DialogsHeaderGlass.class.getDeclaredField("MISSING_FIELD");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static final class SimpleTextMetrics {
+        final Method exactWidthIncludeDrawables;
+        final Method textWidth;
+        final Method getText;
+        final Method rightDrawableWidth;
+
+        SimpleTextMetrics(Class<?> cls) {
+            this.exactWidthIncludeDrawables = findZeroArgNumberMethod(
+                    cls, "SimpleTextView", "getExactWidthIncludeDrawables", float.class);
+            this.textWidth = findZeroArgNumberMethod(
+                    cls, "SimpleTextView", "getTextWidth", int.class);
+            this.getText = findZeroArgMethod(cls, "SimpleTextView", "getText", CharSequence.class);
+            this.rightDrawableWidth = findZeroArgNumberMethod(
+                    cls, "SimpleTextView", "getRightDrawableWidth", int.class);
+        }
+
+        private static Method findZeroArgNumberMethod(
+                Class<?> cls, String owner, String rawName, Class<?> retType) {
+            Method m = MappedReflect.probeInstanceMethod(cls, owner, rawName);
+            if (m != null && m.getReturnType() == retType) {
+                m.setAccessible(true);
+                return m;
+            }
+            return MISSING_METHOD;
+        }
+
+        private static Method findZeroArgMethod(
+                Class<?> cls, String owner, String rawName, Class<?> retType) {
+            Method m = MappedReflect.probeInstanceMethod(cls, owner, rawName);
+            if (m != null && retType.isAssignableFrom(m.getReturnType())) {
+                m.setAccessible(true);
+                return m;
+            }
+            return MISSING_METHOD;
+        }
+    }
+
+    private static final class AnimatedTextMetrics {
+        final Field drawableField;
+        final Method getText;
+        final Method widthMethod;
+        final Method drawableWidthMethod;
+        final Field drawableTextPaintField;
+
+        AnimatedTextMetrics(Class<?> cls) {
+            Method gt = MappedReflect.probeInstanceMethod(cls, "AnimatedTextView", "getText");
+            if (gt == null) gt = ReflectHelper.findMethodInHierarchy(cls, "getText", false);
+            this.getText = (gt != null && CharSequence.class.isAssignableFrom(gt.getReturnType()))
+                    ? makeAccessible(gt) : MISSING_METHOD;
+
+            Method wm = findWidthMethod(cls);
+            this.widthMethod = wm != null ? wm : MISSING_METHOD;
+
+            Field df = findAnimatedDrawableField(cls);
+            this.drawableField = df != null ? df : MISSING_FIELD;
+
+            Method dwm = MISSING_METHOD;
+            Field paintFld = MISSING_FIELD;
+            if (df != null) {
+                Class<?> drCls = df.getType();
+                Method cand = findWidthMethod(drCls);
+                if (cand != null) dwm = cand;
+                for (Class<?> c = drCls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (!Modifier.isStatic(f.getModifiers())
+                                && TextPaint.class.isAssignableFrom(f.getType())) {
+                            f.setAccessible(true);
+                            paintFld = f;
+                            break;
+                        }
+                    }
+                    if (paintFld != MISSING_FIELD) break;
+                }
+            }
+            this.drawableWidthMethod = dwm;
+            this.drawableTextPaintField = paintFld;
+        }
+
+        private static Method makeAccessible(Method m) {
+            m.setAccessible(true);
+            return m;
+        }
+
+        private static Method findWidthMethod(Class<?> cls) {
+            for (String candidate : new String[]{"width", "getCurrentWidth", "finalWidth"}) {
+                Method m = ReflectHelper.findMethodExactIfExists(cls, candidate);
+                if (m != null && !Modifier.isStatic(m.getModifiers())
+                        && (m.getReturnType() == float.class || m.getReturnType() == int.class)) {
+                    m.setAccessible(true);
+                    return m;
+                }
+            }
+            return null;
+        }
+
+        private static Field findAnimatedDrawableField(Class<?> cls) {
+            Field fallback = null;
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !Drawable.class.isAssignableFrom(f.getType())) {
+                        continue;
+                    }
+                    if ("drawable".equals(f.getName())) {
+                        f.setAccessible(true);
+                        return f;
+                    }
+                    if (f.getType() != Drawable.class && fallback == null) {
+                        fallback = f;
+                    }
+                }
+            }
+            if (fallback != null) {
+                fallback.setAccessible(true);
+            }
+            return fallback;
+        }
+    }
 
     private static volatile Symbols cachedSymbols;
     private static volatile boolean symbolsResolved;
@@ -97,6 +246,7 @@ final class DialogsHeaderGlass {
         boolean compactActionModeGeometry;
         float lastHeaderGlassAlpha = 1f;
         boolean headerGlassAlphaMutated;
+        final float[] titleContentSpan = new float[2];
 
         HeaderState(Object dialogsActivity, ViewGroup actionBar) {
             this.dialogsRef = new WeakReference<>(dialogsActivity);
@@ -164,6 +314,11 @@ final class DialogsHeaderGlass {
         Field abActionMode;
         Field abBackButton;
         Field abSearchFieldVisible;
+        Field abActionModeVisible;
+        Field abTitleTextView;
+        Field abSubtitleTextView;
+        Field abAdditionalSubtitleTextView;
+        Field abCenterTitleAndGlass;
         Method abUpdateColors;
         Method abMenuSetGlassMode;
         Field abMenuGlassModeField;
@@ -251,6 +406,13 @@ final class DialogsHeaderGlass {
             s.abBackButton = MappedReflect.resolveField(abCls, "ActionBar", "backButtonImageView");
             Field searchVis = MappedReflect.resolveField(abCls, "ActionBar", "isSearchFieldVisible");
             s.abSearchFieldVisible = (searchVis != null && searchVis.getType() == boolean.class) ? searchVis : null;
+            Field amVis = MappedReflect.probeField(abCls, "ActionBar", "actionModeVisible");
+            s.abActionModeVisible = (amVis != null && amVis.getType() == boolean.class) ? amVis : null;
+            s.abTitleTextView = MappedReflect.probeField(abCls, "ActionBar", "titleTextView");
+            s.abSubtitleTextView = MappedReflect.probeField(abCls, "ActionBar", "subtitleTextView");
+            s.abAdditionalSubtitleTextView = MappedReflect.probeField(abCls, "ActionBar", "additionalSubtitleTextView");
+            Field centerTitle = MappedReflect.probeField(abCls, "ActionBar", "centerTitleAndGlass");
+            s.abCenterTitleAndGlass = (centerTitle != null && centerTitle.getType() == boolean.class) ? centerTitle : null;
             s.abUpdateColors = MappedReflect.probeInstanceMethod(abCls, "ActionBar", "updateColors");
 
             Class<?> abmCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU, Utils.classLoader, false);
@@ -513,12 +675,20 @@ final class DialogsHeaderGlass {
                             }
                             state.headerGlassAlphaMutated = factor < 0.999f;
                         }
+                        if (factor > 0.001f && sp <= 0.001f && !sfv && !isActionModeActive(syms, ab)) {
+                            Object titleDr = syms.abGlassTitle.get(ab);
+                            if (titleDr instanceof Drawable && titleDr == state.glassTitleDrawable) {
+                                ensureTitleDrawableDrawHook(titleDr);
+                                ACTIVE_TITLE_DRAW_STATE.set(state);
+                            }
+                        }
                     } catch (Throwable ignored) {
                     }
                 }
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
+                    ACTIVE_TITLE_DRAW_STATE.remove();
                     Object extra = param.getObjectExtra(EXTRA_HIDDEN_HEADER_GLASS);
                     if (!(extra instanceof Object[]) || !(param.thisObject instanceof View)) return;
                     Object[] saved = (Object[]) extra;
@@ -816,6 +986,354 @@ final class DialogsHeaderGlass {
             }
         }
         state.origStateSaved = true;
+    }
+
+    static int[] computeShrinkWrappedTitlePillBoundsPx(
+            int origLeft,
+            int origRight,
+            float contentMinX,
+            float contentMaxX,
+            boolean hasContent,
+            boolean isRtl,
+            float density) {
+        if (!hasContent || origRight <= origLeft || contentMaxX <= contentMinX) {
+            return new int[]{origLeft, origRight};
+        }
+        int edgeInset = Math.round(6f * density);
+        int pillMinVisible = Math.round(46f * density);
+        int endPad = Math.round(16f * density);
+        if (!isRtl) {
+            int visibleLeft = origLeft + edgeInset;
+            int desiredVisibleRight = Math.max(visibleLeft + pillMinVisible, Math.round(contentMaxX) + endPad);
+            int newRight = Math.min(origRight, desiredVisibleRight + edgeInset);
+            newRight = Math.max(newRight, Math.min(origRight, origLeft + pillMinVisible + edgeInset * 2));
+            return new int[]{origLeft, newRight};
+        }
+        int visibleRight = origRight - edgeInset;
+        int desiredVisibleLeft = Math.min(visibleRight - pillMinVisible, Math.round(contentMinX) - endPad);
+        int newLeft = Math.max(origLeft, desiredVisibleLeft - edgeInset);
+        newLeft = Math.min(newLeft, Math.max(origLeft, origRight - pillMinVisible - edgeInset * 2));
+        return new int[]{newLeft, origRight};
+    }
+
+    private static void ensureTitleDrawableDrawHook(Object drawable) {
+        if (drawable == null) return;
+        Class<?> cls = drawable.getClass();
+        if (!HOOKED_TITLE_DRAWABLE_CLASSES.add(cls)) return;
+        Method drawM = ReflectHelper.findMethodInHierarchy(cls, "draw", false, Canvas.class);
+        if (drawM == null) return;
+        HMethod.hookMethod(drawM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                HeaderState state = ACTIVE_TITLE_DRAW_STATE.get();
+                if (state == null || param.thisObject != state.glassTitleDrawable
+                        || !(param.thisObject instanceof Drawable)) {
+                    return;
+                }
+                tightenTitleGlassDrawableBounds(state, (Drawable) param.thisObject);
+            }
+        });
+    }
+
+    private static void tightenTitleGlassDrawableBounds(HeaderState state, Drawable titleDrawable) {
+        Symbols syms = cachedSymbols;
+        if (syms == null || state == null || titleDrawable == null) return;
+        Rect orig = titleDrawable.getBounds();
+        if (orig == null || orig.width() <= 0 || orig.height() <= 0) return;
+        ViewGroup ab = state.actionBarRef.get();
+        Object da = state.dialogsRef.get();
+        if (ab == null || da == null || ab.getWidth() <= 0) return;
+        try {
+            if (syms.abCenterTitleAndGlass != null && syms.abCenterTitleAndGlass.getBoolean(ab)) {
+                return;
+            }
+        } catch (Throwable ignored) {}
+
+        float density = ab.getResources() != null
+                ? ab.getResources().getDisplayMetrics().density : 1f;
+        boolean isRtl = ab.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
+        float[] span = state.titleContentSpan;
+        span[0] = Float.MAX_VALUE;
+        span[1] = -Float.MAX_VALUE;
+        boolean hasContent = false;
+
+        try {
+            View back = getFieldView(syms.abBackButton, ab);
+            if (back != null && back.getVisibility() == View.VISIBLE
+                    && back.getAlpha() > 0.05f && back.getWidth() > 0) {
+                float bx = back.getX();
+                includeSpan(span, bx, bx + back.getWidth());
+                hasContent = true;
+            }
+
+            Object storiesObj = MappedReflect.getObject(da, "DialogsActivity", "dialogStoriesCell");
+            if (storiesObj instanceof ViewGroup) {
+                ViewGroup storiesCell = (ViewGroup) storiesObj;
+                if (storiesCell.getVisibility() == View.VISIBLE && storiesCell.getAlpha() > 0.05f) {
+                    float dx = storiesCell.getLeft() - ab.getLeft() + storiesCell.getTranslationX();
+                    Object titleViewObj = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
+                    if (titleViewObj instanceof View) {
+                        View tv = (View) titleViewObj;
+                        if (tv.getVisibility() == View.VISIBLE && tv.getAlpha() > 0.05f && tv.getWidth() > 0) {
+                            float tw = measureTitleViewTextWidthPx(tv);
+                            if (tw > 0f) {
+                                float tvX = dx + relativeXInAncestor(tv, storiesCell);
+                                if (!isRtl) {
+                                    includeSpan(span, tvX, tvX + tw);
+                                } else {
+                                    float tvRight = tvX + tv.getWidth();
+                                    includeSpan(span, tvRight - tw, tvRight);
+                                }
+                                hasContent = true;
+                            }
+                        }
+                    }
+
+                    int headerMaxH = Math.round(64f * density);
+                    int itemMaxW = Math.round(72f * density);
+                    int abH = ab.getHeight();
+                    for (int i = 0; i < storiesCell.getChildCount(); i++) {
+                        View child = storiesCell.getChildAt(i);
+                        if (!(child instanceof ViewGroup)) continue;
+                        if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.05f) continue;
+                        int ch = child.getHeight();
+                        if (ch <= 0 || ch > headerMaxH || child.getTop() >= abH) continue;
+                        ViewGroup miniGroup = (ViewGroup) child;
+                        float groupX = dx + miniGroup.getX();
+                        for (int j = 0; j < miniGroup.getChildCount(); j++) {
+                            View item = miniGroup.getChildAt(j);
+                            if (item == null || item.getVisibility() != View.VISIBLE
+                                    || item.getAlpha() <= 0.05f) {
+                                continue;
+                            }
+                            int iw = item.getWidth();
+                            if (iw <= 0 || iw > itemMaxW) continue;
+                            float ix = groupX + item.getX();
+                            includeSpan(span, ix, ix + iw);
+                            hasContent = true;
+                        }
+                    }
+
+                    int iconMaxPx = Math.round(48f * density);
+                    for (Field df : getStoriesDrawableFields(storiesCell.getClass())) {
+                        try {
+                            Object dObj = df.get(storiesCell);
+                            if (!(dObj instanceof Drawable)) continue;
+                            Rect b = ((Drawable) dObj).getBounds();
+                            if (b == null || b.width() <= 0 || b.height() <= 0
+                                    || b.width() > iconMaxPx || b.height() > iconMaxPx) {
+                                continue;
+                            }
+                            if (b.centerY() < 0 || b.centerY() > abH) continue;
+                            float dl = dx + b.left;
+                            float dr = dx + b.right;
+                            if (dl >= orig.left - iconMaxPx && dr <= orig.right + iconMaxPx) {
+                                includeSpan(span, dl, dr);
+                                hasContent = true;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+
+            if (syms.abTitleTextView != null) {
+                Object titleObj = syms.abTitleTextView.get(ab);
+                if (titleObj instanceof Object[]) {
+                    Object[] arr = (Object[]) titleObj;
+                    for (Object item : arr) {
+                        if (includeSimpleTextViewSpan(item, ab, isRtl, span)) {
+                            hasContent = true;
+                        }
+                    }
+                } else if (includeSimpleTextViewSpan(titleObj, ab, isRtl, span)) {
+                    hasContent = true;
+                }
+            }
+            if (syms.abSubtitleTextView != null
+                    && includeSimpleTextViewSpan(syms.abSubtitleTextView.get(ab), ab, isRtl, span)) {
+                hasContent = true;
+            }
+            if (syms.abAdditionalSubtitleTextView != null
+                    && includeSimpleTextViewSpan(syms.abAdditionalSubtitleTextView.get(ab), ab, isRtl, span)) {
+                hasContent = true;
+            }
+        } catch (Throwable ignored) {
+            return;
+        }
+
+        if (!hasContent) return;
+        int[] adjusted = computeShrinkWrappedTitlePillBoundsPx(
+                orig.left, orig.right, span[0], span[1], true, isRtl, density);
+        if (adjusted[0] != orig.left || adjusted[1] != orig.right) {
+            titleDrawable.setBounds(adjusted[0], orig.top, adjusted[1], orig.bottom);
+        }
+    }
+
+    private static void includeSpan(float[] span, float left, float right) {
+        if (right <= left) return;
+        if (left < span[0]) span[0] = left;
+        if (right > span[1]) span[1] = right;
+    }
+
+    private static float relativeXInAncestor(View view, View ancestor) {
+        float x = 0f;
+        View cur = view;
+        while (cur != null && cur != ancestor) {
+            x += cur.getX();
+            ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return cur == ancestor ? x : view.getX();
+    }
+
+    private static boolean isAncestryVisibleInActionBar(View view, ViewGroup ab) {
+        View cur = view;
+        while (cur != null && cur != ab) {
+            if (cur.getVisibility() != View.VISIBLE || cur.getAlpha() <= 0.05f) {
+                return false;
+            }
+            ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return cur == ab;
+    }
+
+    private static boolean includeSimpleTextViewSpan(
+            Object tvObj, ViewGroup ab, boolean isRtl, float[] span) {
+        if (!(tvObj instanceof View)) return false;
+        View tv = (View) tvObj;
+        if (tv.getVisibility() != View.VISIBLE || tv.getAlpha() <= 0.05f || tv.getWidth() <= 0) {
+            return false;
+        }
+        if (!isAncestryVisibleInActionBar(tv, ab)) return false;
+        float w = measureSimpleTextViewWidthPx(tv);
+        if (w <= 0f) return false;
+        float x = relativeXInAncestor(tv, ab);
+        if (!isRtl) {
+            includeSpan(span, x, x + Math.min(w, tv.getWidth()));
+        } else {
+            float right = x + tv.getWidth();
+            includeSpan(span, right - Math.min(w, tv.getWidth()), right);
+        }
+        return true;
+    }
+
+    private static float measureSimpleTextViewWidthPx(View tv) {
+        Class<?> cls = tv.getClass();
+        SimpleTextMetrics m = SIMPLE_TEXT_METRICS_CACHE.get(cls);
+        if (m == null) {
+            m = new SimpleTextMetrics(cls);
+            SIMPLE_TEXT_METRICS_CACHE.putIfAbsent(cls, m);
+        }
+        if (m.getText != MISSING_METHOD) {
+            try {
+                Object txt = m.getText.invoke(tv);
+                if (!(txt instanceof CharSequence) || ((CharSequence) txt).length() == 0) {
+                    return 0f;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (m.exactWidthIncludeDrawables != MISSING_METHOD) {
+            try {
+                Object val = m.exactWidthIncludeDrawables.invoke(tv);
+                if (val instanceof Number) {
+                    float f = ((Number) val).floatValue();
+                    if (f > 0f) return f;
+                }
+            } catch (Throwable ignored) {}
+        }
+        float base = 0f;
+        if (m.textWidth != MISSING_METHOD) {
+            try {
+                Object val = m.textWidth.invoke(tv);
+                if (val instanceof Number) base = ((Number) val).floatValue();
+            } catch (Throwable ignored) {}
+        }
+        if (base > 0f && m.rightDrawableWidth != MISSING_METHOD) {
+            try {
+                Object val = m.rightDrawableWidth.invoke(tv);
+                if (val instanceof Number) {
+                    base += Math.max(0f, ((Number) val).floatValue());
+                }
+            } catch (Throwable ignored) {}
+        }
+        return base;
+    }
+
+    private static float measureTitleViewTextWidthPx(View tv) {
+        Class<?> cls = tv.getClass();
+        AnimatedTextMetrics m = ANIMATED_TEXT_METRICS_CACHE.get(cls);
+        if (m == null) {
+            m = new AnimatedTextMetrics(cls);
+            ANIMATED_TEXT_METRICS_CACHE.putIfAbsent(cls, m);
+        }
+        if (m.widthMethod != MISSING_METHOD) {
+            try {
+                Object val = m.widthMethod.invoke(tv);
+                if (val instanceof Number) {
+                    float f = ((Number) val).floatValue();
+                    if (f > 0f) return f;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (m.drawableField != MISSING_FIELD) {
+            try {
+                Object dr = m.drawableField.get(tv);
+                if (dr != null) {
+                    if (m.drawableWidthMethod != MISSING_METHOD) {
+                        Object val = m.drawableWidthMethod.invoke(dr);
+                        if (val instanceof Number) {
+                            float f = ((Number) val).floatValue();
+                            if (f > 0f) return f;
+                        }
+                    }
+                    if (m.getText != MISSING_METHOD && m.drawableTextPaintField != MISSING_FIELD) {
+                        Object txtObj = m.getText.invoke(tv);
+                        Object tpObj = m.drawableTextPaintField.get(dr);
+                        if (txtObj instanceof CharSequence && tpObj instanceof TextPaint) {
+                            CharSequence cs = (CharSequence) txtObj;
+                            if (cs.length() > 0) {
+                                return ((TextPaint) tpObj).measureText(cs, 0, cs.length());
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return tv.getWidth();
+    }
+
+    private static Field[] getStoriesDrawableFields(Class<?> cls) {
+        Field[] cached = STORIES_DRAWABLE_FIELDS_CACHE.get(cls);
+        if (cached != null) return cached;
+        List<Field> list = null;
+        for (Class<?> c = cls; c != null && c != Object.class && !c.getName().startsWith("android."); c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (Drawable.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    if (list == null) list = new ArrayList<>(4);
+                    list.add(f);
+                }
+            }
+        }
+        Field[] res = list == null ? NO_FIELDS : list.toArray(new Field[0]);
+        Field[] prev = STORIES_DRAWABLE_FIELDS_CACHE.putIfAbsent(cls, res);
+        return prev != null ? prev : res;
+    }
+
+    private static boolean isActionModeActive(Symbols syms, View ab) {
+        if (syms == null || ab == null) return false;
+        try {
+            if (syms.abActionModeVisible != null) {
+                return syms.abActionModeVisible.getBoolean(ab);
+            }
+            View am = getFieldView(syms.abActionMode, ab);
+            return am != null && am.getVisibility() == View.VISIBLE && am.getAlpha() > 0.05f;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     static boolean shouldDisableGlassMenuCompression(
