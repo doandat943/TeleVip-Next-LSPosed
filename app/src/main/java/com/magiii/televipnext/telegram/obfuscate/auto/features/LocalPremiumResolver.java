@@ -15,6 +15,7 @@ public final class LocalPremiumResolver {
         String isPremMethod = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
         if (ucDesc == null || isPremMethod == null) return;
 
+        resolveUserConfigIsPremiumOrLocal(ctx, scanner, ucDesc);
         resolveLockFiltersInternal(ctx, scanner, ucDesc, isPremMethod);
         resolveMessageMediaGetDocument(ctx, scanner);
         resolveLiteModeSwitchCell(ctx, scanner, ucDesc, isPremMethod);
@@ -23,6 +24,18 @@ public final class LocalPremiumResolver {
         resolveFolderTagsTargets(ctx, scanner, ucDesc, isPremMethod);
         resolveQrShareTargets(ctx, scanner, ucDesc, isPremMethod);
         resolveChatPromoTargets(ctx, scanner, ucDesc, isPremMethod);
+    }
+
+    private static void resolveUserConfigIsPremiumOrLocal(
+            MappingContext ctx, DexScanner scanner, String ucDesc) {
+        if (ctx.methodMap.containsKey("UserConfig#isPremiumOrLocal")) return;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ucDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && "isPremiumOrLocal".equals(m.name)) {
+                ctx.addMethod("UserConfig", "isPremiumOrLocal", m.name);
+                return;
+            }
+        }
     }
 
     private static void resolveLockFiltersInternal(
@@ -456,24 +469,41 @@ public final class LocalPremiumResolver {
         if (fcaDesc == null) return;
         ctx.addClass(ClassNames.FILTER_CREATE_ACTIVITY, fcaDesc);
 
-        String fcaUpdateRows = null;
-        int bestUpdateRowsSz = -1;
+        String fcaUpdateRows0 = null;
+        int bestUpdateRows0Sz = -1;
+        String fcaUpdateRows1 = null;
+        int bestUpdateRows1Sz = -1;
         for (DexScanner.MethodInfo m : scanner.getMethods(fcaDesc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
-            if ("updateRows".equals(m.name)) {
-                fcaUpdateRows = m.name;
-                break;
-            }
-            int sz = m.getInsnsSize();
-            if (sz > bestUpdateRowsSz
-                    && callsUserConfigIsPremiumOrLocal(scanner, fcaDesc, m, ucDesc, isPremMethod)
-                    && callsMethod(scanner, fcaDesc, m, "Ljava/util/ArrayList;", "add")) {
-                bestUpdateRowsSz = sz;
-                fcaUpdateRows = m.name;
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 0) {
+                int sz = m.getInsnsSize();
+                if ("updateRows".equals(m.name) && sz >= 100) {
+                    fcaUpdateRows0 = m.name;
+                    bestUpdateRows0Sz = Integer.MAX_VALUE;
+                } else if (sz >= 300 && sz > bestUpdateRows0Sz
+                        && callsUserConfigIsPremiumOrLocal(scanner, fcaDesc, m, ucDesc, isPremMethod)
+                        && callsMethod(scanner, fcaDesc, m, "Ljava/util/ArrayList;", "add")) {
+                    bestUpdateRows0Sz = sz;
+                    fcaUpdateRows0 = m.name;
+                }
+            } else if (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                int sz = m.getInsnsSize();
+                if ("updateRows".equals(m.name) && sz >= 100) {
+                    fcaUpdateRows1 = m.name;
+                    bestUpdateRows1Sz = Integer.MAX_VALUE;
+                } else if (sz >= 300 && sz > bestUpdateRows1Sz
+                        && callsUserConfigIsPremiumOrLocal(scanner, fcaDesc, m, ucDesc, isPremMethod)
+                        && callsMethod(scanner, fcaDesc, m, "Ljava/util/ArrayList;", "add")) {
+                    bestUpdateRows1Sz = sz;
+                    fcaUpdateRows1 = m.name;
+                }
             }
         }
-        if (fcaUpdateRows != null) {
-            ctx.addMethod("FilterCreateActivity", "updateRows", fcaUpdateRows);
+        if (fcaUpdateRows0 != null) {
+            ctx.addMethod("FilterCreateActivity", "updateRows", fcaUpdateRows0);
+        }
+        if (fcaUpdateRows1 != null) {
+            ctx.addMethod("FilterCreateActivity", "updateRowsBool", fcaUpdateRows1);
         }
 
         final String targetFcaDesc = fcaDesc;
@@ -525,12 +555,14 @@ public final class LocalPremiumResolver {
                             || callsUserConfigIsPremiumOrLocal(scanner, rawTagsDesc, m, ucDesc, isPremMethod)) {
                         ctx.addClass(ClassNames.DIALOG_CELL_TAGS, rawTagsDesc);
                         ctx.addMethod("DialogCellTags", "update", m.name);
+                        recordFolderTagsAndLocalPremFromUpdate(ctx, scanner, rawTagsDesc, m, ucDesc, isPremMethod);
                         return;
                     }
                 }
             }
         }
         final String[] updateMethodHolder = new String[1];
+        final DexScanner.MethodInfo[] updateInfoHolder = new DexScanner.MethodInfo[1];
         String foundSeparate = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "Z".equals(m.returnDesc)
@@ -540,6 +572,7 @@ public final class LocalPremiumResolver {
                         && callsUserConfigIsPremiumOrLocal(scanner, desc, m, ucDesc, isPremMethod)
                         && (!dfKnown || !scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, dfDesc).isEmpty())) {
                     updateMethodHolder[0] = m.name;
+                    updateInfoHolder[0] = m;
                     return true;
                 }
             }
@@ -548,6 +581,7 @@ public final class LocalPremiumResolver {
         if (foundSeparate != null && updateMethodHolder[0] != null) {
             ctx.addClass(ClassNames.DIALOG_CELL_TAGS, foundSeparate);
             ctx.addMethod("DialogCellTags", "update", updateMethodHolder[0]);
+            recordFolderTagsAndLocalPremFromUpdate(ctx, scanner, foundSeparate, updateInfoHolder[0], ucDesc, isPremMethod);
             return;
         }
         if (dcDesc != null && MappingContext.hasClass(scanner, dcDesc)) {
@@ -560,7 +594,38 @@ public final class LocalPremiumResolver {
                         && (!dfKnown || !scanner.getReadInstanceFieldsInMethod(dcDesc, m.name, m.paramDescs, dfDesc).isEmpty())) {
                     ctx.addClass(ClassNames.DIALOG_CELL_TAGS, dcDesc);
                     ctx.addMethod("DialogCellTags", "update", m.name);
+                    recordFolderTagsAndLocalPremFromUpdate(ctx, scanner, dcDesc, m, ucDesc, isPremMethod);
                     return;
+                }
+            }
+        }
+    }
+
+    private static void recordFolderTagsAndLocalPremFromUpdate(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tagsDesc,
+            DexScanner.MethodInfo updateMethod,
+            String ucDesc,
+            String isPremMethod) {
+        if (tagsDesc == null || updateMethod == null) return;
+        String mcDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+        if (mcDesc != null && !ctx.fieldMap.containsKey("MessagesController#folderTags")) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    tagsDesc, updateMethod.name, updateMethod.paramDescs, mcDesc)) {
+                if ("Z".equals(rf.typeDesc)) {
+                    ctx.addField("MessagesController", "folderTags", rf.name);
+                    break;
+                }
+            }
+        }
+        if (ucDesc != null && !ctx.methodMap.containsKey("UserConfig#isPremiumOrLocal")) {
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    tagsDesc, updateMethod.name, updateMethod.paramDescs, ucDesc)) {
+                if (mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)
+                        && !isPremMethod.equals(mr.name)) {
+                    ctx.addMethod("UserConfig", "isPremiumOrLocal", mr.name);
+                    break;
                 }
             }
         }

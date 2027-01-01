@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class LocalFolderTagsTest {
@@ -79,5 +80,31 @@ public class LocalFolderTagsTest {
         assertEquals(baseFlags, LocalFolderTags.stripColorFlag(withColorFlag));
         assertEquals(withColorFlag, LocalFolderTags.applyColorFlag(baseFlags, 3));
         assertEquals(baseFlags, LocalFolderTags.applyColorFlag(withColorFlag, LocalFolderTags.COLOR_NONE));
+    }
+
+    @Test
+    public void excludesNonPositiveAndAutoCategoryFilterIds() {
+        assertFalse(LocalFolderTags.isColorEligibleFilterId(0));
+        assertFalse(LocalFolderTags.isColorEligibleFilterId(-5));
+        for (int id = 9001; id <= 9008; id++) {
+            assertFalse("Expected reserved id excluded: " + id, LocalFolderTags.isColorEligibleFilterId(id));
+        }
+        assertTrue(LocalFolderTags.isColorEligibleFilterId(2));
+        assertTrue(LocalFolderTags.isColorEligibleFilterId(255));
+    }
+
+    @Test
+    public void computeHydratedInMemoryColorHydratesUnsetWhilePreservingOverridesAndExisting() {
+        Map<Integer, Integer> local = LocalFolderTags.parseColorMap("2:5,3:-1");
+        assertEquals(5, LocalFolderTags.computeHydratedInMemoryColor(2, -1, local));
+        assertEquals(5, LocalFolderTags.computeHydratedInMemoryColor(2, 1, local));
+        assertEquals(-1, LocalFolderTags.computeHydratedInMemoryColor(3, 4, local));
+        assertEquals(6, LocalFolderTags.computeHydratedInMemoryColor(4, 6, local));
+        assertEquals(
+                LocalFolderTags.defaultColorForFilterId(5),
+                LocalFolderTags.computeHydratedInMemoryColor(5, -1, local));
+        assertEquals(
+                LocalFolderTags.defaultColorForFilterId(6),
+                LocalFolderTags.computeHydratedInMemoryColor(6, -1, Collections.emptyMap()));
     }
 }

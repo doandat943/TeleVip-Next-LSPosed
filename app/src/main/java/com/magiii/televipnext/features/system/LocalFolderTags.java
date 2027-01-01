@@ -5,9 +5,13 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.chats.AutoCategoryFolders;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -32,6 +36,7 @@ public final class LocalFolderTags {
     private static final String PREF_TAG_COLORS_PREFIX = "LocalFolderTagColors_";
 
     private static volatile boolean initialized = false;
+    private static volatile int hydratedAccountsMask = 0;
 
     private LocalFolderTags() {}
 
@@ -41,10 +46,97 @@ public final class LocalFolderTags {
         try {
             registerRpcInterceptor();
             hookProcessUpdateArray();
+            onLocalPremiumEnabled();
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
         }
+    }
+
+    static void onLocalPremiumEnabled() {
+        hydratedAccountsMask = 0;
+        MainThread.post(() -> ensureAccountHydrated(UserConfig.getSelectedAccount()));
+    }
+
+    static void ensureAccountHydratedFast() {
+        if (!TelePremium.isLocalPremiumEnabled()) return;
+        int acc = UserConfig.getSelectedAccount();
+        if (acc >= 0 && acc < 16 && (hydratedAccountsMask & (1 << acc)) != 0) {
+            return;
+        }
+        ensureAccountHydrated(acc);
+    }
+
+    static void ensureAccountHydrated(int account) {
+        if (account < 0 || account >= 16) return;
+        if (!TelePremium.isLocalPremiumEnabled()) return;
+        if (TelePremium.isRealServerPremium(account)) {
+            hydratedAccountsMask |= (1 << account);
+            return;
+        }
+        try {
+            MessagesController mcWrapper = MessagesController.getInstance(account);
+            Object mc = mcWrapper != null ? mcWrapper.getMessagesControllerObject() : null;
+            if (mc == null) return;
+
+            boolean savedTagsEnabled = loadTagsEnabled(account);
+            boolean curFolderTags = MappedReflect.getBoolean(mc, "MessagesController", "folderTags", false);
+            boolean changed = false;
+
+            if (savedTagsEnabled && !curFolderTags) {
+                MappedReflect.setBoolean(mc, "MessagesController", "folderTags", true);
+                curFolderTags = true;
+                changed = true;
+            }
+
+            Object filtersObj = MappedReflect.getObject(mc, "MessagesController", "dialogFilters");
+            if (!(filtersObj instanceof List<?>)) {
+                if (changed) {
+                    notifyFiltersAndDialogsChanged(account);
+                }
+                return;
+            }
+            List<?> dialogFilters = (List<?>) filtersObj;
+            if (dialogFilters.isEmpty()) {
+                if (changed) {
+                    notifyFiltersAndDialogsChanged(account);
+                }
+                return;
+            }
+
+            if (savedTagsEnabled || curFolderTags) {
+                Map<Integer, Integer> localColors = loadColorMap(account);
+                for (Object df : dialogFilters) {
+                    if (df == null) continue;
+                    int id = MappedReflect.getInt(df, "DialogFilter", "id", 0);
+                    if (!isColorEligibleFilterId(id) || isDefaultDialogFilter(df)) continue;
+                    int curColor = MappedReflect.getInt(df, "DialogFilter", "color", COLOR_NONE);
+                    int nextColor = computeHydratedInMemoryColor(id, curColor, localColors);
+                    if (nextColor != curColor) {
+                        MappedReflect.setInt(df, "DialogFilter", "color", nextColor);
+                        changed = true;
+                    }
+                }
+            }
+
+            hydratedAccountsMask |= (1 << account);
+            if (changed) {
+                notifyFiltersAndDialogsChanged(account);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static boolean isDefaultDialogFilter(Object df) {
+        if (df == null) return false;
+        Object res = MappedReflect.invoke(df, "DialogFilter", "isDefault");
+        return Boolean.TRUE.equals(res);
+    }
+
+    private static void notifyFiltersAndDialogsChanged(int account) {
+        NotificationCenter.postDialogFiltersUpdated(account);
+        NotificationCenter.postDialogsNeedReload(account);
     }
 
     private static void registerRpcInterceptor() {
@@ -61,6 +153,20 @@ public final class LocalFolderTags {
                     boolean enabled = MappedReflect.getBoolean(
                             req, "TLRPC$TL_messages_toggleDialogFilterTags", "enabled", false);
                     saveTagsEnabled(ctx.account, enabled);
+                    final int acc = ctx.account;
+                    try {
+                        MessagesController mcWrapper = MessagesController.getInstance(acc);
+                        Object mc = mcWrapper != null ? mcWrapper.getMessagesControllerObject() : null;
+                        if (mc != null) {
+                            MappedReflect.setBoolean(mc, "MessagesController", "folderTags", enabled);
+                        }
+                    } catch (Throwable ignored) {}
+                    if (enabled && acc >= 0 && acc < 16) {
+                        hydratedAccountsMask &= ~(1 << acc);
+                        MainThread.post(() -> ensureAccountHydrated(acc));
+                    } else {
+                        MainThread.post(() -> notifyFiltersAndDialogsChanged(acc));
+                    }
                     PrivacyShieldHooks.deliverSyntheticBoolTrue(ctx.getDelegate());
                     ctx.cancelWithSyntheticId();
                     return;
@@ -90,7 +196,7 @@ public final class LocalFolderTags {
 
     private static void handleOutgoingUpdateDialogFilter(int account, Object req) {
         int id = MappedReflect.getInt(req, "TLRPC$TL_messages_updateDialogFilter", "id", 0);
-        if (id <= 0) return;
+        if (!isColorEligibleFilterId(id)) return;
 
         Object tlFilter = MappedReflect.getObject(req, "TLRPC$TL_messages_updateDialogFilter", "filter");
         if (tlFilter == null) {
@@ -124,11 +230,20 @@ public final class LocalFolderTags {
                     if (args != null && args.length == 2
                             && (runMethodName == null || runMethodName.equals(method.getName()))) {
                         Object response = args[0];
+                        boolean spoofSafeScope = TelePremium.isLocalPremiumEnabled()
+                                && !TelePremium.isRealServerPremium(account);
                         if (response != null
-                                && TelePremium.isLocalPremiumEnabled()
-                                && !TelePremium.isRealServerPremium(account)
+                                && spoofSafeScope
                                 && matchesTl(response, ClassNames.TL_MESSAGES_DIALOG_FILTERS)) {
                             applyLocalStateToDialogFiltersResponse(account, response);
+                        }
+                        if (spoofSafeScope && TelePremium.isSafeMode()) {
+                            TelePremium.enterLocalPremiumScope();
+                            try {
+                                return method.invoke(origDelegate, args);
+                            } finally {
+                                TelePremium.exitLocalPremiumScope();
+                            }
                         }
                     }
                     return method.invoke(origDelegate, args);
@@ -204,7 +319,7 @@ public final class LocalFolderTags {
     private static void applyLocalColorToTlFilter(Object tlFilter, Map<Integer, Integer> localColors) {
         if (tlFilter == null || !isTaggedDialogFilter(tlFilter)) return;
         int id = MappedReflect.getInt(tlFilter, "TLRPC$DialogFilter", "id", 0);
-        if (id <= 0) return;
+        if (!isColorEligibleFilterId(id)) return;
 
         int flags = MappedReflect.getInt(tlFilter, "TLRPC$DialogFilter", "flags", 0);
         int remoteColor = MappedReflect.getInt(tlFilter, "TLRPC$DialogFilter", "color", COLOR_NONE);
@@ -256,6 +371,26 @@ public final class LocalFolderTags {
         if (map.remove(filterId) != null) {
             ConfigPreferences.putString(PREF_TAG_COLORS_PREFIX + account, serializeColorMap(map));
         }
+    }
+
+    static boolean isColorEligibleFilterId(int filterId) {
+        return filterId > 0 && !AutoCategoryFolders.isReservedAutoCategoryId(filterId);
+    }
+
+    static int computeHydratedInMemoryColor(
+            int filterId,
+            int currentColor,
+            Map<Integer, Integer> localColors) {
+        if (localColors != null && localColors.containsKey(filterId)) {
+            Integer saved = localColors.get(filterId);
+            if (saved != null) {
+                return normalizeColorValue(saved);
+            }
+        }
+        if (currentColor >= 0) {
+            return currentColor;
+        }
+        return defaultColorForFilterId(filterId);
     }
 
     static int defaultColorForFilterId(int filterId) {

@@ -269,10 +269,14 @@ public class TelePremium {
             if (userConfigCls == null) return;
 
             String isPremMethod = Obfuscate.getMethodName("UserConfig", "isPremium");
-            if (ReflectHelper.findMethodExactIfExists(userConfigCls, isPremMethod) == null) return;
+            Method isPremM = ReflectHelper.findMethodExactIfExists(userConfigCls, isPremMethod);
+            if (isPremM == null && !"isPremium".equals(isPremMethod)) {
+                isPremM = ReflectHelper.findMethodExactIfExists(userConfigCls, "isPremium");
+            }
+            if (isPremM == null) return;
 
             userConfigHookInstalled = true;
-            HMethod.hookMethod(userConfigCls, isPremMethod, new BaseMethodHook() {
+            BaseMethodHook spoofHook = new BaseMethodHook() {
                 @Override
                 public void beforeMethod(MethodHookParam param) {
                     if (shouldSpoofUserConfigIsPremium(
@@ -285,7 +289,17 @@ public class TelePremium {
                         param.setResult(true);
                     }
                 }
-            });
+            };
+            if (HOOKED_METHODS.add(isPremM)) {
+                HMethod.hookMethod(isPremM, spoofHook);
+            }
+            Method isPremOrLocalM = resolveScopedMethod(
+                    userConfigCls, "UserConfig", "isPremiumOrLocal",
+                    Boolean.FALSE, boolean.class);
+            if (isPremOrLocalM != null && !isPremOrLocalM.equals(isPremM)
+                    && HOOKED_METHODS.add(isPremOrLocalM)) {
+                HMethod.hookMethod(isPremOrLocalM, spoofHook);
+            }
         } catch (Throwable t) {
             userConfigHookInstalled = false;
             Logger.e(t);
@@ -315,6 +329,7 @@ public class TelePremium {
         hookDirectClientPremiumGates();
         hookLocalPremiumAllowlistScopes();
         LocalFolderTags.init();
+        LocalFolderTags.onLocalPremiumEnabled();
         LocalPremiumClientRpc.init();
         EnableSavingStories.ensureStoryMenuScopeHookInstalled();
         if (isFullMode()) {
@@ -443,18 +458,18 @@ public class TelePremium {
                     tagsCls, "DialogCellTags", "update",
                     Boolean.FALSE, boolean.class, int.class, int.class, long.class);
             if (sepUpdate != null) {
-                hookLocalPremiumScopeMethod(sepUpdate);
+                hookLocalPremiumScopeMethod(sepUpdate, true);
             } else {
                 hookLocalPremiumScopeMethod(resolveScopedMethod(
                         tagsCls, "DialogCellTags", "update",
-                        Boolean.FALSE, boolean.class, int.class, boolean.class));
+                        Boolean.FALSE, boolean.class, int.class, boolean.class), true);
             }
         }
 
         Class<?> fsaCls = ClassLoad.getClass(ClassNames.FILTERS_SETUP_ACTIVITY, Utils.classLoader, false);
         hookLocalPremiumScopeMethod(resolveScopedMethod(
                 fsaCls, "FiltersSetupActivity", "updateRows",
-                Boolean.FALSE, void.class, boolean.class));
+                Boolean.FALSE, void.class, boolean.class), true);
 
         Class<?> fsaClickCls = ClassLoad.getClass(
                 ClassNames.FILTERS_SETUP_CLICK_OWNER, Utils.classLoader, false);
@@ -478,6 +493,15 @@ public class TelePremium {
         hookLocalPremiumScopeMethod(resolveScopedMethod(
                 fcaCls, "FilterCreateActivity", "updateRows",
                 Boolean.FALSE, void.class));
+        Method fcaUpdateRowsBool = resolveScopedMethod(
+                fcaCls, "FilterCreateActivity", "updateRowsBool",
+                Boolean.FALSE, void.class, boolean.class);
+        if (fcaUpdateRowsBool == null) {
+            fcaUpdateRowsBool = resolveScopedMethod(
+                    fcaCls, "FilterCreateActivity", "updateRows",
+                    Boolean.FALSE, void.class, boolean.class);
+        }
+        hookLocalPremiumScopeMethod(fcaUpdateRowsBool);
 
         Class<?> previewCls = ClassLoad.getClass(
                 ClassNames.FILTER_CREATE_HEADER_COLOR_PREVIEW, Utils.classLoader, false);
@@ -726,10 +750,17 @@ public class TelePremium {
     }
 
     private static void hookLocalPremiumScopeMethod(Method target) {
+        hookLocalPremiumScopeMethod(target, false);
+    }
+
+    private static void hookLocalPremiumScopeMethod(Method target, boolean hydrateFolderTags) {
         if (target == null || !HOOKED_METHODS.add(target)) return;
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                if (hydrateFolderTags) {
+                    LocalFolderTags.ensureAccountHydratedFast();
+                }
                 if (LOCAL_PREMIUM_SCOPE_STACK.get().push(isSafeMode())) {
                     enterLocalPremiumScope();
                 }
