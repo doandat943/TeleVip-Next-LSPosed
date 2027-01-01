@@ -191,9 +191,15 @@ public final class VaultSheet {
             final String initialChatTitle,
             final Object activeChatActivity,
             final Runnable onChanged) {
-        if (activity == null || activity.isFinishing()) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
-        final boolean[] vaultOpened = {false};
+        final AtomicBoolean vaultOpened = new AtomicBoolean(false);
+        final AtomicBoolean vaultSessionClosed = new AtomicBoolean(false);
+        final Runnable closeVaultSessionOnce = () -> {
+            if (vaultOpened.get() && vaultSessionClosed.compareAndSet(false, true)) {
+                VaultLockSession.onVaultClosed(activity, System.currentTimeMillis());
+            }
+        };
         try {
             final UiDesign.Palette p = palette != null ? palette : UiDesign.Palette.of(Theme.isLight());
             final Typeface mediumTf = AndroidHelpers.mediumTypeface();
@@ -223,7 +229,7 @@ public final class VaultSheet {
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             VaultLockSession.onVaultOpened();
-            vaultOpened[0] = true;
+            vaultOpened.set(true);
             VaultLockConfig.State initLock = VaultLockConfig.load(activity);
             if (initLock.enabled && initLock.hasPinConfigured() && initLock.flagSecureEnabled
                     && sheet.dialog != null && sheet.dialog.getWindow() != null) {
@@ -361,14 +367,15 @@ public final class VaultSheet {
                     MainThread.removeCallbacks(pendingSecretSearch[0]);
                     pendingSecretSearch[0] = null;
                 }
-                VaultLockSession.onVaultClosed(activity, System.currentTimeMillis());
+                closeVaultSessionOnce.run();
             });
 
             sheet.present(p.light);
-        } catch (Throwable t) {
-            if (vaultOpened[0]) {
-                VaultLockSession.onVaultClosed(activity, System.currentTimeMillis());
+            if (sheet.dialog == null || !sheet.dialog.isShowing()) {
+                closeVaultSessionOnce.run();
             }
+        } catch (Throwable t) {
+            closeVaultSessionOnce.run();
             Logger.e(t);
         }
     }

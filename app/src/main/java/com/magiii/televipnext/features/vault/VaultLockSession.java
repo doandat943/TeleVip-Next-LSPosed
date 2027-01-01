@@ -30,6 +30,7 @@ public final class VaultLockSession {
                 long windowMs = Math.max(PENDING_UNLOCK_WINDOW_MS, st.autoLockSeconds * 1000L);
                 if (unlockedAtMs > 0L && (nowMs - unlockedAtMs) > windowMs) {
                     unlocked = false;
+                    unlockedAtMs = 0L;
                     return false;
                 }
                 return true;
