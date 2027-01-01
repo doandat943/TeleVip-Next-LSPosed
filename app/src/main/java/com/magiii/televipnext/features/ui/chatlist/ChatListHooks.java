@@ -589,6 +589,34 @@ public final class ChatListHooks {
         return String.valueOf(unreadCount);
     }
 
+    static boolean shouldStripArchiveFolderFromDialogsArray(
+            ChatListConfig.State cfg, int dialogsType, int folderId) {
+        return cfg != null && cfg.enabled && cfg.disablePullToArchive
+                && dialogsType == 0 && folderId == 0;
+    }
+
+    static ArrayList<Object> stripArchiveFolderDialogs(
+            ArrayList<Object> dialogs, Predicate<Object> isArchiveFolder) {
+        if (dialogs == null || dialogs.isEmpty() || isArchiveFolder == null) {
+            return null;
+        }
+        ArrayList<Object> filtered = null;
+        for (int i = 0, n = dialogs.size(); i < n; i++) {
+            Object d = dialogs.get(i);
+            if (d != null && isArchiveFolder.test(d)) {
+                if (filtered == null) {
+                    filtered = new ArrayList<>(n);
+                    for (int j = 0; j < i; j++) {
+                        filtered.add(dialogs.get(j));
+                    }
+                }
+            } else if (filtered != null) {
+                filtered.add(d);
+            }
+        }
+        return filtered;
+    }
+
     private static void hookPinUnreadChats(Class<?> dialogsCls) {
         String getDialogsName = Obfuscate.getMethodName("DialogsActivity", "getDialogsArray");
         Method m = ReflectHelper.findMethodExactIfExists(
@@ -603,12 +631,28 @@ public final class ChatListHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 ChatListConfig.State cfg = ChatListConfig.load();
-                if (!cfg.enabled || (!cfg.pinUnreadChatsOnTop && !cfg.unmutedUnreadFirst)) return;
+                boolean stripArchive = false;
+                if (param.args != null && param.args.length >= 3
+                        && param.args[1] instanceof Integer
+                        && param.args[2] instanceof Integer) {
+                    stripArchive = shouldStripArchiveFolderFromDialogsArray(
+                            cfg, (Integer) param.args[1], (Integer) param.args[2]);
+                }
+                boolean reorderUnread = cfg.enabled && (cfg.pinUnreadChatsOnTop || cfg.unmutedUnreadFirst);
+                if (!stripArchive && !reorderUnread) return;
                 Object res = param.getResult();
                 if (!(res instanceof ArrayList<?>)) return;
                 @SuppressWarnings("unchecked")
-                ArrayList<Object> orig = (ArrayList<Object>) res;
-                if (orig.size() <= 1) return;
+                ArrayList<Object> list = (ArrayList<Object>) res;
+                if (stripArchive && !list.isEmpty()) {
+                    ArrayList<Object> stripped = stripArchiveFolderDialogs(list, d ->
+                            ClassLoad.isTlInstance(d, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder"));
+                    if (stripped != null) {
+                        list = stripped;
+                        param.setResult(list);
+                    }
+                }
+                if (!reorderUnread || list.size() <= 1) return;
 
                 final int acc = (param.args != null && param.args.length > 0 && param.args[0] instanceof Integer)
                         ? (Integer) param.args[0] : UserConfig.getSelectedAccount();
@@ -616,7 +660,7 @@ public final class ChatListHooks {
                 final boolean unmutedFirst = cfg.unmutedUnreadFirst;
                 final MessagesController[] mcHolder = new MessagesController[1];
                 final boolean[] mcLoaded = new boolean[1];
-                ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(orig, dialog -> {
+                ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(list, dialog -> {
                     boolean isFolderOrPinned = ClassLoad.isTlInstance(
                             dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")
                             || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false);

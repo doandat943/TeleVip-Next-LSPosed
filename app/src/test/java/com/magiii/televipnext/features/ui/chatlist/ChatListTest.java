@@ -2,8 +2,13 @@ package com.magiii.televipnext.features.ui.chatlist;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ChatListTest {
@@ -73,5 +78,37 @@ public class ChatListTest {
     @Test
     public void swipeActionNoneConstantMatchesTelegramConstant() {
         assertEquals(5, ChatListHooks.SWIPE_ACTION_NONE);
+    }
+
+    @Test
+    public void disablePullArchiveStripsFolderDialogOnlyOnMainListWithoutMutatingSource() {
+        ChatListConfig.State cfg = new ChatListConfig.State();
+        assertFalse(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(cfg, 0, 0));
+        cfg.enabled = true;
+        assertFalse(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(cfg, 0, 0));
+        cfg.disablePullToArchive = true;
+        assertTrue(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(cfg, 0, 0));
+        assertFalse(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(cfg, 0, 1));
+        assertFalse(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(cfg, 1, 0));
+        assertFalse(ChatListHooks.shouldStripArchiveFolderFromDialogsArray(null, 0, 0));
+
+        Object archive = "ARCHIVE_FOLDER";
+        Object chat1 = "CHAT_1";
+        Object chat2 = "CHAT_2";
+
+        ArrayList<Object> withoutArchive = new ArrayList<>(Arrays.asList(chat1, chat2));
+        assertNull(ChatListHooks.stripArchiveFolderDialogs(withoutArchive, archive::equals));
+
+        ArrayList<Object> withArchive = new ArrayList<>(Arrays.asList(archive, chat1, chat2));
+        ArrayList<Object> stripped = ChatListHooks.stripArchiveFolderDialogs(withArchive, archive::equals);
+        assertNotNull(stripped);
+        assertEquals(Arrays.asList(chat1, chat2), stripped);
+        assertEquals(Arrays.asList(archive, chat1, chat2), withArchive);
+
+        ArrayList<Object> onlyArchive = new ArrayList<>(Arrays.asList(archive));
+        ArrayList<Object> emptied = ChatListHooks.stripArchiveFolderDialogs(onlyArchive, archive::equals);
+        assertNotNull(emptied);
+        assertTrue(emptied.isEmpty());
+        assertEquals(Arrays.asList(archive), onlyArchive);
     }
 }
