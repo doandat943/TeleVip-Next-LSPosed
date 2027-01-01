@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Te-ai alăturat comunității TeleVip Next",
   "KeepDisappearingMedia": "Păstrează și salvează media temporară",
   "KeepDisappearingMediaDesc": "Păstrează fotografiile, videoclipurile, mesajele vocale și notele video care se autodistrug sau de vizualizare unică după deschidere, permite salvarea și reține confirmarea de vizualizare",
+  "KeepOriginalVideoName": "Păstrează numele original al videoclipului",
+  "KeepOriginalVideoNameDesc": "Folosește numele original al fișierului video la salvarea în Galerie sau Descărcări în loc de ID-uri numerice",
   "Language": "Limbă",
   "LanguageAuto": "Automat (implicit)",
   "LanguageDesc": "Alege limba de afișare pentru TeleVip Next",

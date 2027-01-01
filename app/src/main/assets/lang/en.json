@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Joined TeleVip Next community",
   "KeepDisappearingMedia": "Keep & Save Disappearing Media",
   "KeepDisappearingMediaDesc": "Keep self-destructing and view-once photos, videos, voice messages, and video notes after viewing, allow saving them, and withhold the viewed receipt",
+  "KeepOriginalVideoName": "Keep Original Video Filename",
+  "KeepOriginalVideoNameDesc": "Use the original video filename when saving videos to Gallery or Downloads instead of numeric IDs",
   "Language": "Language",
   "LanguageAuto": "Auto (Default)",
   "LanguageDesc": "Choose display language for TeleVip Next",

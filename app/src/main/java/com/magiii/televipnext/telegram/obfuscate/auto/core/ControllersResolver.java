@@ -967,6 +967,7 @@ public final class ControllersResolver {
         if (checkUpload != null) {
             ctx.addMethod("FileLoader", "checkUploadFileSize", checkUpload);
         }
+        resolveFileLoaderVideoNameHelpers(ctx, scanner, fileLoaderDesc, fileLoaderDocDesc, tlMessageDesc, tlObjectDesc);
         if (bestGetDir != null) {
             ctx.addMethod("FileLoader", "getDirectory", bestGetDir.name);
             String mediaDirsField = null;
@@ -1008,6 +1009,89 @@ public final class ControllersResolver {
             if (getForPhoto != null) {
                 ctx.addMethod("ImageLocation", "getForPhoto", getForPhoto);
             }
+        }
+    }
+
+    private static void resolveFileLoaderVideoNameHelpers(
+            MappingContext ctx,
+            DexScanner scanner,
+            String fileLoaderDesc,
+            String docDesc,
+            String tlMessageDesc,
+            String tlObjectDesc) {
+        if (fileLoaderDesc == null) return;
+        String attrFnDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME);
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(fileLoaderDesc);
+
+        String getDocFileName = null;
+        DexScanner.MethodInfo bestDocFileNameFallback = null;
+        DexScanner.MethodInfo bestPathAttachCore = null;
+        DexScanner.MethodInfo bestPathMsgCore = null;
+
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.codeOff == 0) continue;
+            if (docDesc != null && m.isStatic && "Ljava/lang/String;".equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && docDesc.equals(m.paramDescs[0])) {
+                if ("getDocumentFileName".equals(m.name)) {
+                    getDocFileName = m.name;
+                } else if (getDocFileName == null
+                        && (m.readsFieldNamed("file_name_fixed")
+                                || (attrFnDesc != null && m.checksInstanceOf(attrFnDesc)))) {
+                    getDocFileName = m.name;
+                } else if (getDocFileName == null) {
+                    boolean callsFix = false;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            fileLoaderDesc, m.name, m.paramDescs, fileLoaderDesc)) {
+                        if ("Ljava/lang/String;".equals(ref.returnDesc)
+                                && ref.paramDescs.length == 1
+                                && "Ljava/lang/String;".equals(ref.paramDescs[0])) {
+                            callsFix = true;
+                            break;
+                        }
+                    }
+                    if (callsFix && (bestDocFileNameFallback == null
+                            || m.getInsnsSize() > bestDocFileNameFallback.getInsnsSize())) {
+                        bestDocFileNameFallback = m;
+                    }
+                }
+            }
+            if (tlObjectDesc != null && "Ljava/io/File;".equals(m.returnDesc)
+                    && m.paramDescs.length == 4
+                    && tlObjectDesc.equals(m.paramDescs[0])
+                    && "Ljava/lang/String;".equals(m.paramDescs[1])
+                    && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
+                if ("getPathToAttach".equals(m.name)) {
+                    bestPathAttachCore = m;
+                } else if (bestPathAttachCore == null
+                        || (!"getPathToAttach".equals(bestPathAttachCore.name)
+                                && m.getInsnsSize() > bestPathAttachCore.getInsnsSize())) {
+                    bestPathAttachCore = m;
+                }
+            }
+            if (tlMessageDesc != null && "Ljava/io/File;".equals(m.returnDesc)
+                    && m.paramDescs.length == 3
+                    && tlMessageDesc.equals(m.paramDescs[0])
+                    && "Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])) {
+                if ("getPathToMessage".equals(m.name)) {
+                    bestPathMsgCore = m;
+                } else if (bestPathMsgCore == null
+                        || (!"getPathToMessage".equals(bestPathMsgCore.name)
+                                && m.getInsnsSize() > bestPathMsgCore.getInsnsSize())) {
+                    bestPathMsgCore = m;
+                }
+            }
+        }
+        if (getDocFileName == null && bestDocFileNameFallback != null) {
+            getDocFileName = bestDocFileNameFallback.name;
+        }
+        if (getDocFileName != null) {
+            ctx.addMethod("FileLoader", "getDocumentFileName", getDocFileName);
+        }
+        if (bestPathAttachCore != null) {
+            ctx.addMethod("FileLoader", "getPathToAttachCore", bestPathAttachCore.name);
+        }
+        if (bestPathMsgCore != null) {
+            ctx.addMethod("FileLoader", "getPathToMessageCore", bestPathMsgCore.name);
         }
     }
 

@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "TeleVip Next topluluğuna katılındı",
   "KeepDisappearingMedia": "Kaybolan medyayı sakla ve kaydet",
   "KeepDisappearingMediaDesc": "Kendi kendini yok eden ve bir kez görüntülenen fotoğraf, video, sesli mesaj ve yuvarlak videoları görüntüledikten sonra saklar, kaydetmeye izin verir ve görüntülendi bilgisini göndermez",
+  "KeepOriginalVideoName": "Orijinal video dosya adını koru",
+  "KeepOriginalVideoNameDesc": "Videoları Galeri veya İndirilenler'e kaydederken sayısal ID yerine orijinal dosya adını kullan",
   "Language": "Dil",
   "LanguageAuto": "Otomatik (Varsayılan)",
   "LanguageDesc": "TeleVip Next görüntüleme dilini seçin",

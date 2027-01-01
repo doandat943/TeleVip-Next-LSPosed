@@ -12,6 +12,7 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.xposed.HMethod;
@@ -59,6 +60,7 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
 public final class StoragePathHooks {
 
     private static final int PATH_CACHE_SIZE = 128;
+    private static final int VIDEO_NAME_CACHE_SIZE = 256;
     private static final int PENDING_HINT_CACHE_SIZE = 64;
     private static final long PENDING_FILE_TTL_MS = 15_000L;
     private static final long PENDING_UI_TTL_MS = 10_000L;
@@ -100,9 +102,29 @@ public final class StoragePathHooks {
             });
     private static volatile PendingSaveEntry lastUiSaveHint = null;
 
+    private static final Map<String, String> PATH_ORIGINAL_VIDEO_NAMES = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(VIDEO_NAME_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > VIDEO_NAME_CACHE_SIZE;
+                }
+            });
+
+    private static final Map<String, PendingSaveEntry> PENDING_SAVE_VIDEO_NAMES = Collections.synchronizedMap(
+            new LinkedHashMap<String, PendingSaveEntry>(PENDING_HINT_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, PendingSaveEntry> eldest) {
+                    return size() > PENDING_HINT_CACHE_SIZE;
+                }
+            });
+    private static volatile PendingSaveEntry lastUiVideoNameHint = null;
+
     private static final ThreadLocal<Integer> IN_MEDIA_SAVE = new ThreadLocal<>();
     private static final ThreadLocal<String> SAVE_CHAT_NAME = new ThreadLocal<>();
+    private static final ThreadLocal<String> SAVE_ORIGINAL_VIDEO_NAME = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_CR_INSERT = new ThreadLocal<>();
+    private static volatile Method cachedGetDocFileName = null;
+    private static volatile boolean getDocFileNameResolved = false;
 
     private StoragePathHooks() {}
 
@@ -337,32 +359,80 @@ public final class StoragePathHooks {
         return cfg.enabled && cfg.smartSaveEnabled;
     }
 
+    static boolean isKeepOriginalVideoNameEnabled() {
+        return ConfigManager.keepOriginalVideoName != null
+                && ConfigManager.keepOriginalVideoName.isEnable();
+    }
+
     private static void installProvenanceAndMediaSaveHooks() {
-        // 1. Track FileLoader#getPathToMessage(TLRPC$Message) -> path -> dialogId LRU
+        // 1. Track FileLoader#getPathToMessage* & getPathToAttach* -> dialogId & original video name LRUs
         Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
         if (flCls != null) {
-            String getPathName = Obfuscate.getMethodName("FileLoader", "getPathToMessage");
-            if (getPathName != null && !getPathName.isEmpty()) {
-                XposedCompat.hookAllMethods(flCls, getPathName, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        StoragePathConfig.State cfg = StoragePathConfig.load();
-                        if (!cfg.enabled || !cfg.smartSaveEnabled || !cfg.organizeByChat) return;
-                        Object res = param.getResult();
-                        if (!(res instanceof File) || param.args == null || param.args.length == 0 || param.args[0] == null) {
-                            return;
-                        }
-                        try {
+            BaseMethodHook pathToMsgHook = new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    StoragePathConfig.State cfg = StoragePathConfig.load();
+                    boolean wantChat = cfg.enabled && cfg.smartSaveEnabled && cfg.organizeByChat;
+                    boolean wantVidName = isKeepOriginalVideoNameEnabled();
+                    if (!wantChat && !wantVidName) return;
+                    Object res = param.getResult();
+                    if (!(res instanceof File) || param.args == null || param.args.length == 0 || param.args[0] == null) {
+                        return;
+                    }
+                    try {
+                        File resolvedFile = (File) res;
+                        if (wantChat) {
                             long did = extractDialogIdFromTlMessage(param.args[0]);
                             if (did != 0L) {
-                                String path = ((File) res).getAbsolutePath();
+                                String path = resolvedFile.getAbsolutePath();
                                 if (path != null && !path.isEmpty()) {
                                     PATH_DIALOG_CACHE.put(path, did);
                                 }
                             }
-                        } catch (Throwable ignored) {}
+                        }
+                        if (wantVidName) {
+                            Object doc = extractDocumentFromTlMessage(param.args[0]);
+                            if (doc != null) {
+                                cacheOriginalVideoNameForDocument(doc, resolvedFile);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            };
+            String getPathMsgName = Obfuscate.getMethodName("FileLoader", "getPathToMessage");
+            String getPathMsgCoreName = Obfuscate.getMethodName("FileLoader", "getPathToMessageCore");
+            if (getPathMsgName != null && !getPathMsgName.isEmpty()) {
+                XposedCompat.hookAllMethods(flCls, getPathMsgName, pathToMsgHook);
+            }
+            if (getPathMsgCoreName != null && !getPathMsgCoreName.isEmpty()
+                    && !getPathMsgCoreName.equals(getPathMsgName)) {
+                XposedCompat.hookAllMethods(flCls, getPathMsgCoreName, pathToMsgHook);
+            }
+
+            BaseMethodHook pathToAttachHook = new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isKeepOriginalVideoNameEnabled()) return;
+                    Object res = param.getResult();
+                    if (!(res instanceof File) || param.args == null || param.args.length == 0 || param.args[0] == null) {
+                        return;
                     }
-                });
+                    try {
+                        Object attach = param.args[0];
+                        if (ClassLoad.isTlInstance(attach, ClassNames.TLRPC_DOCUMENT, "Document")) {
+                            cacheOriginalVideoNameForDocument(attach, (File) res);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            };
+            String getPathAttachName = Obfuscate.getMethodName("FileLoader", "getPathToAttach");
+            String getPathAttachCoreName = Obfuscate.getMethodName("FileLoader", "getPathToAttachCore");
+            if (getPathAttachName != null && !getPathAttachName.isEmpty()) {
+                XposedCompat.hookAllMethods(flCls, getPathAttachName, pathToAttachHook);
+            }
+            if (getPathAttachCoreName != null && !getPathAttachCoreName.isEmpty()
+                    && !getPathAttachCoreName.equals(getPathAttachName)) {
+                XposedCompat.hookAllMethods(flCls, getPathAttachCoreName, pathToAttachHook);
             }
         }
 
@@ -375,18 +445,39 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveFromMsgsName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isSmartSaveActive()) return;
+                    boolean smart = isSmartSaveActive();
+                    boolean origVid = isKeepOriginalVideoNameEnabled();
+                    if (!smart && !origVid) return;
                     pushSaveDepth();
                     param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     long did = 0L;
                     if (param.args != null && param.args.length >= 3 && param.args[2] instanceof List<?>) {
                         List<?> list = (List<?>) param.args[2];
                         if (!list.isEmpty() && list.get(0) != null) {
-                            did = new MessageObject(list.get(0)).getDialogId();
+                            if (smart) {
+                                did = new MessageObject(list.get(0)).getDialogId();
+                            }
+                            if (origVid) {
+                                for (Object item : list) {
+                                    if (item == null) continue;
+                                    try {
+                                        com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Message owner =
+                                                new MessageObject(item).getMessageOwner();
+                                        if (owner != null && owner.get_Message() != null) {
+                                            Object doc = extractDocumentFromTlMessage(owner.get_Message());
+                                            if (doc != null) {
+                                                cacheOriginalVideoNameForDocument(doc, null);
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {}
+                                }
+                            }
                         }
                     }
-                    setSaveChatNameIfUnset(did);
-                    recordPendingSaveHint(null, SAVE_CHAT_NAME.get());
+                    if (smart) {
+                        setSaveChatNameIfUnset(did);
+                        recordPendingSaveHint(null, SAVE_CHAT_NAME.get());
+                    }
                 }
 
                 @Override
@@ -404,15 +495,35 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveFileName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isSmartSaveActive()) return;
+                    boolean smart = isSmartSaveActive();
+                    boolean origVid = isKeepOriginalVideoNameEnabled();
+                    if (!smart && !origVid) return;
                     pushSaveDepth();
                     param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     String path = (param.args != null && param.args.length >= 1 && param.args[0] instanceof String)
                             ? (String) param.args[0]
                             : null;
-                    Long did = path != null ? PATH_DIALOG_CACHE.get(path) : null;
-                    setSaveChatNameIfUnset(did != null ? did : 0L);
-                    recordPendingSaveHint(path, SAVE_CHAT_NAME.get());
+                    if (smart) {
+                        Long did = path != null ? PATH_DIALOG_CACHE.get(path) : null;
+                        setSaveChatNameIfUnset(did != null ? did : 0L);
+                        recordPendingSaveHint(path, SAVE_CHAT_NAME.get());
+                    }
+                    if (origVid && param.args != null && param.args.length >= 4 && path != null) {
+                        int type = param.args[2] instanceof Integer ? (Integer) param.args[2] : -1;
+                        String existingName = param.args[3] instanceof String ? (String) param.args[3] : null;
+                        String mime = (param.args.length >= 5 && param.args[4] instanceof String)
+                                ? (String) param.args[4]
+                                : null;
+                        if (type == 1 || (type == 2 && SmartSavePathBuilder.isVideoMimeOrExtension(mime, path))) {
+                            String origName = lookupOriginalVideoFileName(path, mime);
+                            if (origName != null) {
+                                recordPendingVideoNameHint(path, origName);
+                                if (SmartSavePathBuilder.shouldOverrideVideoSaveName(existingName, path)) {
+                                    param.args[3] = origName;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 @Override
@@ -430,31 +541,75 @@ public final class StoragePathHooks {
             XposedCompat.hookAllMethods(mcCls, saveInternalName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isSmartSaveActive()) return;
+                    boolean smart = isSmartSaveActive();
+                    boolean origVid = isKeepOriginalVideoNameEnabled();
+                    if (!smart && !origVid) return;
                     pushSaveDepth();
                     param.setObjectExtra(EXTRA_SAVE_DEPTH_PUSHED, Boolean.TRUE);
                     long did = 0L;
                     String hintPath = null;
+                    int type = -1;
+                    File sourceFile = null;
+                    int nameIdx = -1;
+                    String nameArg = null;
                     if (param.args != null) {
-                        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-                        for (Object arg : param.args) {
-                            if (arg instanceof File) {
-                                String abs = ((File) arg).getAbsolutePath();
+                        Class<?> msgObjCls = smart
+                                ? ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false)
+                                : null;
+                        for (int i = 0; i < param.args.length; i++) {
+                            Object arg = param.args[i];
+                            if (arg instanceof Integer && type < 0) {
+                                type = (Integer) arg;
+                            } else if (arg instanceof File) {
+                                File f = (File) arg;
+                                if (sourceFile == null) sourceFile = f;
+                                String abs = f.getAbsolutePath();
                                 if (hintPath == null) hintPath = abs;
-                                Long cached = PATH_DIALOG_CACHE.get(abs);
-                                if (cached != null) did = cached;
-                            } else if (arg instanceof String && hintPath == null) {
-                                hintPath = (String) arg;
-                                Long cached = PATH_DIALOG_CACHE.get(hintPath);
-                                if (cached != null) did = cached;
-                            } else if (arg != null && msgObjCls != null && msgObjCls.isInstance(arg)) {
+                                if (smart) {
+                                    Long cached = PATH_DIALOG_CACHE.get(abs);
+                                    if (cached != null) did = cached;
+                                }
+                            } else if (arg instanceof String) {
+                                if (nameIdx < 0) {
+                                    nameIdx = i;
+                                    nameArg = (String) arg;
+                                }
+                                if (hintPath == null) {
+                                    hintPath = (String) arg;
+                                    if (smart) {
+                                        Long cached = PATH_DIALOG_CACHE.get(hintPath);
+                                        if (cached != null) did = cached;
+                                    }
+                                }
+                            } else if (smart && arg != null && msgObjCls != null && msgObjCls.isInstance(arg)) {
                                 did = new MessageObject(arg).getDialogId();
                                 break;
                             }
                         }
                     }
-                    setSaveChatNameIfUnset(did);
-                    recordPendingSaveHint(hintPath, SAVE_CHAT_NAME.get());
+                    if (smart) {
+                        setSaveChatNameIfUnset(did);
+                        recordPendingSaveHint(hintPath, SAVE_CHAT_NAME.get());
+                    }
+                    if (origVid && sourceFile != null
+                            && (type == 1 || (type == 2 && SmartSavePathBuilder.isVideoMimeOrExtension(null, sourceFile.getName())))) {
+                        String origName = lookupOriginalVideoFileName(sourceFile.getAbsolutePath(), null);
+                        if (origName == null) {
+                            origName = peekPendingVideoNameHint(sourceFile.getAbsolutePath(), nameArg);
+                        }
+                        if (origName == null && type == 1 && nameArg != null
+                                && !SmartSavePathBuilder.shouldOverrideVideoSaveName(nameArg, sourceFile.getName())) {
+                            origName = SmartSavePathBuilder.resolveOriginalVideoFileName(
+                                    nameArg, sourceFile.getName(), null);
+                        }
+                        if (origName != null) {
+                            SAVE_ORIGINAL_VIDEO_NAME.set(origName);
+                            if (type == 2 && nameIdx >= 0
+                                    && SmartSavePathBuilder.shouldOverrideVideoSaveName(nameArg, sourceFile.getName())) {
+                                param.args[nameIdx] = origName;
+                            }
+                        }
+                    }
                 }
 
                 @Override
@@ -474,7 +629,9 @@ public final class StoragePathHooks {
             protected void beforeMethod(MethodHookParam param) {
                 if (Boolean.TRUE.equals(IN_CR_INSERT.get())) return;
                 StoragePathConfig.State cfg = StoragePathConfig.load();
-                if (!cfg.enabled || !cfg.smartSaveEnabled) return;
+                boolean smart = cfg.enabled && cfg.smartSaveEnabled;
+                boolean origVid = isKeepOriginalVideoNameEnabled();
+                if (!smart && !origVid) return;
                 if (param.args == null || param.args.length < 2
                         || !(param.args[0] instanceof Uri)
                         || !(param.args[1] instanceof ContentValues)) {
@@ -486,43 +643,74 @@ public final class StoragePathHooks {
                 if (!uriStr.startsWith("content://media/")) return;
 
                 boolean inDepth = getSaveDepth() > 0;
+                String dispName = cv.getAsString(MediaStore.MediaColumns.DISPLAY_NAME);
+                String dataCol = cv.getAsString(MediaStore.MediaColumns.DATA);
+                String cvMime = cv.getAsString(MediaStore.MediaColumns.MIME_TYPE);
+
+                boolean applySmart = false;
                 String crossThreadChat = null;
-                if (!inDepth) {
-                    String dispName = cv.getAsString(MediaStore.MediaColumns.DISPLAY_NAME);
-                    String dataCol = cv.getAsString(MediaStore.MediaColumns.DATA);
-                    crossThreadChat = consumePendingSaveHint(dispName, dataCol);
-                    if (crossThreadChat == null) {
-                        return;
+                if (smart) {
+                    if (inDepth) {
+                        applySmart = true;
+                    } else {
+                        crossThreadChat = consumePendingSaveHint(dispName, dataCol);
+                        applySmart = crossThreadChat != null;
                     }
+                }
+
+                String finalVideoName = null;
+                if (origVid && (uriStr.contains("/video/") || uriStr.contains("/downloads"))) {
+                    String candidateName = inDepth ? SAVE_ORIGINAL_VIDEO_NAME.get() : null;
+                    if (candidateName == null
+                            && (uriStr.contains("/video/") || SmartSavePathBuilder.isVideoMimeOrExtension(cvMime, dispName))) {
+                        candidateName = consumePendingVideoNameHint(dispName, dataCol);
+                        if (candidateName == null) {
+                            candidateName = lookupOriginalVideoFileName(
+                                    dataCol != null ? dataCol : dispName, cvMime);
+                        }
+                    }
+                    if (candidateName != null && SmartSavePathBuilder.shouldOverrideVideoSaveName(dispName, null)) {
+                        finalVideoName = SmartSavePathBuilder.resolveOriginalVideoFileName(
+                                candidateName, dispName, cvMime);
+                    }
+                }
+
+                if (!applySmart && finalVideoName == null) {
+                    return;
                 }
 
                 IN_CR_INSERT.set(Boolean.TRUE);
                 param.setObjectExtra(EXTRA_CR_GUARD, Boolean.TRUE);
                 try {
-                    String chatName = inDepth ? SAVE_CHAT_NAME.get() : crossThreadChat;
-                    if ((chatName == null || chatName.isEmpty()) && cfg.organizeByChat) {
-                        int acc = UserConfig.getSelectedAccount();
-                        long activeDid = GhostChatMenu.getActiveDialogId(acc);
-                        if (activeDid != 0L
-                                && !com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(acc, activeDid)) {
-                            chatName = LocalDialogCatalog.resolvePeerTitle(activeDid);
-                        }
-                    }
-                    String existingRel = cv.getAsString(MediaStore.MediaColumns.RELATIVE_PATH);
-                    String primaryDir = SmartSavePathBuilder.resolvePrimaryDir(
-                            uriStr, existingRel, cfg.saveAllToDownloads);
-                    String newRel = SmartSavePathBuilder.buildRelativePath(primaryDir, cfg, chatName);
-
                     ContentValues patched = new ContentValues(cv);
-                    if (cfg.saveAllToDownloads && !uriStr.contains("/downloads")) {
-                        param.args[0] = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                        for (String col : new ArrayList<>(patched.keySet())) {
-                            if (!isDownloadsAllowedColumn(col)) {
-                                patched.remove(col);
+                    if (applySmart) {
+                        String chatName = inDepth ? SAVE_CHAT_NAME.get() : crossThreadChat;
+                        if ((chatName == null || chatName.isEmpty()) && cfg.organizeByChat) {
+                            int acc = UserConfig.getSelectedAccount();
+                            long activeDid = GhostChatMenu.getActiveDialogId(acc);
+                            if (activeDid != 0L
+                                    && !com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(acc, activeDid)) {
+                                chatName = LocalDialogCatalog.resolvePeerTitle(activeDid);
                             }
                         }
+                        String existingRel = cv.getAsString(MediaStore.MediaColumns.RELATIVE_PATH);
+                        String primaryDir = SmartSavePathBuilder.resolvePrimaryDir(
+                                uriStr, existingRel, cfg.saveAllToDownloads);
+                        String newRel = SmartSavePathBuilder.buildRelativePath(primaryDir, cfg, chatName);
+
+                        if (cfg.saveAllToDownloads && !uriStr.contains("/downloads")) {
+                            param.args[0] = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                            for (String col : new ArrayList<>(patched.keySet())) {
+                                if (!isDownloadsAllowedColumn(col)) {
+                                    patched.remove(col);
+                                }
+                            }
+                        }
+                        patched.put(MediaStore.MediaColumns.RELATIVE_PATH, newRel);
                     }
-                    patched.put(MediaStore.MediaColumns.RELATIVE_PATH, newRel);
+                    if (finalVideoName != null) {
+                        patched.put(MediaStore.MediaColumns.DISPLAY_NAME, finalVideoName);
+                    }
                     param.args[1] = patched;
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -636,6 +824,226 @@ public final class StoragePathHooks {
         lastUiSaveHint = null;
     }
 
+    private static Object extractDocumentFromTlMessage(Object tlMsg) {
+        if (tlMsg == null) return null;
+        try {
+            Object media = MappedReflect.getObject(tlMsg, "TLRPC$Message", "media");
+            if (media == null) return null;
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+            if (doc != null && ClassLoad.isTlInstance(doc, ClassNames.TLRPC_DOCUMENT, "Document")) {
+                return doc;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static boolean isVideoDocument(Object doc) {
+        if (doc == null) return false;
+        String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+        boolean hasVideoAttr = false;
+        List<?> attrs = MappedReflect.getList(doc, "TLRPC$Document", "attributes");
+        if (attrs != null) {
+            for (Object a : attrs) {
+                if (a == null) continue;
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "AttributeSticker")
+                        || ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, "AttributeCustomEmoji")) {
+                    return false;
+                }
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")) {
+                    hasVideoAttr = true;
+                }
+            }
+        }
+        return (mime != null && mime.trim().toLowerCase(Locale.ROOT).startsWith("video/")) || hasVideoAttr;
+    }
+
+    private static String extractDocumentOriginalFileName(Object doc) {
+        if (doc == null) return null;
+        Method gdf = resolveGetDocumentFileNameMethod();
+        if (gdf != null) {
+            try {
+                Object r = gdf.invoke(null, doc);
+                if (r instanceof String) {
+                    String s = ((String) r).trim();
+                    if (!s.isEmpty()) return s;
+                }
+            } catch (Throwable ignored) {}
+        }
+        String fixed = MappedReflect.getString(doc, "TLRPC$Document", "file_name_fixed");
+        if (fixed != null && !fixed.trim().isEmpty()) {
+            return fixed.trim();
+        }
+        List<?> attrs = MappedReflect.getList(doc, "TLRPC$Document", "attributes");
+        if (attrs != null) {
+            for (Object a : attrs) {
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME, "Filename")) {
+                    String fn = MappedReflect.getString(a, "TLRPC$DocumentAttribute", "file_name");
+                    if (fn != null && !fn.trim().isEmpty()) {
+                        return fn.trim();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Method resolveGetDocumentFileNameMethod() {
+        if (getDocFileNameResolved) return cachedGetDocFileName;
+        getDocFileNameResolved = true;
+        try {
+            Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+            Class<?> docCls = ClassLoad.getClass(ClassNames.TLRPC_DOCUMENT, Utils.classLoader, false);
+            if (flCls == null || docCls == null) return null;
+            String mapped = Obfuscate.getMethodName("FileLoader", "getDocumentFileName");
+            for (String candidate : new String[]{mapped, "getDocumentFileName"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodExactIfExists(flCls, candidate, docCls);
+                if (m != null && m.getReturnType() == String.class) {
+                    m.setAccessible(true);
+                    cachedGetDocFileName = m;
+                    return m;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void cacheOriginalVideoNameForDocument(Object doc, File resolvedFile) {
+        if (!isVideoDocument(doc)) return;
+        String rawName = extractDocumentOriginalFileName(doc);
+        if (rawName == null || rawName.isEmpty()) return;
+        String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+        String srcName = resolvedFile != null ? resolvedFile.getName() : null;
+        String resolvedName = SmartSavePathBuilder.resolveOriginalVideoFileName(rawName, srcName, mime);
+        if (resolvedName == null) return;
+
+        int dcId = MappedReflect.getInt(doc, "TLRPC$Document", "dc_id", 0);
+        long docId = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+        cacheOriginalVideoNameForPath(
+                resolvedFile != null ? resolvedFile.getAbsolutePath() : null,
+                dcId, docId, resolvedName);
+    }
+
+    static void cacheOriginalVideoNameForPath(String absPath, int dcId, long docId, String resolvedName) {
+        if (resolvedName == null || resolvedName.isEmpty()) return;
+        if (absPath != null && !absPath.trim().isEmpty()) {
+            String trimmed = absPath.trim();
+            PATH_ORIGINAL_VIDEO_NAMES.put(trimmed, resolvedName);
+            String base = extractBasenameLower(trimmed);
+            if (!base.isEmpty()) {
+                PATH_ORIGINAL_VIDEO_NAMES.put("base:" + base, resolvedName);
+            }
+        }
+        if (docId != 0L) {
+            if (dcId > 0) {
+                PATH_ORIGINAL_VIDEO_NAMES.put("doc:" + dcId + "_" + docId, resolvedName);
+            }
+            PATH_ORIGINAL_VIDEO_NAMES.put("docid:" + docId, resolvedName);
+        }
+    }
+
+    static String lookupOriginalVideoFileName(String pathOrName, String mimeType) {
+        if (pathOrName == null || pathOrName.trim().isEmpty()) return null;
+        String trimmed = pathOrName.trim();
+        String cached = PATH_ORIGINAL_VIDEO_NAMES.get(trimmed);
+        if (cached == null) {
+            String base = extractBasenameLower(trimmed);
+            if (!base.isEmpty()) {
+                cached = PATH_ORIGINAL_VIDEO_NAMES.get("base:" + base);
+            }
+        }
+        if (cached == null) {
+            String docKey = SmartSavePathBuilder.extractDocumentIdCacheKey(trimmed);
+            if (docKey != null) {
+                cached = PATH_ORIGINAL_VIDEO_NAMES.get("doc:" + docKey);
+                if (cached == null) {
+                    int underscore = docKey.indexOf('_');
+                    if (underscore >= 0 && underscore + 1 < docKey.length()) {
+                        cached = PATH_ORIGINAL_VIDEO_NAMES.get("docid:" + docKey.substring(underscore + 1));
+                    }
+                }
+            }
+        }
+        if (cached == null) return null;
+        return SmartSavePathBuilder.resolveOriginalVideoFileName(cached, trimmed, mimeType);
+    }
+
+    static void recordPendingVideoNameHint(String filePathOrName, String originalName) {
+        recordPendingVideoNameHint(filePathOrName, originalName, monotonicMs());
+    }
+
+    static void recordPendingVideoNameHint(String filePathOrName, String originalName, long nowMs) {
+        if (originalName == null || originalName.trim().isEmpty()) return;
+        String cleanName = originalName.trim();
+        PendingSaveEntry fileEntry = new PendingSaveEntry(cleanName, nowMs + PENDING_FILE_TTL_MS);
+        lastUiVideoNameHint = new PendingSaveEntry(cleanName, nowMs + PENDING_UI_TTL_MS);
+        if (filePathOrName == null || filePathOrName.trim().isEmpty()) return;
+        String trimmed = filePathOrName.trim();
+        PENDING_SAVE_VIDEO_NAMES.put(trimmed, fileEntry);
+        String base = extractBasenameLower(trimmed);
+        if (!base.isEmpty()) {
+            PENDING_SAVE_VIDEO_NAMES.put("name:" + base, fileEntry);
+        }
+        String docKey = SmartSavePathBuilder.extractDocumentIdCacheKey(trimmed);
+        if (docKey != null) {
+            PENDING_SAVE_VIDEO_NAMES.put("doc:" + docKey, fileEntry);
+        }
+    }
+
+    static String peekPendingVideoNameHint(String filePathOrName, String displayName) {
+        return lookupPendingVideoNameHint(filePathOrName, displayName, monotonicMs(), false);
+    }
+
+    static String consumePendingVideoNameHint(String displayName, String dataPath) {
+        return lookupPendingVideoNameHint(dataPath, displayName, monotonicMs(), true);
+    }
+
+    static String consumePendingVideoNameHint(String displayName, String dataPath, long nowMs) {
+        return lookupPendingVideoNameHint(dataPath, displayName, nowMs, true);
+    }
+
+    private static String lookupPendingVideoNameHint(
+            String dataPath, String displayName, long nowMs, boolean remove) {
+        String[] candidates = {dataPath, displayName};
+        for (String c : candidates) {
+            if (c == null || c.trim().isEmpty()) continue;
+            String trimmed = c.trim();
+            String res = fetchPendingVideoEntry(trimmed, nowMs, remove);
+            if (res != null) return res;
+            String base = extractBasenameLower(trimmed);
+            if (!base.isEmpty()) {
+                res = fetchPendingVideoEntry("name:" + base, nowMs, remove);
+                if (res != null) return res;
+            }
+            String docKey = SmartSavePathBuilder.extractDocumentIdCacheKey(trimmed);
+            if (docKey != null) {
+                res = fetchPendingVideoEntry("doc:" + docKey, nowMs, remove);
+                if (res != null) return res;
+            }
+        }
+        PendingSaveEntry uiHint = lastUiVideoNameHint;
+        if (uiHint != null && uiHint.expiryMs >= nowMs && !uiHint.chatName.isEmpty()) {
+            return uiHint.chatName;
+        }
+        return null;
+    }
+
+    private static String fetchPendingVideoEntry(String key, long nowMs, boolean remove) {
+        PendingSaveEntry entry = remove
+                ? PENDING_SAVE_VIDEO_NAMES.remove(key)
+                : PENDING_SAVE_VIDEO_NAMES.get(key);
+        if (entry != null && entry.expiryMs >= nowMs && !entry.chatName.isEmpty()) {
+            return entry.chatName;
+        }
+        return null;
+    }
+
+    static void clearOriginalVideoNameCachesForTest() {
+        PATH_ORIGINAL_VIDEO_NAMES.clear();
+        PENDING_SAVE_VIDEO_NAMES.clear();
+        lastUiVideoNameHint = null;
+    }
+
     static boolean isDownloadsAllowedColumn(String key) {
         return key != null && DOWNLOADS_ALLOWED_COLUMNS.contains(key);
     }
@@ -679,6 +1087,7 @@ public final class StoragePathHooks {
         if (next <= 0) {
             IN_MEDIA_SAVE.remove();
             SAVE_CHAT_NAME.remove();
+            SAVE_ORIGINAL_VIDEO_NAME.remove();
         } else {
             IN_MEDIA_SAVE.set(next);
         }

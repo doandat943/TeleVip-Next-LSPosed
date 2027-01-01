@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "已加入 TeleVip Next 社区",
   "KeepDisappearingMedia": "保留并保存阅后即焚媒体",
   "KeepDisappearingMediaDesc": "查看后保留自毁和仅查看一次的照片、视频、语音消息和视频消息，允许保存并拦截已查看回执",
+  "KeepOriginalVideoName": "保留原始视频文件名",
+  "KeepOriginalVideoNameDesc": "保存视频到相册或下载目录时使用原始文件名，而不是数字 ID",
   "Language": "语言",
   "LanguageAuto": "自动（默认）",
   "LanguageDesc": "选择 TeleVip Next 的显示语言",

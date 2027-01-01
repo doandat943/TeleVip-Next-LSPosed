@@ -179,6 +179,7 @@ public class ConfigManager {
     public static volatile ConfigItem unlockContentSaving;
     public static volatile ConfigItem enableSavingStories;
     public static volatile ConfigItem enableVoiceMessageSaving;
+    public static volatile ConfigItem keepOriginalVideoName;
 
     // Tab 2 — Appearance: Display & Profiles
     public static volatile ConfigItem profileInfo;
@@ -405,9 +406,12 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
         enableVoiceMessageSaving = new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving,
                 ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init);
+        keepOriginalVideoName = new ConfigItem(ConfigItem.SWITCH, Keys.KeepOriginalVideoName,
+                ConfigPreferences.getBoolean(Keys.KeepOriginalVideoName), StoragePathHooks::init);
         childrenMediaSaving.add(unlockContentSaving);
         childrenMediaSaving.add(enableSavingStories);
         childrenMediaSaving.add(enableVoiceMessageSaving);
+        childrenMediaSaving.add(keepOriginalVideoName);
         mediaSaving = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MediaSaving, childrenMediaSaving);
         built.add(mediaSaving);
 

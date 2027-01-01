@@ -131,4 +131,85 @@ public class StoragePathTest {
             StoragePathHooks.clearPendingSaveHintsForTest();
         }
     }
+
+    @Test
+    public void resolvesOriginalVideoFileNamesSafelyAndAlignsContainerExtension() {
+        assertEquals("Vacation Trip.mp4",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("Vacation Trip.mp4", "4_543210987.mp4", "video/mp4"));
+        assertEquals("Kỳ nghỉ 2027.mp4",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("Kỳ nghỉ 2027.mp4", "4_543210987.mp4", "video/mp4"));
+        assertEquals("Dir Clip 01.mp4",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("../../bad/Dir:Clip*01?.mp4", "4_123.mp4", "video/mp4"));
+        // Dots inside stem without a known video extension keep stem intact
+        assertEquals("Episode.01.Final.mp4",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("Episode.01.Final", "4_123.mp4", "video/mp4"));
+        // Transcoded container extension wins to avoid clip.avi.mp4
+        assertEquals("clip.mp4",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("clip.avi", "4_123.mp4", "video/mp4"));
+        // Matching container extension preserves original casing
+        assertEquals("movie.MKV",
+                SmartSavePathBuilder.resolveOriginalVideoFileName("movie.MKV", "4_123.mkv", "video/x-matroska"));
+        // Numeric / Telegram ID names are rejected
+        assertNull(SmartSavePathBuilder.resolveOriginalVideoFileName("4_543210987.mp4", "4_543210987.mp4", "video/mp4"));
+        assertNull(SmartSavePathBuilder.resolveOriginalVideoFileName("543210987.mp4", "4_543210987.mp4", "video/mp4"));
+        assertNull(SmartSavePathBuilder.resolveOriginalVideoFileName("   ", "4_123.mp4", "video/mp4"));
+        assertNull(SmartSavePathBuilder.resolveOriginalVideoFileName(null, "4_123.mp4", "video/mp4"));
+
+        // Overlong stem is truncated while preserving extension
+        StringBuilder longStem = new StringBuilder();
+        for (int i = 0; i < 160; i++) longStem.append('a');
+        String truncated = SmartSavePathBuilder.resolveOriginalVideoFileName(
+                longStem.toString() + ".mp4", "4_123.mp4", "video/mp4");
+        assertTrue(truncated != null && truncated.endsWith(".mp4"));
+        assertEquals(SmartSavePathBuilder.MAX_FILENAME_LENGTH, truncated.length());
+    }
+
+    @Test
+    public void videoNameOverrideDetectionAndDocumentIdKeys() {
+        assertTrue(SmartSavePathBuilder.isVideoMimeOrExtension("video/mp4", "clip.bin"));
+        assertTrue(SmartSavePathBuilder.isVideoMimeOrExtension(null, "/tmp/demo.mkv"));
+        assertFalse(SmartSavePathBuilder.isVideoMimeOrExtension("image/jpeg", "/tmp/photo.jpg"));
+
+        assertTrue(SmartSavePathBuilder.isNumericOrTelegramIdFileName("543210987654321.mp4"));
+        assertTrue(SmartSavePathBuilder.isNumericOrTelegramIdFileName("4_543210987654321.mp4"));
+        assertFalse(SmartSavePathBuilder.isNumericOrTelegramIdFileName("My Video 01.mp4"));
+
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName(null, "/cache/4_123.mp4"));
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName("4_123.mp4", "/cache/4_123.mp4"));
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName("123456789.mp4", null));
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName("VID_20270101_120000_123.mp4", null));
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName("video_2027-01-01_12-00-00.mp4", null));
+        assertTrue(SmartSavePathBuilder.shouldOverrideVideoSaveName("temp_copy.mp4", "/cache/temp_copy.mp4"));
+        assertFalse(SmartSavePathBuilder.shouldOverrideVideoSaveName("Already Named Clip.mp4", "/cache/4_123.mp4"));
+
+        assertEquals("4_543210987", SmartSavePathBuilder.extractDocumentIdCacheKey("/storage/Telegram Video/4_543210987.mp4"));
+        assertNull(SmartSavePathBuilder.extractDocumentIdCacheKey("/storage/Telegram Video/vacation.mp4"));
+    }
+
+    @Test
+    public void originalVideoNameCacheAndCrossThreadHintsSupportPathBasenameDocIdAndExpiry() {
+        StoragePathHooks.clearOriginalVideoNameCachesForTest();
+        try {
+            StoragePathHooks.cacheOriginalVideoNameForPath(
+                    "/sdcard/Telegram/Video/4_987654321.mp4", 4, 987654321L, "Concert Finale.mp4");
+            assertEquals("Concert Finale.mp4",
+                    StoragePathHooks.lookupOriginalVideoFileName("/sdcard/Telegram/Video/4_987654321.mp4", "video/mp4"));
+            assertEquals("Concert Finale.mp4",
+                    StoragePathHooks.lookupOriginalVideoFileName("4_987654321.mp4", "video/mp4"));
+            assertEquals("Concert Finale.mp4",
+                    StoragePathHooks.lookupOriginalVideoFileName("/other/path/4_987654321.mp4", "video/mp4"));
+            assertEquals("Concert Finale.mp4",
+                    StoragePathHooks.lookupOriginalVideoFileName("2_987654321.mp4", "video/mp4"));
+            assertNull(StoragePathHooks.lookupOriginalVideoFileName("4_111111111.mp4", "video/mp4"));
+
+            StoragePathHooks.recordPendingVideoNameHint("/cache/4_555666.mp4", "Demo Clip.mp4", 1_000L);
+            assertEquals("Demo Clip.mp4",
+                    StoragePathHooks.consumePendingVideoNameHint("4_555666.mp4", null, 2_000L));
+
+            StoragePathHooks.recordPendingVideoNameHint("/cache/4_777888.mp4", "Expired Clip.mp4", 1_000L);
+            assertNull(StoragePathHooks.consumePendingVideoNameHint("4_777888.mp4", "/cache/4_777888.mp4", 20_000L));
+        } finally {
+            StoragePathHooks.clearOriginalVideoNameCachesForTest();
+        }
+    }
 }

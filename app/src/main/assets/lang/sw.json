@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Umejiunga na jumuiya ya TeleVip Next",
   "KeepDisappearingMedia": "Hifadhi na Uhifadhi Media Zinazopotea",
   "KeepDisappearingMediaDesc": "Huhifadhi picha, video, ujumbe wa sauti na ujumbe wa video wa kujifuta au wa kuona mara moja baada ya kutazama, huruhusu kuhifadhiwa na huzuia uthibitisho wa kutazamwa",
+  "KeepOriginalVideoName": "Hifadhi jina halisi la video",
+  "KeepOriginalVideoNameDesc": "Tumia jina halisi la faili la video unapohifadhi kwenye Matunzio au Vipakuliwa badala ya ID za nambari",
   "Language": "Lugha",
   "LanguageAuto": "Otomatiki (Chaguo-msingi)",
   "LanguageDesc": "Chagua lugha ya kuonyesha ya TeleVip Next",

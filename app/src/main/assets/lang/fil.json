@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Sumali na sa komunidad ng TeleVip Next",
   "KeepDisappearingMedia": "Panatilihin at I-save ang Nawawalang Media",
   "KeepDisappearingMediaDesc": "Pinapanatili ang mga self-destructing at view-once na larawan, video, voice message, at video note pagkatapos tingnan, pinapayagan itong i-save, at hindi ipinapadala ang viewed receipt",
+  "KeepOriginalVideoName": "Panatilihin ang orihinal na pangalan ng video",
+  "KeepOriginalVideoNameDesc": "Gamitin ang orihinal na pangalan ng video file kapag nagse-save sa Gallery o Downloads sa halip na mga numerong ID",
   "Language": "Wika",
   "LanguageAuto": "Awtomatiko (Default)",
   "LanguageDesc": "Pumili ng wika ng display para sa TeleVip Next",

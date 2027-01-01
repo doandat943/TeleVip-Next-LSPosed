@@ -289,6 +289,8 @@ public class Keys {
     public static final String HideSeenChannel = "HideSeenChannel";
     public static final String ApproximateCreationDate = "ApproximateCreationDate";
     public static final String EnableVoiceMessageSaving = "EnableVoiceMessageSaving";
+    public static final String KeepOriginalVideoName = "KeepOriginalVideoName";
+    public static final String KeepOriginalVideoNameDesc = "KeepOriginalVideoNameDesc";
     public static final String ForwardAttribution = "ForwardAttribution";
     public static final String CopyAttrOff = "CopyAttrOff";
     public static final String CopyAttrOn = "CopyAttrOn";

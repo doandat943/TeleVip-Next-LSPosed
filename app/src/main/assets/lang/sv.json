@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Gick med i TeleVip Next-communityn",
   "KeepDisappearingMedia": "Behåll och spara försvinnande media",
   "KeepDisappearingMediaDesc": "Behåller självförstörande och engångsfoton, videor, röstmeddelanden och videomeddelanden efter visning, tillåter att spara dem och håller tillbaka visningskvittot",
+  "KeepOriginalVideoName": "Behåll ursprungligt videofilnamn",
+  "KeepOriginalVideoNameDesc": "Använd det ursprungliga videofilnamnet när videor sparas i Galleri eller Nedladdningar i stället för numeriska ID:n",
   "Language": "Språk",
   "LanguageAuto": "Automatiskt (standard)",
   "LanguageDesc": "Välj visningsspråk för TeleVip Next",

@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "TeleVip Next hamjamiyatiga qo‘shildingiz",
   "KeepDisappearingMedia": "Yo'qoluvchi mediani qoldirish va saqlash",
   "KeepDisappearingMediaDesc": "O'z-o'zini yo'q qiluvchi va bir martalik rasm, video, ovozli xabar hamda dumaloq videolarni ko'rgandan keyin qoldiradi, saqlashga ruxsat beradi va ko'rildi belgisini yubormaydi",
+  "KeepOriginalVideoName": "Asl video fayl nomini saqlash",
+  "KeepOriginalVideoNameDesc": "Videolarni Galereya yoki Yuklamalarga saqlashda raqamli ID o‘rniga asl fayl nomidan foydalanish",
   "Language": "Til",
   "LanguageAuto": "Avto (Standart)",
   "LanguageDesc": "TeleVip Next koʻrsatish tilini tanlang",

@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Pripojené ku komunite TeleVip Next",
   "KeepDisappearingMedia": "Ponechať a uložiť miznúce médiá",
   "KeepDisappearingMediaDesc": "Ponechá samodeštrukčné a jednorazové fotky, videá, hlasové správy a videokruhy po zobrazení, umožní ich uloženie a neodošle potvrdenie o zobrazení",
+  "KeepOriginalVideoName": "Zachovať pôvodný názov videa",
+  "KeepOriginalVideoNameDesc": "Pri ukladaní videí do Galérie alebo Stiahnutých súborov použiť pôvodný názov súboru namiesto číselných ID",
   "Language": "Jazyk",
   "LanguageAuto": "Automaticky (predvolené)",
   "LanguageDesc": "Vyberte jazyk zobrazenia pre TeleVip Next",

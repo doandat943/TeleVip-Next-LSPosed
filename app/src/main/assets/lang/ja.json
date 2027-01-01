@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "TeleVip Nextコミュニティに参加しました",
   "KeepDisappearingMedia": "消えるメディアを保持・保存",
   "KeepDisappearingMediaDesc": "自動消去・1回限りの写真、動画、ボイスメッセージ、ビデオメッセージを閲覧後も保持し、保存を許可し、閲覧済みの送信をブロックします",
+  "KeepOriginalVideoName": "元の動画ファイル名を保持",
+  "KeepOriginalVideoNameDesc": "ギャラリーやダウンロードに保存する際、数値IDではなく元の動画ファイル名を使用します",
   "Language": "言語",
   "LanguageAuto": "自動(デフォルト)",
   "LanguageDesc": "TeleVip Nextの表示言語を選択します。",

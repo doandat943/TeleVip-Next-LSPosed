@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Bergabung dengan komunitas TeleVip Next",
   "KeepDisappearingMedia": "Pertahankan & Simpan Media Menghilang",
   "KeepDisappearingMediaDesc": "Mempertahankan foto, video, pesan suara, dan pesan video yang menghilang otomatis atau sekali lihat setelah dibuka, mengizinkan penyimpanan, dan menahan tanda telah dilihat",
+  "KeepOriginalVideoName": "Simpan nama asli video",
+  "KeepOriginalVideoNameDesc": "Gunakan nama file video asli saat menyimpan ke Galeri atau Unduhan alih-alih ID angka",
   "Language": "Bahasa",
   "LanguageAuto": "Otomatis (Bawaan)",
   "LanguageDesc": "Pilih bahasa tampilan TeleVip Next.",

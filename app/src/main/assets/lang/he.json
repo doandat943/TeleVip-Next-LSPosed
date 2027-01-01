@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "הצטרפת לקהילת TeleVip Next",
   "KeepDisappearingMedia": "שמירה וגיבוי של מדיה נעלמת",
   "KeepDisappearingMediaDesc": "שומר תמונות, סרטונים, הודעות קוליות והודעות וידאו עגולות להשמדה עצמית או לצפייה חד-פעמית לאחר הצפייה, מאפשר לשמור אותם ומונע שליחת אישור צפייה",
+  "KeepOriginalVideoName": "שמור שם מקורי של סרטון",
+  "KeepOriginalVideoNameDesc": "השתמש בשם הקובץ המקורי של הסרטון בעת שמירה לגלריה או להורדות במקום מזהים מספריים",
   "Language": "שפה",
   "LanguageAuto": "אוטומטי (ברירת מחדל)",
   "LanguageDesc": "בחירת שפת התצוגה עבור TeleVip Next",

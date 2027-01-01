@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "เข้าร่วมชุมชน TeleVip Next แล้ว",
   "KeepDisappearingMedia": "เก็บและบันทึกสื่อที่หายไป",
   "KeepDisappearingMediaDesc": "เก็บภาพ วิดีโอ ข้อความเสียง และวิดีโอวงกลมแบบทำลายตัวเองหรือดูครั้งเดียวไว้หลังดูแล้ว อนุญาตให้บันทึกได้ และไม่ส่งสถานะการดูแล้ว",
+  "KeepOriginalVideoName": "ใช้ชื่อไฟล์วิดีโอต้นฉบับ",
+  "KeepOriginalVideoNameDesc": "ใช้ชื่อไฟล์วิดีโอต้นฉบับเมื่อบันทึกไปยังแกลเลอรีหรือดาวน์โหลดแทน ID ตัวเลข",
   "Language": "ภาษา",
   "LanguageAuto": "อัตโนมัติ (ค่าเริ่มต้น)",
   "LanguageDesc": "เลือกภาษาที่แสดงของ TeleVip Next",

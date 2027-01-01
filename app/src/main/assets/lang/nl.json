@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Lid geworden van de TeleVip Next-community",
   "KeepDisappearingMedia": "Verdwijnende media behouden en opslaan",
   "KeepDisappearingMediaDesc": "Behoudt zelfvernietigende en eenmalig te bekijken foto's, video's, spraakberichten en videoberichten na weergave, staat opslaan toe en houdt de weergavebevestiging tegen",
+  "KeepOriginalVideoName": "Originele videobestandsnaam behouden",
+  "KeepOriginalVideoNameDesc": "Gebruik de originele videobestandsnaam bij opslaan naar Galerij of Downloads in plaats van numerieke ID's",
   "Language": "Taal",
   "LanguageAuto": "Automatisch (standaard)",
   "LanguageDesc": "Kies de weergavetaal van TeleVip Next",

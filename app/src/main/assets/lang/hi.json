@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "TeleVip Next समुदाय से जुड़ गए",
   "KeepDisappearingMedia": "गायब होने वाला मीडिया रखें और सहेजें",
   "KeepDisappearingMediaDesc": "स्वयं-नष्ट होने वाली और एक बार देखी जाने वाली फ़ोटो, वीडियो, वॉइस संदेश और वीडियो नोट देखने के बाद रखे रखता है, उन्हें सहेजने देता है और देखे जाने की रसीद रोकता है",
+  "KeepOriginalVideoName": "मूल वीडियो फ़ाइल नाम रखें",
+  "KeepOriginalVideoNameDesc": "संख्यात्मक ID के बजाय गैलरी या डाउनलोड में वीडियो सहेजते समय मूल फ़ाइल नाम का उपयोग करें",
   "Language": "भाषा",
   "LanguageAuto": "ऑटो (डिफ़ॉल्ट)",
   "LanguageDesc": "TeleVip Next के लिए डिस्प्ले भाषा चुनें",

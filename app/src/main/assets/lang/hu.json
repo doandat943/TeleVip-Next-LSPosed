@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Csatlakozva a TeleVip Next közösséghez",
   "KeepDisappearingMedia": "Eltűnő média megtartása és mentése",
   "KeepDisappearingMediaDesc": "Megtartja az önmegsemmisítő és egyszer megtekinthető fotókat, videókat, hangüzeneteket és videóüzeneteket megtekintés után, engedélyezi a mentésüket, és visszatartja a megtekintési visszaigazolást",
+  "KeepOriginalVideoName": "Eredeti videónév megtartása",
+  "KeepOriginalVideoNameDesc": "Numerikus azonosítók helyett az eredeti videófájlnevet használja a Galériába vagy Letöltésekbe mentéskor",
   "Language": "Nyelv",
   "LanguageAuto": "Automatikus (alapértelmezett)",
   "LanguageDesc": "Válaszd ki a TeleVip Next megjelenítési nyelvét",

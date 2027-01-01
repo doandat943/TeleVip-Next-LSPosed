@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "عضو جامعه TeleVip Next شدید",
   "KeepDisappearingMedia": "نگه‌داری و ذخیره رسانه‌های خودحذف",
   "KeepDisappearingMediaDesc": "عکس‌ها، ویدیوها، پیام‌های صوتی و ویدیوهای دایره‌ای خودحذف یا یک‌بارمصرف را پس از مشاهده نگه می‌دارد، اجازه ذخیره می‌دهد و رسید مشاهده را ارسال نمی‌کند",
+  "KeepOriginalVideoName": "حفظ نام اصلی ویدیو",
+  "KeepOriginalVideoNameDesc": "هنگام ذخیره ویدیوها در گالری یا دانلودها، به‌جای شناسه عددی از نام اصلی فایل ویدیو استفاده شود",
   "Language": "زبان",
   "LanguageAuto": "خودکار (پیش‌فرض)",
   "LanguageDesc": "انتخاب زبان نمایش TeleVip Next",

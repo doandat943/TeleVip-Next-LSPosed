@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Đã tham gia cộng đồng TeleVip Next",
   "KeepDisappearingMedia": "Giữ & lưu media tự hủy",
   "KeepDisappearingMediaDesc": "Giữ lại ảnh, video, tin nhắn thoại và video tròn tự hủy hoặc xem một lần sau khi xem, cho phép lưu về máy và không gửi trạng thái đã xem",
+  "KeepOriginalVideoName": "Giữ tên gốc khi lưu video",
+  "KeepOriginalVideoNameDesc": "Dùng tên tệp gốc của video khi lưu vào Thư viện hoặc Tải xuống thay vì tên dạng ID số",
   "Language": "Ngôn ngữ",
   "LanguageAuto": "Tự động (mặc định)",
   "LanguageDesc": "Chọn ngôn ngữ hiển thị cho TeleVip Next",

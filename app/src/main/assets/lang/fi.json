@@ -1463,6 +1463,8 @@
   "JoinedTeleVip": "Liitytty TeleVip Next -yhteisöön",
   "KeepDisappearingMedia": "Säilytä ja tallenna katoava media",
   "KeepDisappearingMediaDesc": "Säilyttää itsetuhoutuvat ja kerran katsottavat kuvat, videot, ääniviestit ja videoviestit katselun jälkeen, sallii niiden tallentamisen eikä lähetä katselukuittausta",
+  "KeepOriginalVideoName": "Säilytä videon alkuperäinen nimi",
+  "KeepOriginalVideoNameDesc": "Käytä videon alkuperäistä tiedostonimeä Galleriaan tai Latauksiin tallennettaessa numeeristen tunnisteiden sijaan",
   "Language": "Kieli",
   "LanguageAuto": "Automaattinen (oletus)",
   "LanguageDesc": "Valitse TeleVip Nextin näyttökieli",
