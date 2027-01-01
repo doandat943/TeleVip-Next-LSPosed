@@ -1011,6 +1011,27 @@ public final class LiquidGlassResolver {
                     }
                 }
             }
+
+            String getItemsWidthMethod = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(abmDesc)) {
+                if (m.isStatic || m.paramDescs.length != 0 || !"I".equals(m.returnDesc)) continue;
+                if ("getItemsWidth".equals(m.name)) {
+                    getItemsWidthMethod = m.name;
+                    break;
+                }
+                if (getItemsWidthMethod == null) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            abmDesc, m.name, m.paramDescs, "Landroid/view/View;")) {
+                        if ("getX".equals(ref.name) && ref.paramDescs.length == 0 && "F".equals(ref.returnDesc)) {
+                            getItemsWidthMethod = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (getItemsWidthMethod != null) {
+                ctx.addMethod("ActionBarMenu", "getItemsWidth", getItemsWidthMethod);
+            }
         }
 
         String bbdUpdateColors = ctx.methodMap.get("BlurredBackgroundDrawable#updateColors");

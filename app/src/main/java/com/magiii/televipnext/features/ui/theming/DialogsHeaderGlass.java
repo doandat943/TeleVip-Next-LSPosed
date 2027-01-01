@@ -47,6 +47,8 @@ final class DialogsHeaderGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, WeakReference<Object>> ACTION_BAR_TO_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, HeaderState> COMPACT_PILL_MENUS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Symbols cachedSymbols;
     private static volatile boolean symbolsResolved;
@@ -54,6 +56,7 @@ final class DialogsHeaderGlass {
     private static volatile boolean searchProgressChecked;
     private static volatile Field cachedSearchProgressField;
     private static volatile boolean hasAnyLiveHeader;
+    private static volatile boolean hasAnyCompactPillMenu;
     private static volatile WeakReference<View> lastFastActionBar;
     private static volatile HeaderState lastFastState;
     private static volatile WeakReference<Object> lastFastDialogs;
@@ -90,6 +93,8 @@ final class DialogsHeaderGlass {
         int origActionModeFirstLeftMargin;
         boolean savedActionModeFirstLeftMargin;
         final WeakHashMap<View, int[]> origMenuChildMargins = new WeakHashMap<>();
+        boolean compactMenuGeometry;
+        boolean compactActionModeGeometry;
         float lastHeaderGlassAlpha = 1f;
         boolean headerGlassAlphaMutated;
 
@@ -162,6 +167,8 @@ final class DialogsHeaderGlass {
         Method abUpdateColors;
         Method abMenuSetGlassMode;
         Field abMenuGlassModeField;
+        Method abMenuGetItemsWidth;
+        Class<?> abMenuItemCls;
         Method factoryCreate;
         Method bbdSetColorProvider;
         Method bbdSetPadding;
@@ -255,6 +262,10 @@ final class DialogsHeaderGlass {
                     : null;
             s.abMenuGlassModeField = (abmGlassFld != null && !Modifier.isStatic(abmGlassFld.getModifiers())
                     && abmGlassFld.getType() == boolean.class) ? abmGlassFld : null;
+            s.abMenuGetItemsWidth = abmCls != null
+                    ? MappedReflect.probeInstanceMethod(abmCls, "ActionBarMenu", "getItemsWidth")
+                    : null;
+            s.abMenuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
 
             Class<?> bbdCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE, Utils.classLoader, false);
             s.factoryCreate = findFactoryCreateMethod(
@@ -359,6 +370,10 @@ final class DialogsHeaderGlass {
                         if (ab != null) {
                             ACTION_BAR_TO_DIALOGS.remove(ab);
                         }
+                        synchronized (COMPACT_PILL_MENUS) {
+                            COMPACT_PILL_MENUS.values().removeIf(st -> st == removed);
+                            hasAnyCompactPillMenu = !COMPACT_PILL_MENUS.isEmpty();
+                        }
                         if (lastFastState == removed || (ab != null && lastFastActionBar != null && lastFastActionBar.get() == ab)) {
                             lastFastActionBar = null;
                             lastFastState = null;
@@ -368,6 +383,32 @@ final class DialogsHeaderGlass {
                             lastFastDialogsState = null;
                         }
                         hasAnyLiveHeader = !ACTION_BAR_TO_DIALOGS.isEmpty();
+                    }
+                }
+            });
+        }
+
+        if (syms.abMenuGetItemsWidth != null) {
+            HMethod.hookMethod(syms.abMenuGetItemsWidth, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!hasAnyCompactPillMenu || !(param.thisObject instanceof ViewGroup)) return;
+                    View menuView = (View) param.thisObject;
+                    HeaderState state = COMPACT_PILL_MENUS.get(menuView);
+                    if (state == null || state.activeStyle != LiquidGlass.HEADER_STYLE_PILLS) return;
+                    Object res = param.getResult();
+                    if (!(res instanceof Integer)) return;
+                    int raw = (Integer) res;
+                    if (raw <= 0) return;
+                    float[] bounds = new float[4];
+                    if (!measureVisibleMenuItems(menuView, syms.abMenuItemCls, bounds)) return;
+                    float density = menuView.getResources() != null
+                            ? menuView.getResources().getDisplayMetrics().density : 1f;
+                    int span = Math.round(bounds[1] - bounds[0]);
+                    int adjusted = computeCompactMenuAdjustedItemsWidthPx(
+                            raw, span, Math.round(bounds[2]), Math.round(bounds[3]), density);
+                    if (adjusted != raw) {
+                        param.setResult(adjusted);
                     }
                 }
             });
@@ -429,6 +470,12 @@ final class DialogsHeaderGlass {
                                 }
                             }
                             return;
+                        }
+                        if (state.compactMenuGeometry) {
+                            alignCompactMenuToGlassPill(syms, ab, getFieldView(syms.abMenu, ab), state.origMenuTx, sfv);
+                        }
+                        if (state.compactActionModeGeometry) {
+                            alignCompactMenuToGlassPill(syms, ab, getFieldView(syms.abActionMode, ab), 0f, false);
                         }
                         if (factor <= 0.001f) {
                             Object titleDr = syms.abGlassTitle.get(ab);
@@ -629,15 +676,9 @@ final class DialogsHeaderGlass {
                         syms.abSetupGlass.invoke(ab, state.glassFactory, state.glassColorProvider, Boolean.FALSE);
                     }
                     View menuAfterSetup = getFieldView(syms.abMenu, ab);
-                    if (hasCustomCompactMenuGeometry(menuAfterSetup, state)) {
-                        setActionBarMenuGlassMode(syms, menuAfterSetup, false);
-                        restoreMenuChildMargins(menuAfterSetup, state);
-                    }
+                    state.compactMenuGeometry = configurePillMenuGeometry(syms, menuAfterSetup, state, false, false);
                     View amAfterSetup = getFieldView(syms.abActionMode, ab);
-                    if (hasCustomCompactMenuGeometry(amAfterSetup, state)) {
-                        setActionBarMenuGlassMode(syms, amAfterSetup, false);
-                        restoreMenuChildMargins(amAfterSetup, state);
-                    }
+                    state.compactActionModeGeometry = configurePillMenuGeometry(syms, amAfterSetup, state, true, false);
                     syncActionModeBgAndInset(amAfterSetup, state, LiquidGlass.HEADER_STYLE_PILLS);
                     state.glassTitleDrawable = syms.abGlassTitle.get(ab);
                     state.glassBackDrawable = syms.abGlassBack.get(ab);
@@ -666,24 +707,22 @@ final class DialogsHeaderGlass {
                     float menuTx = -Math.round(10f * density);
                     View menu = getFieldView(syms.abMenu, ab);
                     if (menu != null) {
-                        menu.setTranslationX(menuTx);
-                        if (hasCustomCompactMenuGeometry(menu, state)) {
-                            setActionBarMenuGlassMode(syms, menu, false);
-                            restoreMenuChildMargins(menu, state);
-                        } else {
-                            setActionBarMenuGlassMode(syms, menu, true);
+                        state.compactMenuGeometry = configurePillMenuGeometry(syms, menu, state, false, true);
+                        if (!state.compactMenuGeometry) {
+                            menu.setTranslationX(menuTx);
                         }
+                    } else {
+                        state.compactMenuGeometry = false;
                     }
                     View am = getFieldView(syms.abActionMode, ab);
                     if (am != null) {
-                        am.setTranslationX(menuTx);
-                        if (hasCustomCompactMenuGeometry(am, state)) {
-                            setActionBarMenuGlassMode(syms, am, false);
-                            restoreMenuChildMargins(am, state);
-                        } else {
-                            setActionBarMenuGlassMode(syms, am, true);
+                        state.compactActionModeGeometry = configurePillMenuGeometry(syms, am, state, true, true);
+                        if (!state.compactActionModeGeometry) {
+                            am.setTranslationX(menuTx);
                         }
                         syncActionModeBgAndInset(am, state, LiquidGlass.HEADER_STYLE_PILLS);
+                    } else {
+                        state.compactActionModeGeometry = false;
                     }
                     View back = getFieldView(syms.abBackButton, ab);
                     if (back != null) {
@@ -786,6 +825,122 @@ final class DialogsHeaderGlass {
             return true;
         }
         return leftMarginPx > 0 || rightMarginPx > 0;
+    }
+
+    static int computeCompactMenuGlassPillWidthPx(
+            int itemsSpanPx, int firstItemWidthPx, int lastItemWidthPx, float density) {
+        if (itemsSpanPx <= 0) return 0;
+        int pillMinPx = Math.round(46f * density);
+        int leftPad = firstItemWidthPx > 0 ? Math.max(0, (pillMinPx - firstItemWidthPx) / 2) : 0;
+        int rightPad = lastItemWidthPx > 0 ? Math.max(0, (pillMinPx - lastItemWidthPx) / 2) : 0;
+        return Math.max(pillMinPx, itemsSpanPx + leftPad + rightPad);
+    }
+
+    static int computeCompactMenuAdjustedItemsWidthPx(
+            int rawItemsWidthPx, int itemsSpanPx, int firstItemWidthPx, int lastItemWidthPx, float density) {
+        if (rawItemsWidthPx <= 0 || itemsSpanPx <= 0) return rawItemsWidthPx;
+        int targetVisiblePillPx = computeCompactMenuGlassPillWidthPx(
+                itemsSpanPx, firstItemWidthPx, lastItemWidthPx, density);
+        int checkInsetPx = Math.round(1f * density) * 2;
+        return Math.max(rawItemsWidthPx, targetVisiblePillPx + checkInsetPx);
+    }
+
+    static float computeCompactMenuCenteredTranslationX(
+            int actionBarWidthPx,
+            int menuLeftPx,
+            float minItemXPx,
+            float maxItemRightPx,
+            int targetVisiblePillPx,
+            float density) {
+        if (actionBarWidthPx <= 0 || targetVisiblePillPx <= 0 || maxItemRightPx <= minItemXPx) {
+            return 0f;
+        }
+        float iconsCenterInAb = menuLeftPx + (minItemXPx + maxItemRightPx) * 0.5f;
+        float pillCenterInAb = actionBarWidthPx - Math.round(6f * density) - targetVisiblePillPx * 0.5f;
+        return (float) Math.round(pillCenterInAb - iconsCenterInAb);
+    }
+
+    private static boolean measureVisibleMenuItems(
+            View menuView, Class<?> abMenuItemCls, float[] outBounds) {
+        if (!(menuView instanceof ViewGroup) || outBounds == null || outBounds.length < 4) {
+            return false;
+        }
+        ViewGroup vg = (ViewGroup) menuView;
+        float minX = Float.MAX_VALUE;
+        float maxRight = -Float.MAX_VALUE;
+        float firstW = 0f;
+        float lastW = 0f;
+        boolean found = false;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            int w = child.getWidth();
+            if (w <= 0) continue;
+            if (abMenuItemCls != null && !abMenuItemCls.isInstance(child)) continue;
+            float x = child.getX();
+            float right = x + w;
+            if (x < minX) {
+                minX = x;
+                firstW = w;
+            }
+            if (right > maxRight) {
+                maxRight = right;
+                lastW = w;
+            }
+            found = true;
+        }
+        if (!found) return false;
+        outBounds[0] = minX;
+        outBounds[1] = maxRight;
+        outBounds[2] = firstW;
+        outBounds[3] = lastW;
+        return true;
+    }
+
+    private static boolean configurePillMenuGeometry(
+            Symbols syms, View menuView, HeaderState state, boolean isActionMode, boolean enableGlassWhenStandard) {
+        if (menuView == null) return false;
+        boolean compact = hasCustomCompactMenuGeometry(menuView, state);
+        if (compact) {
+            setActionBarMenuGlassMode(syms, menuView, false);
+            restoreMenuChildMargins(menuView, state);
+            menuView.setTranslationX(isActionMode ? 0f : state.origMenuTx);
+            COMPACT_PILL_MENUS.put(menuView, state);
+            hasAnyCompactPillMenu = true;
+            menuView.forceLayout();
+        } else {
+            COMPACT_PILL_MENUS.remove(menuView);
+            hasAnyCompactPillMenu = !COMPACT_PILL_MENUS.isEmpty();
+            if (enableGlassWhenStandard) {
+                setActionBarMenuGlassMode(syms, menuView, true);
+            }
+        }
+        return compact;
+    }
+
+    private static void alignCompactMenuToGlassPill(
+            Symbols syms, View ab, View menuView, float fallbackTx, boolean searchVisible) {
+        if (menuView == null) return;
+        if (searchVisible) {
+            if (Math.abs(menuView.getTranslationX() - fallbackTx) >= 0.5f) {
+                menuView.setTranslationX(fallbackTx);
+            }
+            return;
+        }
+        if (menuView.getVisibility() != View.VISIBLE || ab.getWidth() <= 0) return;
+        float density = ab.getResources() != null
+                ? ab.getResources().getDisplayMetrics().density : 1f;
+        if (menuView.getRight() < ab.getWidth() - Math.round(4f * density)) return;
+        float[] bounds = new float[4];
+        if (!measureVisibleMenuItems(menuView, syms.abMenuItemCls, bounds)) return;
+        int span = Math.round(bounds[1] - bounds[0]);
+        int targetPill = computeCompactMenuGlassPillWidthPx(
+                span, Math.round(bounds[2]), Math.round(bounds[3]), density);
+        float desiredTx = computeCompactMenuCenteredTranslationX(
+                ab.getWidth(), menuView.getLeft(), bounds[0], bounds[1], targetPill, density);
+        if (Math.abs(menuView.getTranslationX() - desiredTx) >= 0.5f) {
+            menuView.setTranslationX(desiredTx);
+        }
     }
 
     private static void snapshotMenuChildMargins(View menuView, HeaderState state) {
@@ -897,17 +1052,24 @@ final class DialogsHeaderGlass {
 
         View menu = getFieldView(syms.abMenu, ab);
         if (menu != null) {
+            COMPACT_PILL_MENUS.remove(menu);
             if (state.hasOrigMenuTx) menu.setTranslationX(state.origMenuTx);
             setActionBarMenuGlassMode(syms, menu, false);
             restoreMenuChildMargins(menu, state);
+            menu.forceLayout();
         }
         View am = getFieldView(syms.abActionMode, ab);
         if (am != null) {
+            COMPACT_PILL_MENUS.remove(am);
             am.setTranslationX(0f);
             setActionBarMenuGlassMode(syms, am, false);
             restoreMenuChildMargins(am, state);
             syncActionModeBgAndInset(am, state, targetStyle);
+            am.forceLayout();
         }
+        state.compactMenuGeometry = false;
+        state.compactActionModeGeometry = false;
+        hasAnyCompactPillMenu = !COMPACT_PILL_MENUS.isEmpty();
         View back = getFieldView(syms.abBackButton, ab);
         if (back != null && state.hasOrigBackTx) {
             back.setTranslationX(state.origBackTx);
