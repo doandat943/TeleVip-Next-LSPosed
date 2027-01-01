@@ -372,6 +372,7 @@ public final class TgnetConstructorResolver {
             }
         }
         resolveTlgenMethodClasses(ctx, scanner, ctorTargets.values());
+        resolveTlEnumConstructors(ctx, scanner, ctorTargets);
 
         // Resolve TLRPC$Updates base class and fields (updates, update)
         String rawUpdatesDesc = DexScanner.javaToDesc(ClassNames.TLRPC_UPDATES);
@@ -2170,6 +2171,44 @@ public final class TgnetConstructorResolver {
                 ctx.addClass(key, cand);
             }
         }
+    }
+
+    private static void resolveTlEnumConstructors(
+            MappingContext ctx, DexScanner scanner, Map<Integer, String> ctorTargets) {
+        if (ctorTargets == null || ctorTargets.isEmpty()) return;
+        Map<Integer, String> unresolved = new HashMap<>();
+        for (Map.Entry<Integer, String> e : ctorTargets.entrySet()) {
+            String key = e.getValue();
+            if (key == null || key.startsWith("_") || ctx.classMap.containsKey(key)) continue;
+            if (MappingContext.hasClass(scanner, DexScanner.javaToDesc(key))) continue;
+            unresolved.put(e.getKey(), key);
+        }
+        if (unresolved.isEmpty()) return;
+
+        scanner.findClassByPredicate(null, "Ljava/lang/Enum;", (desc, fields, methods) -> {
+            List<String> ifaces = scanner.getInterfaces(desc);
+            if (!ifaces.contains("Lorg/telegram/tgnet/TLEnum;")) return false;
+            DexScanner.MethodInfo clinit = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if ("<clinit>".equals(m.name) && m.codeOff != 0) {
+                    clinit = m;
+                    break;
+                }
+            }
+            if (clinit == null) return false;
+            String ctorField = MappingContext.hasFieldNamed(scanner, desc, "constructor")
+                    ? "constructor"
+                    : scanner.findSingleField(desc, false, "I");
+            if (ctorField == null) return false;
+            clinit.forEachConstInt(val -> {
+                String key = unresolved.get(val);
+                if (key != null && !ctx.classMap.containsKey(key)) {
+                    ctx.addClass(key, desc);
+                    ctx.addTlDiscriminator(key, ctorField, val);
+                }
+            });
+            return false;
+        });
     }
 
     /**

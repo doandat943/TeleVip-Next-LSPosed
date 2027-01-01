@@ -205,6 +205,11 @@ public class ClassLoad {
         Class<?> mapped = getClass(className, Utils.classLoader, false);
         if (mapped != null) {
             String disc = Obfuscate.getTlDiscriminator(className);
+            if (mapped.isEnum()) {
+                Object unwrapped = unwrapTlEnumObject(obj, mapped);
+                return unwrapped != null && mapped.isInstance(unwrapped)
+                        && (disc == null || matchesTlDiscriminator(unwrapped, mapped, disc));
+            }
             if (disc != null) {
                 return cls.equals(mapped) && matchesTlDiscriminator(obj, cls, disc);
             }
@@ -276,6 +281,9 @@ public class ClassLoad {
 
     public static Object instantiateTlClass(Class<?> cls, String disc) {
         if (cls == null) return null;
+        if (cls.isEnum()) {
+            return instantiateTlEnumObject(cls, disc);
+        }
         if (disc == null) {
             return instantiateNoArgOrR8Stripped(cls);
         }
@@ -385,6 +393,75 @@ public class ClassLoad {
                 }
             }
         }
+    }
+
+    static Object instantiateTlEnumObject(Class<?> enumCls, String disc) {
+        Object enumConst = resolveTlEnumConstant(enumCls, disc);
+        if (enumConst == null) return null;
+        return wrapTlEnumObject(enumConst, enumCls.getClassLoader());
+    }
+
+    static Object resolveTlEnumConstant(Class<?> enumCls, String disc) {
+        if (enumCls == null || !enumCls.isEnum() || disc == null) return null;
+        Object[] constants = enumCls.getEnumConstants();
+        if (constants == null) return null;
+        for (Object c : constants) {
+            if (matchesTlDiscriminator(c, enumCls, disc)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static Object wrapTlEnumObject(Object enumConst, ClassLoader loader) {
+        if (enumConst == null) return null;
+        ClassLoader cl = loader != null ? loader : Utils.classLoader;
+        Class<?> wrapperCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLEnumObject", cl);
+        if (wrapperCls == null && cl != Utils.classLoader && Utils.classLoader != null) {
+            wrapperCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLEnumObject", Utils.classLoader);
+        }
+        if (wrapperCls == null) return null;
+        for (Constructor<?> ctor : wrapperCls.getDeclaredConstructors()) {
+            Class<?>[] pts = ctor.getParameterTypes();
+            if (pts.length == 1 && pts[0].isAssignableFrom(enumConst.getClass())) {
+                try {
+                    ctor.setAccessible(true);
+                    return ctor.newInstance(enumConst);
+                } catch (Throwable t) {
+                    Logger.e(t);
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Object unwrapTlEnumObject(Object obj, Class<?> enumCls) {
+        if (obj == null || enumCls == null) return null;
+        if (enumCls.isInstance(obj)) return obj;
+        Class<?> objCls = obj.getClass();
+        if (!"org.telegram.tgnet.TLEnumObject".equals(objCls.getName())) return null;
+        Field valueField = resolveDiscriminatorField(objCls, "value");
+        if (valueField != null) {
+            try {
+                return valueField.get(obj);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        for (Field f : objCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            Class<?> ft = f.getType();
+            if (ft != Object.class && ft.isAssignableFrom(enumCls)) {
+                try {
+                    f.setAccessible(true);
+                    return f.get(obj);
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     private static Object tryConstructWithArg(Class<?> cls, Class<?> paramType, Object arg) {

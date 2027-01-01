@@ -1,10 +1,14 @@
 package com.magiii.televipnext.core.classes;
 
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 
 import org.junit.After;
 import org.junit.Test;
+import org.telegram.tgnet.TLEnum;
+import org.telegram.tgnet.TLEnumObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -159,6 +163,49 @@ public class ClassLoadTest {
         assertNotNull(disc.emptyList);
         assertTrue(disc.emptyList.isEmpty());
         assertEquals(Collections.singletonList("keep"), disc.seededList);
+    }
+
+    public enum SampleTlBoolEnum implements TLEnum {
+        boolFalse(0xbc799737),
+        boolTrue(0x997275b5);
+
+        private final int constructor;
+
+        SampleTlBoolEnum(int constructor) {
+            this.constructor = constructor;
+        }
+    }
+
+    @Test
+    public void instantiateAndMatchTlEnumObjectWrapsMatchingConstantAndFailsClosed() {
+        ClassLoader prevLoader = Utils.classLoader;
+        try {
+            Utils.classLoader = ClassLoadTest.class.getClassLoader();
+            ClientObfuscationData mapped = ClientObfuscationData.parse(
+                    "{\"classes\":[{\"o\":\"" + ClassNames.TL_BOOL_TRUE + "\",\"r\":\""
+                            + SampleTlBoolEnum.class.getName()
+                            + "\"}],\"fields\":[],\"methods\":[],"
+                            + "\"tlDiscriminators\":[{\"o\":\"" + ClassNames.TL_BOOL_TRUE
+                            + "\",\"d\":\"constructor:" + 0x997275b5 + "\"}]}");
+            ObfuscationManager.setCurrentForTest(mapped);
+
+            Object wrappedTrue = ClassLoad.instantiateTlClass(
+                    SampleTlBoolEnum.class, "constructor:" + 0x997275b5);
+            assertTrue(wrappedTrue instanceof TLEnumObject);
+            assertSame(SampleTlBoolEnum.boolTrue, ((TLEnumObject) wrappedTrue).value);
+            assertTrue(ClassLoad.isTlInstance(wrappedTrue, ClassNames.TL_BOOL_TRUE, "TL_boolTrue"));
+            assertTrue(ClassLoad.isTlInstance(
+                    SampleTlBoolEnum.boolTrue, ClassNames.TL_BOOL_TRUE, "TL_boolTrue"));
+
+            TLEnumObject wrappedFalse = new TLEnumObject(SampleTlBoolEnum.boolFalse);
+            assertFalse(ClassLoad.isTlInstance(wrappedFalse, ClassNames.TL_BOOL_TRUE, "TL_boolTrue"));
+
+            assertNull(ClassLoad.instantiateTlClass(SampleTlBoolEnum.class, null));
+            assertNull(ClassLoad.instantiateTlClass(SampleTlBoolEnum.class, "constructor:12345"));
+            assertEquals("13.5.0", ClientManager.Client.Telegram.getMaxTestedVersion());
+        } finally {
+            Utils.classLoader = prevLoader;
+        }
     }
 
     private static byte[] buildZeroConstructorSubclassBytes(

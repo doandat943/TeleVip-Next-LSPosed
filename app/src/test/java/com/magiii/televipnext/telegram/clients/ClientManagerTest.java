@@ -58,7 +58,7 @@ public class ClientManagerTest {
 
     @Test
     public void verifiedMaxVersionsMatchDocumentedClients() {
-        assertEquals("13.4.6", ClientManager.Client.Telegram.getMaxTestedVersion());
+        assertEquals("13.5.0", ClientManager.Client.Telegram.getMaxTestedVersion());
         assertEquals("13.5.0", ClientManager.Client.TelegramWeb.getMaxTestedVersion());
         assertEquals("13.5.0", ClientManager.Client.TelegramBeta.getMaxTestedVersion());
         assertEquals("13.4.6.2", ClientManager.Client.TelegramPlus.getMaxTestedVersion());
