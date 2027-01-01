@@ -44,6 +44,47 @@ public class AutoSplitTest {
     }
 
     @Test
+    public void preservesCodeIndentationAcrossChunks() {
+        String text = "if (x) {\n        doThing();\n        doOther();\n}\n"
+                + "        indented tail line that keeps going and going";
+        List<AutoSplitEngine.Chunk> chunks = AutoSplitEngine.split(text, null, 40);
+        assertTrue(chunks.size() >= 2);
+        boolean foundIndented = false;
+        for (AutoSplitEngine.Chunk c : chunks) {
+            assertFalse("chunk must not end with trailing space", c.text.endsWith(" "));
+            if (c.text.contains("\n        do") || c.text.startsWith("        indented")) {
+                foundIndented = true;
+            }
+        }
+        assertTrue("code indentation must survive splitting", foundIndented);
+    }
+
+    @Test
+    public void preservesLeadingIndentOnLongUnbrokenCodeLineAndTrimsProseDelimiters() {
+        String longCode = "        very_long_function_call(arg1,arg2,arg3);";
+        List<AutoSplitEngine.Chunk> codeChunks = AutoSplitEngine.split(longCode, null, 30);
+        assertEquals(2, codeChunks.size());
+        assertTrue("leading indentation on unbroken code line must survive",
+                codeChunks.get(0).text.startsWith("        very_long_"));
+
+        String prose = "First sentence ends here. Second sentence follows cleanly. Third sentence wraps up nicely here.";
+        List<AutoSplitEngine.Chunk> sentenceChunks = AutoSplitEngine.split(prose, null, 35);
+        assertTrue(sentenceChunks.size() >= 2);
+        for (AutoSplitEngine.Chunk c : sentenceChunks) {
+            assertFalse("prose chunk must not start with space: [" + c.text + "]", c.text.startsWith(" "));
+            assertFalse("prose chunk must not end with space: [" + c.text + "]", c.text.endsWith(" "));
+        }
+
+        String words = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu";
+        List<AutoSplitEngine.Chunk> wordChunks = AutoSplitEngine.split(words, null, 25);
+        assertTrue(wordChunks.size() >= 3);
+        for (AutoSplitEngine.Chunk c : wordChunks) {
+            assertFalse("word-split chunk must not start with space: [" + c.text + "]", c.text.startsWith(" "));
+            assertFalse("word-split chunk must not end with space: [" + c.text + "]", c.text.endsWith(" "));
+        }
+    }
+
+    @Test
     public void hardCutNeverDropsCharacters() {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 120; i++) {
