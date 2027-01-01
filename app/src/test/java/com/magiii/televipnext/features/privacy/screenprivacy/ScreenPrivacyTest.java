@@ -32,6 +32,9 @@ public class ScreenPrivacyTest {
         int g1 = ScreenPrivacyConfig.bumpStyleGeneration();
         assertEquals(g0 + 1, g1);
         assertEquals(g1, ScreenPrivacyConfig.getStyleGeneration());
+
+        ScreenPrivacyConfig.invalidateCache();
+        assertEquals(g1 + 1, ScreenPrivacyConfig.getStyleGeneration());
     }
 
     @Test

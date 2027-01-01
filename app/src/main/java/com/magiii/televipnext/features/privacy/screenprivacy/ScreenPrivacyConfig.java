@@ -205,6 +205,11 @@ public final class ScreenPrivacyConfig {
         cachedState = null;
     }
 
+    public static synchronized void invalidateCache() {
+        cachedState = null;
+        bumpStyleGeneration();
+    }
+
     public static int sanitizeTextStyle(int value) {
         return value == STYLE_REDACT ? STYLE_REDACT : STYLE_PLACEHOLDER;
     }
