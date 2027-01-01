@@ -11,6 +11,8 @@ public final class VaultLockSession {
     private static final Object LOCK = new Object();
     private static volatile boolean unlocked = false;
     private static volatile long lastClosedAtMs = 0L;
+    private static volatile long unlockedAtMs = 0L;
+    private static final long PENDING_UNLOCK_WINDOW_MS = 60_000L;
     private static volatile int activeVaultUiCount = 0;
 
     private VaultLockSession() {}
@@ -22,7 +24,17 @@ public final class VaultLockSession {
         synchronized (LOCK) {
             if (!unlocked) return false;
             if (activeVaultUiCount > 0) return true;
-            if (lastClosedAtMs <= 0L) return true;
+            if (lastClosedAtMs <= 0L) {
+                // Unlocked but the sheet never opened (creation failed or the
+                // caller went away): only honour it for a short window.
+                long windowMs = Math.max(PENDING_UNLOCK_WINDOW_MS, st.autoLockSeconds * 1000L);
+                if (unlockedAtMs > 0L && (nowMs - unlockedAtMs) > windowMs) {
+                    unlocked = false;
+                    unlockedAtMs = 0L;
+                    return false;
+                }
+                return true;
+            }
             if (st.autoLockSeconds <= 0) {
                 unlocked = false;
                 return false;
@@ -37,9 +49,16 @@ public final class VaultLockSession {
     }
 
     public static void markUnlocked() {
+        markUnlocked(System.currentTimeMillis());
+    }
+
+    static void markUnlocked(long nowMs) {
         synchronized (LOCK) {
             unlocked = true;
-            lastClosedAtMs = 0L;
+            unlockedAtMs = Math.max(1L, nowMs);
+            if (activeVaultUiCount == 0) {
+                lastClosedAtMs = 0L;
+            }
         }
     }
 
@@ -57,9 +76,13 @@ public final class VaultLockSession {
 
     public static void onVaultClosed(long nowMs, int autoLockSeconds) {
         synchronized (LOCK) {
-            if (activeVaultUiCount > 0) {
-                activeVaultUiCount--;
+            if (activeVaultUiCount == 0) {
+                // Stray close (sheet creation failed before onVaultOpened, or a
+                // double dismiss): do not refresh the grace clock or lock a
+                // session another sheet may still be using.
+                return;
             }
+            activeVaultUiCount--;
             if (activeVaultUiCount == 0) {
                 lastClosedAtMs = Math.max(1L, nowMs);
                 if (autoLockSeconds <= 0) {
@@ -73,6 +96,7 @@ public final class VaultLockSession {
         synchronized (LOCK) {
             unlocked = false;
             lastClosedAtMs = 0L;
+            unlockedAtMs = 0L;
             activeVaultUiCount = 0;
         }
     }
