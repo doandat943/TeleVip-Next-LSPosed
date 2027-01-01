@@ -298,7 +298,7 @@ public final class TranslatorHooks {
     }
 
     public static boolean isWholeChatPremiumScopeActive() {
-        return isWholeChatPremiumScopeActive(isFeatureEnabled());
+        return isWholeChatPremiumScopeActive(isWholeChatTranslateUnlockActive());
     }
 
     private static volatile Method cachedMoUpdateTranslation;
@@ -457,6 +457,14 @@ public final class TranslatorHooks {
 
     static boolean isFeatureEnabled() {
         return TranslatorConfig.isEnabled();
+    }
+
+    static boolean isWholeChatTranslateUnlockActive(State st) {
+        return st != null && (st.enabled || st.forceGlobalTranslate);
+    }
+
+    private static boolean isWholeChatTranslateUnlockActive() {
+        return isWholeChatTranslateUnlockActive(TranslatorConfig.getState());
     }
 
     static boolean isBubbleFeatureActive() {
@@ -1193,7 +1201,7 @@ public final class TranslatorHooks {
         BaseMethodHook unlockHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (isFeatureEnabled()) {
+                if (isWholeChatTranslateUnlockActive()) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -1204,8 +1212,8 @@ public final class TranslatorHooks {
         BaseMethodHook dialogFeatureHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
+                if (!isWholeChatTranslateUnlockActive(st)) return;
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.FALSE);
                     return;
@@ -1405,7 +1413,7 @@ public final class TranslatorHooks {
         BaseMethodHook scopeHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                enterWholeChatPremiumScope(isFeatureEnabled());
+                enterWholeChatPremiumScope(isWholeChatTranslateUnlockActive());
             }
 
             @Override

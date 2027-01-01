@@ -122,4 +122,26 @@ public class WholeChatTranslatePremiumGateTest {
         assertTrue("Expected LanguageSelectActivity#lambda$createView$0#2 in " + gates,
                 gates.contains("org.telegram.ui.LanguageSelectActivity#lambda$createView$0#2"));
     }
+
+    @Test
+    public void wholeChatTranslateUnlockHonorsForceGlobalEvenWhenEngineOverrideOff() {
+        assertFalse(TranslatorHooks.isWholeChatTranslateUnlockActive(null));
+
+        TranslatorConfig.State st = new TranslatorConfig.State();
+        st.enabled = false;
+        st.forceGlobalTranslate = false;
+        assertFalse(TranslatorHooks.isWholeChatTranslateUnlockActive(st));
+
+        st.enabled = false;
+        st.forceGlobalTranslate = true;
+        assertTrue(TranslatorHooks.isWholeChatTranslateUnlockActive(st));
+
+        st.enabled = true;
+        st.forceGlobalTranslate = false;
+        assertTrue(TranslatorHooks.isWholeChatTranslateUnlockActive(st));
+
+        st.enabled = true;
+        st.forceGlobalTranslate = true;
+        assertTrue(TranslatorHooks.isWholeChatTranslateUnlockActive(st));
+    }
 }
