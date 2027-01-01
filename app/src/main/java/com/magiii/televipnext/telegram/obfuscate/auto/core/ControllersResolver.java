@@ -115,6 +115,7 @@ public final class ControllersResolver {
                     ctx, scanner, baseControllerDesc, msgStorageDesc, chatActDesc,
                     tlObjectDesc, tlEncChatDesc, tgnetObfuscated, deleteParamsHolder);
             resolveMarkMessageContentAsRead(ctx, scanner, msgCtrlDesc, msgObjDesc);
+            resolveMarkSubCountersAsRead(ctx, scanner, msgCtrlDesc);
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
             MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
@@ -811,6 +812,87 @@ public final class ControllersResolver {
         if (chosen != null) {
             ctx.addMethod("MessagesController", "markMessageContentAsRead", chosen.name);
         }
+    }
+
+    private static void resolveMarkSubCountersAsRead(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        if (msgCtrlDesc == null) return;
+        ctx.addMethod("MessagesController", "markReactionsAsRead",
+                resolveMarkSubCounterMethod(ctx, scanner, msgCtrlDesc,
+                        "markReactionsAsRead",
+                        ClassNames.TL_MESSAGES_READ_REACTIONS,
+                        "unread_reactions_count"));
+        ctx.addMethod("MessagesController", "markMentionsAsRead",
+                resolveMarkSubCounterMethod(ctx, scanner, msgCtrlDesc,
+                        "markMentionsAsRead",
+                        ClassNames.TL_MESSAGES_READ_MENTIONS,
+                        "unread_mentions_count"));
+        String pollMeth = resolveMarkSubCounterMethod(ctx, scanner, msgCtrlDesc,
+                "markPollVotesAsRead",
+                ClassNames.TL_MESSAGES_READ_POLL_VOTES,
+                "unread_poll_votes_count");
+        if (pollMeth != null) {
+            ctx.addMethod("MessagesController", "markPollVotesAsRead", pollMeth);
+        }
+    }
+
+    private static String resolveMarkSubCounterMethod(
+            MappingContext ctx,
+            DexScanner scanner,
+            String msgCtrlDesc,
+            String exactName,
+            String tlReqClassName,
+            String dialogFieldKey) {
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(msgCtrlDesc);
+        for (DexScanner.MethodInfo m : methods) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && exactName.equals(m.name)
+                    && ((m.paramDescs.length == 2 && "J".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]))
+                            || (m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])))) {
+                return exactName;
+            }
+        }
+        String reqDesc = ctx.resolvedDescOrRaw(tlReqClassName);
+        if (reqDesc == null || !MappingContext.hasClass(scanner, reqDesc)) {
+            return null;
+        }
+        String dlgDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DIALOG);
+        String dlgField = ctx.fieldMap.getOrDefault("TLRPC$Dialog#" + dialogFieldKey, dialogFieldKey);
+        List<DexScanner.MethodInfo> twoLongs = new ArrayList<>();
+        List<DexScanner.MethodInfo> oneLong = new ArrayList<>();
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)) continue;
+            if (!m.instantiatesClass(reqDesc)) continue;
+            if (m.paramDescs.length == 2 && "J".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1])) {
+                twoLongs.add(m);
+            } else if (m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
+                oneLong.add(m);
+            }
+        }
+        List<DexScanner.MethodInfo> candidates = !twoLongs.isEmpty() ? twoLongs : oneLong;
+        if (candidates.isEmpty()) return null;
+        if (candidates.size() == 1) return candidates.get(0).name;
+
+        DexScanner.MethodInfo best = null;
+        boolean bestWrites = false;
+        for (DexScanner.MethodInfo m : candidates) {
+            boolean writesField = false;
+            if (dlgDesc != null && dlgField != null) {
+                for (DexScanner.FieldInfo fi : scanner.getWrittenFieldsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, dlgDesc)) {
+                    if (dlgField.equals(fi.name)) {
+                        writesField = true;
+                        break;
+                    }
+                }
+            }
+            if (best == null
+                    || (writesField && !bestWrites)
+                    || (writesField == bestWrites && m.getInsnsSize() < best.getInsnsSize())) {
+                best = m;
+                bestWrites = writesField;
+            }
+        }
+        return best != null ? best.name : null;
     }
 
     private static void resolveFileLoader(

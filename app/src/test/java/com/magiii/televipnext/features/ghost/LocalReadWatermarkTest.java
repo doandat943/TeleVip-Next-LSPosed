@@ -185,19 +185,21 @@ public class LocalReadWatermarkTest {
         assertEquals(0, res.newUnreadPollVotes);
         assertEquals(2, wm.clearedMentionsCount);
         assertEquals(3, wm.clearedReactionsCount);
+        assertEquals(1, wm.clearedPollVotesCount);
 
-        // Once a newer normal message 1005 arrives: already-cleared mention count (2) and reaction count (3)
-        // both remain suppressed (2 - 2 = 0, 3 - 3 = 0); 1 genuinely new mention/reaction shows 1.
+        // Once a newer normal message 1005 arrives: already-cleared mention (2), reaction (3),
+        // and poll-vote (1) counts all remain suppressed; 1 genuinely new item each shows 1.
         LocalReadWatermark.DialogReconcileResult newerNoNewSubCounters = LocalReadWatermark.reconcileDialogState(
                 wm, 950, 1005, 55, 2, 3, 1, true, Boolean.FALSE, 5);
         assertEquals(0, newerNoNewSubCounters.newUnreadMentions);
         assertEquals(0, newerNoNewSubCounters.newUnreadReactions);
-        assertEquals(1, newerNoNewSubCounters.newUnreadPollVotes);
+        assertEquals(0, newerNoNewSubCounters.newUnreadPollVotes);
 
         LocalReadWatermark.DialogReconcileResult newerWithOneNewEach = LocalReadWatermark.reconcileDialogState(
-                wm, 950, 1006, 56, 3, 4, 1, true, Boolean.FALSE, 6);
+                wm, 950, 1006, 56, 3, 4, 2, true, Boolean.FALSE, 6);
         assertEquals(1, newerWithOneNewEach.newUnreadMentions);
         assertEquals(1, newerWithOneNewEach.newUnreadReactions);
+        assertEquals(1, newerWithOneNewEach.newUnreadPollVotes);
 
         // Server catching up to 0 prunes both cleared*AtId and cleared*Count
         LocalReadWatermark.DialogReconcileResult prunedSubCounters = LocalReadWatermark.reconcileDialogState(
@@ -207,6 +209,8 @@ public class LocalReadWatermarkTest {
         assertEquals(0, wm.clearedMentionsCount);
         assertEquals(0, wm.clearedReactionsAtId);
         assertEquals(0, wm.clearedReactionsCount);
+        assertEquals(0, wm.clearedPollVotesAtId);
+        assertEquals(0, wm.clearedPollVotesCount);
     }
 
     @Test
@@ -375,5 +379,128 @@ public class LocalReadWatermarkTest {
         assertEquals(0, readOnly.newUnreadMentions);
         assertEquals(3, readOnly.newUnreadReactions);
         assertEquals(1, readOnly.newUnreadPollVotes);
+    }
+
+    @Test
+    public void liveReactionClearSuppressesBadgeAfterNextDayMessages() {
+        long did = -100555111L;
+
+        // Day 1: live reaction arrives (knownServer=0), pre-clear hook captures inMem=1 before Telegram zeroes RAM
+        LocalReadWatermark.recordClearedSubCounter(0, did, 1000, 2, 1, true, 0, 0);
+        LocalReadWatermark.WatermarkEntry wm = LocalReadWatermark.getWatermarkSnapshot(0, did);
+        assertNotNull(wm);
+        assertEquals(1000, wm.clearedReactionsAtId);
+        assertEquals(1, wm.clearedReactionsCount);
+
+        // Day 2: new normal messages advance serverTopId to 1005 while server still reports reaction=1
+        LocalReadWatermark.DialogReconcileResult nextDay = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1005, 5, 0, 1, 0, true, Boolean.FALSE, -1);
+        assertTrue(nextDay.modified);
+        assertEquals(0, nextDay.newUnreadReactions);
+    }
+
+    @Test
+    public void multiDayCumulativeClearsAreIdempotentAndSurfaceNewReactionOnOlderMessage() {
+        long did = -100555222L;
+
+        // Day 1: clear 1 live reaction
+        LocalReadWatermark.recordClearedSubCounter(0, did, 1000, 2, 1, true, 0, 0);
+        // Day 2: another live reaction arrives (RAM delta=1, server total=2) and is cleared
+        LocalReadWatermark.recordClearedSubCounter(0, did, 1005, 2, 1, true, 0, 0);
+        LocalReadWatermark.WatermarkEntry wm = LocalReadWatermark.getWatermarkSnapshot(0, did);
+        assertEquals(2, wm.clearedReactionsCount);
+
+        // Idempotent re-clear with preClearInMem=0 must keep total at 2
+        LocalReadWatermark.recordClearedSubCounter(0, did, 1005, 2, 0, true, 0, 0);
+        assertEquals(2, wm.clearedReactionsCount);
+
+        // Day 3: genuinely new reaction on an older message (serverTopId <= clearedReactionsAtId, serverCount=3)
+        // must surface 1 instead of being swallowed
+        LocalReadWatermark.DialogReconcileResult newOnOldMsg = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1004, 0, 0, 3, 0, true, Boolean.FALSE, -1);
+        assertTrue(newOnOldMsg.modified);
+        assertEquals(1, newOnOldMsg.newUnreadReactions);
+        assertEquals(2, wm.clearedReactionsCount);
+    }
+
+    @Test
+    public void uncapturedFallbackUsesFloorOneAndPrunesOnServerCatchUp() {
+        assertEquals(1, LocalReadWatermark.computeNextClearedSubCounterCount(0, 0, false, 0, 0));
+        assertEquals(3, LocalReadWatermark.computeNextClearedSubCounterCount(3, 0, false, 0, 0));
+        assertEquals(4, LocalReadWatermark.computeNextClearedSubCounterCount(2, 0, false, 1, 4));
+        assertEquals(5, LocalReadWatermark.computeNextClearedSubCounterCount(2, 3, true, 0, 4));
+
+        long did = -100555333L;
+        LocalReadWatermark.recordClearedSubCounter(0, did, 500, 2, 0, false, 0, 0);
+        LocalReadWatermark.WatermarkEntry wm = LocalReadWatermark.getWatermarkSnapshot(0, did);
+        assertEquals(1, wm.clearedReactionsCount);
+
+        LocalReadWatermark.DialogReconcileResult pruned = LocalReadWatermark.reconcileDialogState(
+                wm, 500, 505, 0, 0, 0, 0, true, Boolean.FALSE, -1);
+        assertTrue(pruned.pruned);
+        assertEquals(0, wm.clearedReactionsAtId);
+        assertEquals(0, wm.clearedReactionsCount);
+    }
+
+    @Test
+    public void tenFieldSerializationLegacyCompatAndPollVoteFlushMask() {
+        // Legacy 7/8/9-field rows default clearedPollVotesCount to 0
+        assertEquals(0, LocalReadWatermark.parseEntries("-1001:500:490:500:495:505:1700000000000").get(-1001L).clearedPollVotesCount);
+        assertEquals(0, LocalReadWatermark.parseEntries("-1001:500:490:500:495:505:1700000000000:4").get(-1001L).clearedPollVotesCount);
+        assertEquals(0, LocalReadWatermark.parseEntries("-1001:500:490:500:495:505:1700000000000:4:3").get(-1001L).clearedPollVotesCount);
+
+        // 10-field round-trip preserves all counts including clearedPollVotesCount
+        Map<Long, LocalReadWatermark.WatermarkEntry> src = new HashMap<>();
+        LocalReadWatermark.WatermarkEntry wm = new LocalReadWatermark.WatermarkEntry();
+        wm.readMaxId = 500;
+        wm.clearedMentionsAtId = 490;
+        wm.clearedMentionsCount = 3;
+        wm.clearedReactionsAtId = 500;
+        wm.clearedReactionsCount = 4;
+        wm.clearedPollVotesAtId = 495;
+        wm.clearedPollVotesCount = 2;
+        wm.lastKnownTopId = 505;
+        wm.updatedAtMs = 1700000000000L;
+        src.put(-1002L, wm);
+
+        Map<Long, LocalReadWatermark.WatermarkEntry> rt = LocalReadWatermark.parseEntries(
+                LocalReadWatermark.serializeEntries(src));
+        LocalReadWatermark.WatermarkEntry got = rt.get(-1002L);
+        assertNotNull(got);
+        assertEquals(3, got.clearedMentionsCount);
+        assertEquals(4, got.clearedReactionsCount);
+        assertEquals(2, got.clearedPollVotesCount);
+
+        // Flush mask includes bit 4 when only clearedPollVotesCount > 0 (clearedPollVotesAtId == 0)
+        long pollDid = -100555444L;
+        Map<Long, LocalReadWatermark.WatermarkEntry> onlyPoll = LocalReadWatermark.parseEntries(
+                pollDid + ":0:0:0:0:0:1700000000000:0:0:2");
+        LocalReadWatermark.WatermarkEntry onlyPollEntry = onlyPoll.get(pollDid);
+        assertNotNull(onlyPollEntry);
+        assertEquals(0, onlyPollEntry.clearedPollVotesAtId);
+        assertEquals(2, onlyPollEntry.clearedPollVotesCount);
+        LocalReadWatermark.recordClearedSubCounter(0, pollDid, 600, 3, 2, true, 0, 0);
+        LocalReadWatermark.getWatermarkSnapshot(0, pollDid).clearedPollVotesAtId = 0;
+        assertEquals(4, LocalReadWatermark.getClearedSubCounterMask(0, pollDid) & 4);
+    }
+
+    @Test
+    public void startupRepairHandlesReactionsPollVotesAndPreventsDoubleSubtraction() {
+        // When clearedCount > 0, subtraction governs even if curTop <= clearedAtId (new reaction on old msg)
+        assertEquals(1, LocalReadWatermark.computeStartupRepairedReactions(3, 500, 500, 2));
+        assertEquals(0, LocalReadWatermark.computeStartupRepairedReactions(2, 505, 500, 2));
+        assertEquals(1, LocalReadWatermark.computeStartupRepairedPollVotes(3, 500, 500, 2));
+        assertEquals(0, LocalReadWatermark.computeStartupRepairedPollVotes(2, 505, 500, 2));
+
+        // Legacy fallback when clearedCount == 0 still clears when curTop <= clearedAtId
+        assertEquals(0, LocalReadWatermark.computeStartupRepairedReactions(2, 500, 500, 0));
+        assertEquals(2, LocalReadWatermark.computeStartupRepairedReactions(2, 505, 500, 0));
+
+        // Idempotent in-memory repair: RAM already loaded sqlRepairedTarget=1 -> stays 1 (no double-subtract!)
+        assertEquals(1, LocalReadWatermark.computeInMemoryRepairedSubCounter(1, 500, 500, 2, 1));
+        // Stale pre-repair RAM=3 clamped down to sqlRepairedTarget=1
+        assertEquals(1, LocalReadWatermark.computeInMemoryRepairedSubCounter(3, 500, 500, 2, 1));
+        // sqlRepairedTarget == -1 falls back to computeStartupRepairedSubCounter
+        assertEquals(1, LocalReadWatermark.computeInMemoryRepairedSubCounter(3, 500, 500, 2, -1));
     }
 }
