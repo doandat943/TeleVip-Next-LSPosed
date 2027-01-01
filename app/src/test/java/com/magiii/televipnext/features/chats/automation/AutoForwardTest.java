@@ -118,8 +118,13 @@ public class AutoForwardTest {
 
         AutoForwardHooks.clearProcessedKeysForTest();
         try {
+            assertFalse(AutoForwardHooks.isProcessed("k-0"));
             assertTrue(AutoForwardHooks.markProcessedOnce("k-0"));
+            assertTrue(AutoForwardHooks.isProcessed("k-0"));
             assertFalse(AutoForwardHooks.markProcessedOnce("k-0"));
+            AutoForwardHooks.unmarkProcessed("k-0");
+            assertFalse(AutoForwardHooks.isProcessed("k-0"));
+            assertTrue(AutoForwardHooks.markProcessedOnce("k-0"));
             for (int i = 1; i < 512; i++) {
                 assertTrue(AutoForwardHooks.markProcessedOnce("k-" + i));
             }
