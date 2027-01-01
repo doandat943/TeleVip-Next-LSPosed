@@ -246,7 +246,9 @@ public final class AutoForwardHooks {
             String dedupKey) {
         try {
             if (hideSender) {
-                ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
+                if (!ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption)) {
+                    unmarkProcessed(dedupKey);
+                }
                 return;
             }
             Object replyToTopMsg = targetTopicId > 0L
@@ -288,7 +290,9 @@ public final class AutoForwardHooks {
             }
             // Safe fallback: record copy fingerprint before copyMessageToPeer since hideSender fell back to copy
             recordCopyFingerprint(account, targetDialogId, copyText, mediaFp, System.currentTimeMillis());
-            ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption);
+            if (!ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, targetTopicId, hideCaption)) {
+                unmarkProcessed(dedupKey);
+            }
         } catch (Throwable t) {
             unmarkProcessed(dedupKey);
             Logger.e(t);
