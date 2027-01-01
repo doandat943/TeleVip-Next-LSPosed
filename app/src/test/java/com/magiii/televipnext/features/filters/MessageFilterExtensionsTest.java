@@ -489,4 +489,39 @@ public class MessageFilterExtensionsTest {
         assertEquals("Displayed reply summary", replyMo.messageText);
         assertEquals("Selected spam quote snippet", mainOwner.reply_to.quote_text);
     }
+
+    @SuppressWarnings("unused")
+    private static final class SingleObfQuoteHeader {
+        String q;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class AmbiguousQuoteHeader {
+        String a;
+        String b;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class NoStringQuoteHeader {
+        int flags;
+    }
+
+    @Test
+    public void resolveQuoteTextField_handlesMappedUniqueAmbiguousAndMissingFieldsWithNegativeCache() {
+        Field named = MessageFilterExtensions.resolveQuoteTextField(FakePartialQuoteHeader.class);
+        assertNotNull(named);
+        assertEquals("quote_text", named.getName());
+        assertSame(named, MessageFilterExtensions.resolveQuoteTextField(FakePartialQuoteHeader.class));
+
+        Field single = MessageFilterExtensions.resolveQuoteTextField(SingleObfQuoteHeader.class);
+        assertNotNull(single);
+        assertEquals("q", single.getName());
+        assertSame(single, MessageFilterExtensions.resolveQuoteTextField(SingleObfQuoteHeader.class));
+
+        assertNull(MessageFilterExtensions.resolveQuoteTextField(AmbiguousQuoteHeader.class));
+        assertNull(MessageFilterExtensions.resolveQuoteTextField(AmbiguousQuoteHeader.class));
+
+        assertNull(MessageFilterExtensions.resolveQuoteTextField(NoStringQuoteHeader.class));
+        assertNull(MessageFilterExtensions.resolveQuoteTextField(NoStringQuoteHeader.class));
+    }
 }

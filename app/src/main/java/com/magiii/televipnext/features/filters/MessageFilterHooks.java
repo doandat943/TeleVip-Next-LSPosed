@@ -554,25 +554,13 @@ public final class MessageFilterHooks {
         }
     }
 
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Field> CHAT_DIALOG_ID_FIELD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> CHAT_DIALOG_ID_FIELD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> CHAT_GET_DIALOG_ID_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> CHAT_GET_DIALOG_ID_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Field[]> CHAT_BUNDLE_FIELDS_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final Field MISSING_FIELD_MARKER;
-    private static final Method MISSING_METHOD_MARKER;
-
-    static {
-        Field mf = null;
-        Method mm = null;
-        try {
-            mf = MessageFilterHooks.class.getDeclaredField("MISSING_FIELD_MARKER");
-            mm = MessageFilterHooks.class.getDeclaredMethod("extractChatActivityDialogId", Object.class);
-        } catch (Throwable ignored) {}
-        MISSING_FIELD_MARKER = mf;
-        MISSING_METHOD_MARKER = mm;
-    }
+    private static final Object MISSING_MEMBER = new Object();
 
     static long extractChatActivityDialogId(Object chatActivity) {
         if (chatActivity == null) return 0L;
@@ -583,38 +571,34 @@ public final class MessageFilterHooks {
             Class<?> cls = chatActivity.getClass();
 
             // 1. Unobfuscated forks: getDialogId() / dialog_id
-            Method getDialogId = CHAT_GET_DIALOG_ID_CACHE.get(cls);
-            if (getDialogId == null) {
+            Object cachedGetDialogId = CHAT_GET_DIALOG_ID_CACHE.get(cls);
+            if (cachedGetDialogId == null) {
                 Method resolved = ReflectHelper.findMethodInHierarchy(cls, "getDialogId");
                 if (resolved != null && resolved.getReturnType() == long.class) {
                     resolved.setAccessible(true);
-                    getDialogId = resolved;
+                    cachedGetDialogId = resolved;
                 } else {
-                    getDialogId = MISSING_METHOD_MARKER;
+                    cachedGetDialogId = MISSING_MEMBER;
                 }
-                if (getDialogId != null) {
-                    CHAT_GET_DIALOG_ID_CACHE.put(cls, getDialogId);
-                }
+                CHAT_GET_DIALOG_ID_CACHE.put(cls, cachedGetDialogId);
             }
-            if (getDialogId != null && getDialogId != MISSING_METHOD_MARKER) {
-                Object r = getDialogId.invoke(chatActivity);
+            if (cachedGetDialogId instanceof Method) {
+                Object r = ((Method) cachedGetDialogId).invoke(chatActivity);
                 if (r instanceof Long && (Long) r != 0L) return (Long) r;
             }
-            Field f = CHAT_DIALOG_ID_FIELD_CACHE.get(cls);
-            if (f == null) {
+            Object cachedField = CHAT_DIALOG_ID_FIELD_CACHE.get(cls);
+            if (cachedField == null) {
                 Field resolved = ReflectHelper.findFieldIfExists(cls, "dialog_id");
                 if (resolved != null && resolved.getType() == long.class) {
                     resolved.setAccessible(true);
-                    f = resolved;
+                    cachedField = resolved;
                 } else {
-                    f = MISSING_FIELD_MARKER;
+                    cachedField = MISSING_MEMBER;
                 }
-                if (f != null) {
-                    CHAT_DIALOG_ID_FIELD_CACHE.put(cls, f);
-                }
+                CHAT_DIALOG_ID_FIELD_CACHE.put(cls, cachedField);
             }
-            if (f != null && f != MISSING_FIELD_MARKER) {
-                long v = f.getLong(chatActivity);
+            if (cachedField instanceof Field) {
+                long v = ((Field) cachedField).getLong(chatActivity);
                 if (v != 0L) return v;
             }
 

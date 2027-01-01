@@ -158,16 +158,15 @@ public final class ScreenPrivacyHooks {
     private static volatile Field irRoundRadiusField;
     private static volatile Field avatarDrawableLayoutField;
 
-    private static final ConcurrentHashMap<Class<?>, Field> MSG_BLOCKS_LIST_CACHE =
+    private static final ConcurrentHashMap<Class<?>, Object> MSG_BLOCKS_LIST_CACHE =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, BlockMeta> BLOCK_META_CACHE =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Boolean> BACKUP_IMAGE_VIEW_CACHE =
             new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, Method> VIEW_GET_TEXT_METHOD_CACHE =
+    private static final ConcurrentHashMap<Class<?>, Object> VIEW_GET_TEXT_METHOD_CACHE =
             new ConcurrentHashMap<>();
-    private static final Field MISSING_FIELD_SENTINEL = initMissingFieldSentinel();
-    private static final Method MISSING_METHOD_SENTINEL = initMissingMethodSentinel();
+    private static final Object MISSING_MEMBER_SENTINEL = new Object();
 
     private static final Map<Object, AvatarTag> AVATAR_TAGS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -181,22 +180,6 @@ public final class ScreenPrivacyHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private ScreenPrivacyHooks() {}
-
-    private static Field initMissingFieldSentinel() {
-        try {
-            return ScreenPrivacyHooks.class.getDeclaredField("hooksInstalled");
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Method initMissingMethodSentinel() {
-        try {
-            return Object.class.getMethod("hashCode");
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
 
     public static void toggleFromMainMenu() {
         ensureHooksInstalled();
@@ -1368,21 +1351,21 @@ public final class ScreenPrivacyHooks {
             return readSimpleTvText(child);
         }
         Class<?> cls = child.getClass();
-        Method m = VIEW_GET_TEXT_METHOD_CACHE.get(cls);
-        if (m == null) {
+        Object cached = VIEW_GET_TEXT_METHOD_CACHE.get(cls);
+        if (cached == null) {
             Method found = ReflectHelper.findMethodInHierarchy(cls, "getText", false);
             if (found != null && found.getParameterTypes().length == 0
                     && CharSequence.class.isAssignableFrom(found.getReturnType())) {
                 found.setAccessible(true);
-                m = found;
+                cached = found;
             } else {
-                m = MISSING_METHOD_SENTINEL;
+                cached = MISSING_MEMBER_SENTINEL;
             }
-            VIEW_GET_TEXT_METHOD_CACHE.put(cls, m);
+            VIEW_GET_TEXT_METHOD_CACHE.put(cls, cached);
         }
-        if (m != null && m != MISSING_METHOD_SENTINEL) {
+        if (cached instanceof Method) {
             try {
-                Object res = m.invoke(child);
+                Object res = ((Method) cached).invoke(child);
                 if (res instanceof CharSequence && ((CharSequence) res).length() > 0) {
                     return (CharSequence) res;
                 }
@@ -1876,9 +1859,9 @@ public final class ScreenPrivacyHooks {
 
     private static Field resolveTextLayoutBlocksField(Object msgObj) {
         Class<?> cls = msgObj.getClass();
-        Field cached = MSG_BLOCKS_LIST_CACHE.get(cls);
+        Object cached = MSG_BLOCKS_LIST_CACHE.get(cls);
         if (cached != null) {
-            return cached == MISSING_FIELD_SENTINEL ? null : cached;
+            return cached instanceof Field ? (Field) cached : null;
         }
         for (Field f : cls.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || !ArrayList.class.isAssignableFrom(f.getType())) {

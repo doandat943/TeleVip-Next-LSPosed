@@ -53,14 +53,9 @@ public final class MessageFilterExtensions {
     private static final ConcurrentHashMap<Class<?>, Field> CACHED_REPLY_FIELD = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, List<Field>> CACHED_REPLY_CANDIDATES = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, List<Field>> CACHED_QUOTE_DISPLAY_FIELDS = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, Field> CACHED_QUOTE_TEXT_FIELD = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> CACHED_QUOTE_TEXT_FIELD = new ConcurrentHashMap<>();
 
-    private static final class MissingFieldMarker {
-        @SuppressWarnings("unused")
-        byte unused;
-    }
-
-    private static final Field NO_QUOTE_TEXT_FIELD = MissingFieldMarker.class.getDeclaredFields()[0];
+    private static final Object NO_QUOTE_TEXT_FIELD = new Object();
 
     // Per-thread active scope guards prevent redundant masking across 5-arg -> 6-arg setMessageObject overloads
     private static final ThreadLocal<Set<Object>> ACTIVE_MASKED_REPLIES =
@@ -323,9 +318,9 @@ public final class MessageFilterExtensions {
 
     static Field resolveQuoteTextField(Class<?> cls) {
         if (cls == null) return null;
-        Field cached = CACHED_QUOTE_TEXT_FIELD.get(cls);
+        Object cached = CACHED_QUOTE_TEXT_FIELD.get(cls);
         if (cached != null) {
-            return cached == NO_QUOTE_TEXT_FIELD ? null : cached;
+            return cached instanceof Field ? (Field) cached : null;
         }
         Field raw = ReflectHelper.findFieldIfExists(cls, "quote_text");
         if (isWritableStringField(raw)) {
@@ -348,9 +343,9 @@ public final class MessageFilterExtensions {
             }
             if (ambiguous) break;
         }
-        Field resolved = (!ambiguous && unique != null) ? unique : NO_QUOTE_TEXT_FIELD;
+        Object resolved = (!ambiguous && unique != null) ? unique : NO_QUOTE_TEXT_FIELD;
         CACHED_QUOTE_TEXT_FIELD.put(cls, resolved);
-        return resolved == NO_QUOTE_TEXT_FIELD ? null : resolved;
+        return resolved instanceof Field ? (Field) resolved : null;
     }
 
     private static boolean isWritableStringField(Field f) {

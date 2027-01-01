@@ -1114,4 +1114,36 @@ public class PeerBadgesTest {
         assertEquals("9.7K", PeerBadgeResolver.resolveDisplayLabel(
                 paid, k -> Keys.PeerBadgePaidMessagesPerMsg.equals(k) ? "%d/msg" : k));
     }
+
+    @SuppressWarnings("unused")
+    private static final class EmptyContactEntry {}
+
+    @SuppressWarnings("unused")
+    private static final class AmbiguousContactEntry {
+        boolean a;
+        boolean b;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class EmptyAdminRights {}
+
+    @SuppressWarnings("unused")
+    private static final class AmbiguousAdminRights {
+        int a;
+        int b;
+    }
+
+    @Test
+    public void snapshotExtractorNegativeCachesMissingAndAmbiguousFieldsWithoutNpe() {
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(new EmptyContactEntry()));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(new EmptyContactEntry()));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(new AmbiguousContactEntry()));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(new AmbiguousContactEntry()));
+
+        // Missing/ambiguous flags field defaults conservatively to true (non-null admin_rights object)
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(new EmptyAdminRights()));
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(new EmptyAdminRights()));
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(new AmbiguousAdminRights()));
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(new AmbiguousAdminRights()));
+    }
 }

@@ -34,17 +34,14 @@ import java.util.function.Function;
  */
 final class PeerBadgeSnapshotExtractor {
 
-    @SuppressWarnings("unused")
-    private static final Object SENTINEL_HOLDER = null;
-
     // Structural reflection caches for classes/fields not in AutoMap (e.g. R8 synthetic outer pointers)
-    private static final ConcurrentHashMap<Class<?>, Field> ADMIN_RIGHTS_FLAGS_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, Field> TL_CONTACT_MUTUAL_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, Field> CHAT_CHANNEL_PARTICIPANT_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, Field> RV_CHAT_ACTIVITY_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> ADMIN_RIGHTS_FLAGS_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> TL_CONTACT_MUTUAL_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> CHAT_CHANNEL_PARTICIPANT_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> RV_CHAT_ACTIVITY_FIELD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Boolean> STORY_BAR_CLASS_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Boolean> STORY_BAR_PARENT_CLASS_CACHE = new ConcurrentHashMap<>();
-    private static final Field NO_FIELD_SENTINEL = resolveNoFieldSentinel();
+    private static final Object NO_FIELD_SENTINEL = new Object();
 
     private static volatile Class<?> cachedChatMessageCellClass;
     private static volatile Class<?> cachedRecyclerViewClass;
@@ -239,7 +236,7 @@ final class PeerBadgeSnapshotExtractor {
 
         s.creator = MappedReflect.getBoolean(chat, "TLRPC$Chat", "creator", false);
         s.admin = !s.creator && (hasActiveAdminRights(MappedReflect.getObject(chat, "TLRPC$Chat", "admin_rights"))
-                || MappedReflect.getBoolean(chat, "TLRPC$Chat", "moderator", false));
+                || readOptionalChatModerator(chat));
         s.broadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
         s.megagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
         s.forum = MappedReflect.getBoolean(chat, "TLRPC$Chat", "forum", false);
@@ -466,18 +463,18 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     private static Field resolveCachedField(
-            ConcurrentHashMap<Class<?>, Field> cache,
+            ConcurrentHashMap<Class<?>, Object> cache,
             Class<?> cls,
             Function<Class<?>, Field> finder) {
-        Field hit = cache.get(cls);
+        Object hit = cache.get(cls);
         if (hit != null) {
-            return hit == NO_FIELD_SENTINEL ? null : hit;
+            return hit instanceof Field ? (Field) hit : null;
         }
         Field found = finder.apply(cls);
-        Field stored = found != null ? found : NO_FIELD_SENTINEL;
-        Field prev = cache.putIfAbsent(cls, stored);
-        Field resolved = prev != null ? prev : stored;
-        return resolved == NO_FIELD_SENTINEL ? null : resolved;
+        Object stored = found != null ? found : NO_FIELD_SENTINEL;
+        Object prev = cache.putIfAbsent(cls, stored);
+        Object resolved = prev != null ? prev : stored;
+        return resolved instanceof Field ? (Field) resolved : null;
     }
 
     // -------------------------------------------------------------------------
@@ -858,12 +855,10 @@ final class PeerBadgeSnapshotExtractor {
         return null;
     }
 
-    private static Field resolveNoFieldSentinel() {
-        try {
-            return PeerBadgeSnapshotExtractor.class.getDeclaredField("SENTINEL_HOLDER");
-        } catch (Throwable t) {
-            return null;
-        }
+    private static boolean readOptionalChatModerator(Object chat) {
+        if (chat == null) return false;
+        Field f = MappedReflect.probeField(chat.getClass(), "TLRPC$Chat", "moderator");
+        return f != null && f.getType() == boolean.class && readBoolField(chat, f);
     }
 
     private static boolean readBoolField(Object obj, Field f) {
