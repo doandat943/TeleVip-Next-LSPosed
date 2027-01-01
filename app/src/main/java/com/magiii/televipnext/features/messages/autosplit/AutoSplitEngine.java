@@ -128,10 +128,16 @@ public final class AutoSplitEngine {
             // Advance cleanly: on hard cuts, nextStart == cut (ZERO dropped characters!).
             int nextStart = cut;
             if (consumedDelimiter) {
-                // Skip only line breaks at the boundary; spaces/tabs are the
-                // next line's indentation (code blocks) and must survive.
+                // First consume inline whitespace delimiters at a mid-line word/sentence split.
                 while (nextStart < totalLen
-                        && (text.charAt(nextStart) == '\n' || text.charAt(nextStart) == '\r')
+                        && Character.isWhitespace(text.charAt(nextStart))
+                        && !isLineBreak(text.charAt(nextStart))
+                        && !isCoveredByCustomEmoji(nextStart, safeEntities)) {
+                    nextStart++;
+                }
+                // Then consume line breaks, stopping before any next-line indentation.
+                while (nextStart < totalLen
+                        && isLineBreak(text.charAt(nextStart))
                         && !isCoveredByCustomEmoji(nextStart, safeEntities)) {
                     nextStart++;
                 }
@@ -168,9 +174,15 @@ public final class AutoSplitEngine {
                 return i;
             }
         }
-        // 4. Closest whitespace scanning backward from hardEnd
+        // 4. Closest whitespace scanning backward from hardEnd (never inside leading indentation)
+        int firstNonIndent = start;
+        while (firstNonIndent < hardEnd
+                && Character.isWhitespace(text.charAt(firstNonIndent))
+                && !isLineBreak(text.charAt(firstNonIndent))) {
+            firstNonIndent++;
+        }
         for (int i = hardEnd; i >= minCut; i--) {
-            if (Character.isWhitespace(text.charAt(i - 1))) {
+            if (i - 1 > firstNonIndent && Character.isWhitespace(text.charAt(i - 1))) {
                 return i - 1;
             }
         }
@@ -240,15 +252,15 @@ public final class AutoSplitEngine {
         int effStart = rawStart;
         int effEnd = rawEnd;
         if (trimWhitespace) {
-            // Trim blank lines only; leading/trailing spaces and tabs can be
-            // meaningful indentation in code, so they are preserved.
+            // Leading trim drops blank lines only so code indentation survives.
             while (effStart < effEnd
-                    && (text.charAt(effStart) == '\n' || text.charAt(effStart) == '\r')
+                    && isLineBreak(text.charAt(effStart))
                     && !isCoveredByCustomEmoji(effStart, entities)) {
                 effStart++;
             }
+            // Trailing trim strips any dangling whitespace at the end of the chunk.
             while (effEnd > effStart
-                    && (text.charAt(effEnd - 1) == '\n' || text.charAt(effEnd - 1) == '\r')
+                    && Character.isWhitespace(text.charAt(effEnd - 1))
                     && !isCoveredByCustomEmoji(effEnd - 1, entities)) {
                 effEnd--;
             }
@@ -273,6 +285,10 @@ public final class AutoSplitEngine {
             }
         }
         return new Chunk(chunkText, sliced);
+    }
+
+    private static boolean isLineBreak(char c) {
+        return c == '\n' || c == '\r';
     }
 
     private static boolean isCoveredByCustomEmoji(int pos, List<EntitySpan> entities) {
