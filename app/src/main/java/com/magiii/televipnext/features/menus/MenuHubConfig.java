@@ -56,6 +56,7 @@ public final class MenuHubConfig {
     public static final String MAIN_GHOST_MODE = "main.ghost_mode";
     public static final String MAIN_HIDDEN_CHATS = "main.hidden_chats";
     public static final String MAIN_SCREEN_PRIVACY = "main.screen_privacy";
+    public static final String MAIN_MARK_ALL_READ = "main.mark_all_read";
 
     // -------------------------------------------------------------------------
     // 20 Chat ⋮ overflow TeleVip action IDs
@@ -208,6 +209,7 @@ public final class MenuHubConfig {
         main.add(new ActionMeta(MAIN_GHOST_MODE, -86));
         main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85));
         main.add(new ActionMeta(MAIN_SCREEN_PRIVACY, -81));
+        main.add(new ActionMeta(MAIN_MARK_ALL_READ, -80));
         MAIN_ACTION_META = Collections.unmodifiableList(main);
 
         Map<String, ActionMeta> mainMap = new LinkedHashMap<>();

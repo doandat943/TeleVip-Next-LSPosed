@@ -2544,4 +2544,21 @@ public class Keys {
     public static final String ChatGestureActionPicker = "ChatGestureActionPicker";
     public static final String ChatGesturePickerTitle = "ChatGesturePickerTitle";
     public static final String ChatGestureEditUnavailable = "ChatGestureEditUnavailable";
+
+    // Mark All as Read by Category
+    public static final String MarkAllRead = "MarkAllRead";
+    public static final String MarkAllReadAllRead = "MarkAllReadAllRead";
+    public static final String MarkAllReadBots = "MarkAllReadBots";
+    public static final String MarkAllReadBusyToast = "MarkAllReadBusyToast";
+    public static final String MarkAllReadChannels = "MarkAllReadChannels";
+    public static final String MarkAllReadConfirmBody = "MarkAllReadConfirmBody";
+    public static final String MarkAllReadConfirmTitle = "MarkAllReadConfirmTitle";
+    public static final String MarkAllReadDesc = "MarkAllReadDesc";
+    public static final String MarkAllReadDoneToast = "MarkAllReadDoneToast";
+    public static final String MarkAllReadEmptyToast = "MarkAllReadEmptyToast";
+    public static final String MarkAllReadGhostNote = "MarkAllReadGhostNote";
+    public static final String MarkAllReadGroups = "MarkAllReadGroups";
+    public static final String MarkAllReadPersonal = "MarkAllReadPersonal";
+    public static final String MarkAllReadStartedToast = "MarkAllReadStartedToast";
+    public static final String MarkAllReadUnreadCount = "MarkAllReadUnreadCount";
 }

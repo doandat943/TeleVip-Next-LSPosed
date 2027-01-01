@@ -271,10 +271,18 @@ public final class GhostRpcClassifier {
      */
     public static void allowDialogReadBriefly(int account, long dialogId, long durationMs) {
         if (dialogId == 0L || durationMs <= 0L) return;
+        long now = System.currentTimeMillis();
         if (BRIEF_ALLOWED_READ_DIALOGS.size() >= MAX_ALLOWLIST_SIZE) {
-            BRIEF_ALLOWED_READ_DIALOGS.clear();
+            BRIEF_ALLOWED_READ_DIALOGS.entrySet().removeIf(e -> e.getValue() == null || now > e.getValue());
+            if (BRIEF_ALLOWED_READ_DIALOGS.size() >= MAX_ALLOWLIST_SIZE) {
+                BRIEF_ALLOWED_READ_DIALOGS.clear();
+            }
         }
-        BRIEF_ALLOWED_READ_DIALOGS.put(account + ":" + dialogId, System.currentTimeMillis() + durationMs);
+        BRIEF_ALLOWED_READ_DIALOGS.put(account + ":" + dialogId, now + durationMs);
+    }
+
+    static int getBriefAllowedReadCountForTest() {
+        return BRIEF_ALLOWED_READ_DIALOGS.size();
     }
 
     public static void allowDialogReadBriefly(long dialogId, long durationMs) {

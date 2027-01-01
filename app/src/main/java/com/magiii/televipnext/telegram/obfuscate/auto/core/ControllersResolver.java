@@ -116,6 +116,7 @@ public final class ControllersResolver {
                     tlObjectDesc, tlEncChatDesc, tgnetObfuscated, deleteParamsHolder);
             resolveMarkMessageContentAsRead(ctx, scanner, msgCtrlDesc, msgObjDesc);
             resolveMarkSubCountersAsRead(ctx, scanner, msgCtrlDesc);
+            resolveBulkMarkReadMethods(ctx, scanner, msgCtrlDesc);
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
             MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
@@ -833,6 +834,100 @@ public final class ControllersResolver {
                 "unread_poll_votes_count");
         if (pollMeth != null) {
             ctx.addMethod("MessagesController", "markPollVotesAsRead", pollMeth);
+        }
+    }
+
+    private static void resolveBulkMarkReadMethods(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        if (msgCtrlDesc == null) return;
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(msgCtrlDesc);
+
+        String mdarExact = null;
+        List<DexScanner.MethodInfo> mdarCandidates = new ArrayList<>();
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 9) continue;
+            if (!"J".equals(m.paramDescs[0])
+                    || !"I".equals(m.paramDescs[1])
+                    || !"I".equals(m.paramDescs[2])
+                    || !"I".equals(m.paramDescs[3])
+                    || !"Z".equals(m.paramDescs[4])
+                    || !"J".equals(m.paramDescs[5])
+                    || !"I".equals(m.paramDescs[6])
+                    || !"Z".equals(m.paramDescs[7])
+                    || !"I".equals(m.paramDescs[8])) {
+                continue;
+            }
+            if ("markDialogAsRead".equals(m.name)) {
+                mdarExact = m.name;
+                break;
+            }
+            mdarCandidates.add(m);
+        }
+        if (mdarExact != null) {
+            ctx.addMethod("MessagesController", "markDialogAsRead", mdarExact);
+        } else if (mdarCandidates.size() == 1) {
+            ctx.addMethod("MessagesController", "markDialogAsRead", mdarCandidates.get(0).name);
+        }
+
+        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        String forumFld = ctx.fieldMap.getOrDefault("TLRPC$Chat#forum", "forum");
+        String isForum = null;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"Z".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            if ("isForum".equals(m.name)) {
+                isForum = m.name;
+                break;
+            }
+            if (isForum == null && chatDesc != null && m.getInsnsSize() <= 40) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, chatDesc)) {
+                    if (forumFld.equals(rf.name)) {
+                        isForum = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (isForum != null) {
+            ctx.addMethod("MessagesController", "isForum", isForum);
+        }
+
+        String markAllTopics = null;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            if ("markAllTopicsAsRead".equals(m.name)) {
+                markAllTopics = m.name;
+                break;
+            }
+            int sz = m.getInsnsSize();
+            if (markAllTopics == null && sz >= 20 && sz <= 100) {
+                boolean callsGetTopics = false;
+                boolean postsRunnable = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, null)) {
+                    if (!callsGetTopics && "Ljava/util/ArrayList;".equals(mr.returnDesc)
+                            && mr.paramDescs.length == 1 && "J".equals(mr.paramDescs[0])) {
+                        callsGetTopics = true;
+                    }
+                    if (!postsRunnable && mr.paramDescs.length == 1
+                            && "Ljava/lang/Runnable;".equals(mr.paramDescs[0])) {
+                        postsRunnable = true;
+                    }
+                    if (callsGetTopics && postsRunnable) {
+                        markAllTopics = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (markAllTopics != null) {
+            ctx.addMethod("MessagesController", "markAllTopicsAsRead", markAllTopics);
         }
     }
 

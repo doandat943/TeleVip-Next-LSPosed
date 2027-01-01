@@ -19,6 +19,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.features.chats.MarkAllReadSheet;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
@@ -362,6 +363,19 @@ public final class MainMenuHubHooks {
                         : Keys.ScreenPrivacyTurnOn),
                 ctx -> ScreenPrivacyConfig.isActive() ? Translator.get(Keys.CopyAttrOn) : null,
                 ctx -> ScreenPrivacyHooks.toggleFromMainMenu()));
+
+        list.add(new MainMenuAction(
+                MenuHubConfig.MAIN_MARK_ALL_READ, -80, Keys.MarkAllRead,
+                new String[]{"msg_markread", "msg_select", "msg_check"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
+                ctx -> true,
+                null, null,
+                null, null,
+                ctx -> {
+                    Activity act = Utils.getCurrentActivity();
+                    if (act == null || act.isFinishing()) return;
+                    MarkAllReadSheet.show(act, ctx.account);
+                }));
 
         ACTIONS = Collections.unmodifiableList(list);
         Map<String, MainMenuAction> byId = new LinkedHashMap<>();

@@ -237,7 +237,7 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsAndBackupKeyStayConsistent() {
-        assertEquals(9, MenuHubConfig.MAIN_ACTION_META.size());
+        assertEquals(10, MenuHubConfig.MAIN_ACTION_META.size());
         assertEquals(21, MenuHubConfig.CHAT_ACTION_META.size());
         assertEquals(27, MenuHubConfig.MESSAGE_ACTION_META.size());
 
@@ -283,7 +283,7 @@ public class MenuHubTest {
             assertTrue("Duplicate main numericId: " + meta.numericId, mainMenuIds.add(meta.numericId));
             assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(9, MainMenuHubHooks.getRegisteredActions().size());
+        assertEquals(10, MainMenuHubHooks.getRegisteredActions().size());
 
         Set<String> chatIds = new HashSet<>();
         Set<Integer> chatMenuIds = new HashSet<>();
