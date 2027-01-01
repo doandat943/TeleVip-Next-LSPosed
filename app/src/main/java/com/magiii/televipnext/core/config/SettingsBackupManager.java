@@ -128,6 +128,7 @@ public final class SettingsBackupManager {
         safeRun(DesignConfig::invalidateCache);
         safeRun(AutoSplitConfig::invalidateCache);
         safeRun(CleanLinksConfig::invalidateCache);
+        safeRun(CleanLinksConfig::loadCustomClearUrlsIntoEngine);
         safeRun(PrivacyShieldConfig::invalidateCache);
         safeRun(CallRecordConfig::invalidateCache);
         safeRun(ScreenPrivacyConfig::invalidateCache);

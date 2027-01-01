@@ -205,7 +205,7 @@ public final class ScreenPrivacyConfig {
         cachedState = null;
     }
 
-    public static void invalidateCache() {
+    public static synchronized void invalidateCache() {
         cachedState = null;
         bumpStyleGeneration();
     }
