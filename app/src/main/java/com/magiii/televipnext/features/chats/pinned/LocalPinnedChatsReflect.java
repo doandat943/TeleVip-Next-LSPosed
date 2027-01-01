@@ -368,13 +368,7 @@ final class LocalPinnedChatsReflect {
 
     static Object getRawStorageObject(MessagesStorage wrapper) {
         if (wrapper == null) return null;
-        try {
-            Field f = MessagesStorage.class.getDeclaredField("messagesStorage");
-            f.setAccessible(true);
-            return f.get(wrapper);
-        } catch (Throwable t) {
-            return null;
-        }
+        return wrapper.getMessagesStorageObject();
     }
 
     // -------------------------------------------------------------------------

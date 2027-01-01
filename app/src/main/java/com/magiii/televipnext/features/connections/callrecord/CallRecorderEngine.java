@@ -185,34 +185,26 @@ public final class CallRecorderEngine {
         }
     }
 
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> MIC_MUTE_METHOD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> MIC_MUTE_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final Method MISSING_METHOD_MARKER;
-
-    static {
-        Method mm = null;
-        try {
-            mm = CallRecorderEngine.class.getDeclaredMethod("isCurrentMicMuted");
-        } catch (Throwable ignored) {}
-        MISSING_METHOD_MARKER = mm;
-    }
+    private static final Object MISSING_METHOD_MARKER = new Object();
 
     public static boolean isCurrentMicMuted() {
         Object svc = activeVoipService.get();
         if (svc == null) return false;
         try {
             Class<?> cls = svc.getClass();
-            Method m = MIC_MUTE_METHOD_CACHE.get(cls);
-            if (m == null) {
+            Object cached = MIC_MUTE_METHOD_CACHE.get(cls);
+            if (cached == null) {
                 try {
-                    m = cls.getMethod("isMicMute");
+                    cached = cls.getMethod("isMicMute");
                 } catch (Throwable ignored) {
-                    m = MISSING_METHOD_MARKER;
+                    cached = MISSING_METHOD_MARKER;
                 }
-                if (m != null) MIC_MUTE_METHOD_CACHE.put(cls, m);
+                MIC_MUTE_METHOD_CACHE.put(cls, cached);
             }
-            if (m == null || m == MISSING_METHOD_MARKER) return false;
-            Object res = m.invoke(svc);
+            if (!(cached instanceof Method)) return false;
+            Object res = ((Method) cached).invoke(svc);
             return Boolean.TRUE.equals(res);
         } catch (Throwable ignored) {
             return false;

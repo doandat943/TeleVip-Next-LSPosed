@@ -122,21 +122,13 @@ public final class PlaybackHooks {
     }
 
     private static final ExecutorService LYRICS_EXECUTOR = ModuleStorage.ioPool();
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> PAUSE_METHOD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> PAUSE_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final Method MISSING_PAUSE_METHOD;
+    private static final Object MISSING_PAUSE_METHOD = new Object();
     private static volatile boolean networkCallbackRegistered = false;
     private static volatile boolean cachedDataSaverMetered = false;
     private static volatile long lastNetworkFallbackNs = 0L;
     private static final long NETWORK_FALLBACK_TTL_NS = 5_000_000_000L;
-
-    static {
-        Method mm = null;
-        try {
-            mm = PlaybackHooks.class.getDeclaredMethod("init");
-        } catch (Throwable ignored) {}
-        MISSING_PAUSE_METHOD = mm;
-    }
 
     private PlaybackHooks() {}
 
@@ -1418,9 +1410,9 @@ public final class PlaybackHooks {
 
     private static Method findZeroArgPauseMethod(Class<?> cls, String mappedPause) {
         if (cls == null) return null;
-        Method cached = PAUSE_METHOD_CACHE.get(cls);
+        Object cached = PAUSE_METHOD_CACHE.get(cls);
         if (cached != null) {
-            return cached == MISSING_PAUSE_METHOD ? null : cached;
+            return cached instanceof Method ? (Method) cached : null;
         }
         Method resolved = null;
         if (mappedPause != null && !mappedPause.isEmpty()) {
@@ -1436,9 +1428,7 @@ public final class PlaybackHooks {
             PAUSE_METHOD_CACHE.put(cls, resolved);
             return resolved;
         }
-        if (MISSING_PAUSE_METHOD != null) {
-            PAUSE_METHOD_CACHE.put(cls, MISSING_PAUSE_METHOD);
-        }
+        PAUSE_METHOD_CACHE.put(cls, MISSING_PAUSE_METHOD);
         return null;
     }
 

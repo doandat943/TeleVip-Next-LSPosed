@@ -125,21 +125,13 @@ public final class ReadingCheckpointRenderer {
     private static String cachedLabel;
     private static float cachedDensity = -1f;
     private static float cachedLabelWidth = -1f;
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> GET_MSG_OBJ_METHOD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> GET_MSG_OBJ_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> GET_DIALOG_ID_METHOD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> GET_DIALOG_ID_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Method> INVALIDATE_DECOR_METHOD_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> INVALIDATE_DECOR_METHOD_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static final Method MISSING_METHOD_SENTINEL;
-
-    static {
-        Method mm = null;
-        try {
-            mm = ReadingCheckpointRenderer.class.getDeclaredMethod("ensurePaints");
-        } catch (Throwable ignored) {}
-        MISSING_METHOD_SENTINEL = mm;
-    }
+    private static final Object MISSING_METHOD_SENTINEL = new Object();
 
     private static void ensurePaints() {
         if (linePaint != null) return;
@@ -506,8 +498,8 @@ public final class ReadingCheckpointRenderer {
     private static long resolveMessageDialogId(Object item, Object owner) {
         if (item != null) {
             Class<?> cls = item.getClass();
-            Method m = GET_DIALOG_ID_METHOD_CACHE.get(cls);
-            if (m == null) {
+            Object cached = GET_DIALOG_ID_METHOD_CACHE.get(cls);
+            if (cached == null) {
                 String mapped = Obfuscate.getMethodName("MessageObject", "getDialogId");
                 Method found = null;
                 for (String candidate : new String[]{mapped, "getDialogId"}) {
@@ -520,12 +512,12 @@ public final class ReadingCheckpointRenderer {
                         break;
                     }
                 }
-                m = found != null ? found : MISSING_METHOD_SENTINEL;
-                if (m != null) GET_DIALOG_ID_METHOD_CACHE.put(cls, m);
+                cached = found != null ? found : MISSING_METHOD_SENTINEL;
+                GET_DIALOG_ID_METHOD_CACHE.put(cls, cached);
             }
-            if (m != null && m != MISSING_METHOD_SENTINEL) {
+            if (cached instanceof Method) {
                 try {
-                    Object r = m.invoke(item);
+                    Object r = ((Method) cached).invoke(item);
                     if (r instanceof Number) {
                         long d = ((Number) r).longValue();
                         if (d != 0L) return d;
@@ -793,8 +785,8 @@ public final class ReadingCheckpointRenderer {
     private static boolean invokeInvalidateItemDecorations(ViewGroup listView) {
         try {
             Class<?> cls = listView.getClass();
-            Method m = INVALIDATE_DECOR_METHOD_CACHE.get(cls);
-            if (m == null) {
+            Object cached = INVALIDATE_DECOR_METHOD_CACHE.get(cls);
+            if (cached == null) {
                 String mapped = Obfuscate.getMethodName("RecyclerView", "invalidateItemDecorations");
                 Method found = null;
                 for (String name : new String[]{mapped, "invalidateItemDecorations"}) {
@@ -806,11 +798,11 @@ public final class ReadingCheckpointRenderer {
                         break;
                     }
                 }
-                m = found != null ? found : MISSING_METHOD_SENTINEL;
-                if (m != null) INVALIDATE_DECOR_METHOD_CACHE.put(cls, m);
+                cached = found != null ? found : MISSING_METHOD_SENTINEL;
+                INVALIDATE_DECOR_METHOD_CACHE.put(cls, cached);
             }
-            if (m != null && m != MISSING_METHOD_SENTINEL) {
-                m.invoke(listView);
+            if (cached instanceof Method) {
+                ((Method) cached).invoke(listView);
                 return true;
             }
         } catch (Throwable ignored) {}
@@ -864,8 +856,8 @@ public final class ReadingCheckpointRenderer {
         Object msgObj = MappedReflect.getObject(cell, "ChatMessageCell", "currentMessageObject");
         if (msgObj != null) return msgObj;
         Class<?> cls = cell.getClass();
-        Method m = GET_MSG_OBJ_METHOD_CACHE.get(cls);
-        if (m == null) {
+        Object cached = GET_MSG_OBJ_METHOD_CACHE.get(cls);
+        if (cached == null) {
             String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
             Method found = null;
             for (String name : new String[]{mapped, "getMessageObject"}) {
@@ -877,12 +869,12 @@ public final class ReadingCheckpointRenderer {
                     break;
                 }
             }
-            m = found != null ? found : MISSING_METHOD_SENTINEL;
-            if (m != null) GET_MSG_OBJ_METHOD_CACHE.put(cls, m);
+            cached = found != null ? found : MISSING_METHOD_SENTINEL;
+            GET_MSG_OBJ_METHOD_CACHE.put(cls, cached);
         }
-        if (m != null && m != MISSING_METHOD_SENTINEL) {
+        if (cached instanceof Method) {
             try {
-                return m.invoke(cell);
+                return ((Method) cached).invoke(cell);
             } catch (Throwable ignored) {}
         }
         return null;
