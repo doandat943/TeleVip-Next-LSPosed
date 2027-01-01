@@ -179,6 +179,21 @@ public class CleanLinksTest {
                 ClearUrlsRuleEngine.unwrapRedirectUrl(
                         "https://href.li/?https://example.org/search?q=a+b%20c"));
 
+        // Partially encoded Google redirect with raw scheme and encoded '?'
+        assertEquals("https://example.org/search?q=a+b",
+                UrlCleaner.cleanUrl(
+                        "https://www.google.com/url?q=https://example.org/search%3Fq%3Da%2Bb%26utm_source%3Dtg&sa=D"));
+
+        // Fully encoded redirect preserves literal '+' and single-decodes '%2520'
+        assertEquals("https://example.org/search?q=a+b%20c",
+                UrlCleaner.cleanUrl(
+                        "https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fsearch%3Fq%3Da+b%2520c%26utm_source%3Dtg"));
+
+        // Raw destination with nested percent-encoded param is not double-decoded
+        assertEquals("https://example.org/login?next=https%3A%2F%2Fapp.example.org%2Fhome",
+                ClearUrlsRuleEngine.unwrapRedirectUrl(
+                        "https://www.google.com/url?q=https://example.org/login?next=https%3A%2F%2Fapp.example.org%2Fhome"));
+
         // Reject unsafe javascript: redirect
         String badBounce = "https://www.google.com/url?q=javascript%3Aalert(1)";
         assertTrue(ClearUrlsRuleEngine.unwrapRedirectUrl(badBounce).startsWith("https://www.google.com/url"));

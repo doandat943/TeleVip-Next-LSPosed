@@ -227,7 +227,7 @@ public final class ClearUrlsRuleEngine {
 
         // href.li/?https://example.com
         if ("href.li".equals(host) && (query.startsWith("http://") || query.startsWith("https://"))) {
-            return decodeSafeHttpUrl(query);
+            return validateRawHttpUrl(query);
         }
 
         String paramKey = null;
@@ -336,16 +336,34 @@ public final class ClearUrlsRuleEngine {
         return null;
     }
 
+    private static String validateRawHttpUrl(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        String trimmed = raw.trim();
+        return schemePrefixLength(trimmed) > 0 ? trimmed : null;
+    }
+
+    private static boolean containsPercentEncodedQuestionMark(String s) {
+        for (int i = 0, n = s.length() - 2; i < n; i++) {
+            if (s.charAt(i) == '%' && s.charAt(i + 1) == '3') {
+                char c = s.charAt(i + 2);
+                if (c == 'f' || c == 'F') return true;
+            }
+        }
+        return false;
+    }
+
     private static String decodeSafeHttpUrl(String encoded) {
         if (encoded == null || encoded.isEmpty()) return null;
         String trimmed = encoded.trim();
-        // A capture that already is a raw http(s) URL (e.g. href.li/?https://...)
-        // must not be form-decoded: '+' and %20 in its query are literal data.
-        if (schemePrefixLength(trimmed) > 0) {
+        // Raw http(s) URLs with literal '?' or no outer-encoded '%3F' must not be
+        // decoded: '+', '%20', and nested query values are literal destination data.
+        if (schemePrefixLength(trimmed) > 0
+                && (trimmed.indexOf('?') >= 0 || !containsPercentEncodedQuestionMark(trimmed))) {
             return trimmed;
         }
         try {
-            String decoded = URLDecoder.decode(trimmed, StandardCharsets.UTF_8.name()).trim();
+            // Preserve literal '+' while percent-decoding UTF-8 escape sequences.
+            String decoded = URLDecoder.decode(trimmed.replace("+", "%2B"), StandardCharsets.UTF_8.name()).trim();
             if (schemePrefixLength(decoded) > 0) {
                 return decoded;
             }
