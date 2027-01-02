@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Kamalian: %s",
   "TranslatorTestHint": "Maglagay ng text para subukan ang pagsasalin...",
   "TranslatorTesting": "Nagsasalin...",
+  "TranslatorVideoCaptions": "Isalin ang Caption ng Video",
+  "TranslatorVideoCaptionsDesc": "Awtomatikong isalin ang mga on-device na caption ng video ng Telegram sa video player",
   "TranslatorYandexDesc": "Libre · Mabilis · Malakas para sa RU / UK / CIS",
   "UnlimitedFavedStickers": "Walang limitasyong paboritong sticker",
   "UnlimitedFavedStickersDesc": "Mag-save ng karagdagang paboritong sticker nang lokal nang lampas sa limitasyon ng Telegram habang naka-sync ang pinakabago sa cloud",

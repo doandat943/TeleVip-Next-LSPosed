@@ -1446,4 +1446,197 @@ public final class TranslateResolver {
         return al == 3 && bools >= 3 && bools <= 4 && files == 1 && strs == 1 && ints == 2;
     }
 
+    /**
+     * Resolves Telegram's on-device {@code VideoPlayerCaptions} controller, its update entrypoint
+     * (either {@code VideoPlayerCaptions#update()} or an R8-inlined {@code tick} {@code Runnable#run()}),
+     * and {@code StoryCaptions$Segment} text/words fields. Returns silently on older clients without
+     * {@code asr_video_captions}.
+     */
+    public static void resolveVideoCaptionsTargets(MappingContext ctx, DexScanner scanner) {
+        String vpcDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            int instanceFields = 0;
+            for (DexScanner.FieldInfo f : fields) {
+                if (!f.isStatic) instanceFields++;
+            }
+            if (instanceFields < 8) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.usesString("asr_video_captions")) return true;
+            }
+            return false;
+        });
+        if (vpcDesc == null) return;
+
+        ctx.addClass(ClassNames.VIDEO_PLAYER_CAPTIONS, vpcDesc);
+
+        String updateOwnerDesc = null;
+        String updateMethodName = null;
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(vpcDesc)) {
+            if (isVideoCaptionsUpdateMethod(scanner, vpcDesc, vpcDesc, m)) {
+                updateOwnerDesc = vpcDesc;
+                updateMethodName = m.name;
+                break;
+            }
+        }
+
+        if (updateOwnerDesc == null) {
+            Set<String> candidateClasses = new LinkedHashSet<>();
+            for (DexScanner.FieldInfo f : scanner.getFields(vpcDesc)) {
+                if (!f.isStatic && f.typeDesc != null && f.typeDesc.startsWith("L")
+                        && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/")) {
+                    candidateClasses.add(f.typeDesc);
+                }
+            }
+            for (String typeDesc : scanner.getInstantiatedTypesInClass(vpcDesc)) {
+                if (typeDesc != null && !typeDesc.startsWith("Ljava/") && !typeDesc.startsWith("Landroid/")) {
+                    candidateClasses.add(typeDesc);
+                }
+            }
+            for (String candDesc : candidateClasses) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(candDesc)) {
+                    if ("run".equals(m.name) && isVideoCaptionsUpdateMethod(scanner, vpcDesc, candDesc, m)) {
+                        updateOwnerDesc = candDesc;
+                        updateMethodName = m.name;
+                        break;
+                    }
+                }
+                if (updateOwnerDesc != null) break;
+            }
+        }
+
+        if (updateOwnerDesc == null) {
+            String[] holder = new String[1];
+            String found = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if ("run".equals(m.name) && isVideoCaptionsUpdateMethod(scanner, vpcDesc, desc, m)) {
+                        holder[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (found != null && holder[0] != null) {
+                updateOwnerDesc = found;
+                updateMethodName = holder[0];
+            }
+        }
+
+        if (updateOwnerDesc == null || updateMethodName == null) return;
+
+        if (updateOwnerDesc.equals(vpcDesc)) {
+            ctx.addMethod("VideoPlayerCaptions", "update", updateMethodName);
+        } else {
+            ctx.addClass(ClassNames.VIDEO_PLAYER_CAPTIONS_TICK, updateOwnerDesc);
+            ctx.addMethod("VideoPlayerCaptions$1", "run", updateMethodName);
+
+            String tickField = scanner.findFieldWrittenAfterNewInstance(vpcDesc, updateOwnerDesc, vpcDesc);
+            if (tickField == null) {
+                tickField = scanner.findSingleField(vpcDesc, false, updateOwnerDesc);
+            }
+            if (tickField == null) {
+                tickField = scanner.findSingleField(vpcDesc, false, "Ljava/lang/Runnable;");
+            }
+            if (tickField != null) {
+                ctx.addField("VideoPlayerCaptions", "tick", tickField);
+            }
+
+            String recvField = scanner.findReceiverFieldInMethod(
+                    updateOwnerDesc, updateMethodName, new String[0], vpcDesc);
+            if (recvField == null) {
+                recvField = scanner.findSingleField(updateOwnerDesc, false, vpcDesc);
+            }
+            if (recvField == null) {
+                recvField = scanner.findSingleField(updateOwnerDesc, false, "Ljava/lang/Object;");
+            }
+            if (recvField != null) {
+                ctx.addField("VideoPlayerCaptions$1", "this$0", recvField);
+            }
+        }
+
+        String segmentsField = scanner.findReadFieldBeforeCall(
+                updateOwnerDesc, updateMethodName, new String[0], vpcDesc, null,
+                "Ljava/util/ArrayList;", "get");
+        if (segmentsField != null) {
+            ctx.addField("VideoPlayerCaptions", "segments", segmentsField);
+        }
+
+        String textViewField = scanner.findReadFieldBeforeCall(
+                updateOwnerDesc, updateMethodName, new String[0], vpcDesc, null,
+                null, "getText");
+        if (textViewField == null) {
+            textViewField = scanner.findReadFieldBeforeCall(
+                    updateOwnerDesc, updateMethodName, new String[0], vpcDesc, null,
+                    "Landroid/widget/TextView;", "setText");
+        }
+        if (textViewField != null) {
+            ctx.addField("VideoPlayerCaptions", "textView", textViewField);
+        }
+
+        String videoField = scanner.findSingleField(vpcDesc, false, "Ljava/lang/String;");
+        if (videoField != null) {
+            ctx.addField("VideoPlayerCaptions", "video", videoField);
+        }
+
+        Map<String, Set<String>> longFields = new LinkedHashMap<>();
+        Map<String, Set<String>> textFields = new LinkedHashMap<>();
+        Map<String, Set<String>> wordsFields = new LinkedHashMap<>();
+        for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                updateOwnerDesc, updateMethodName, new String[0], null)) {
+            if (fi.ownerDesc == null || fi.ownerDesc.equals(vpcDesc) || fi.ownerDesc.equals(updateOwnerDesc)
+                    || fi.ownerDesc.startsWith("Ljava/") || fi.ownerDesc.startsWith("Landroid/")) {
+                continue;
+            }
+            if ("J".equals(fi.typeDesc)) {
+                longFields.computeIfAbsent(fi.ownerDesc, k -> new LinkedHashSet<>()).add(fi.name);
+            } else if ("Ljava/lang/CharSequence;".equals(fi.typeDesc)) {
+                textFields.computeIfAbsent(fi.ownerDesc, k -> new LinkedHashSet<>()).add(fi.name);
+            } else if ("[I".equals(fi.typeDesc)) {
+                wordsFields.computeIfAbsent(fi.ownerDesc, k -> new LinkedHashSet<>()).add(fi.name);
+            }
+        }
+        for (Map.Entry<String, Set<String>> entry : textFields.entrySet()) {
+            String owner = entry.getKey();
+            Set<String> longs = longFields.get(owner);
+            Set<String> words = wordsFields.get(owner);
+            if (longs != null && longs.size() >= 2
+                    && entry.getValue().size() == 1
+                    && words != null && words.size() == 1) {
+                ctx.addClass(ClassNames.STORY_CAPTIONS_SEGMENT, owner);
+                ctx.addField("StoryCaptions$Segment", "text", entry.getValue().iterator().next());
+                ctx.addField("StoryCaptions$Segment", "words", words.iterator().next());
+                break;
+            }
+        }
+    }
+
+    private static boolean isVideoCaptionsUpdateMethod(
+            DexScanner scanner, String vpcDesc, String ownerDesc, DexScanner.MethodInfo m) {
+        if (m == null || m.isStatic || m.codeOff == 0
+                || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) {
+            return false;
+        }
+        if (scanner.getReadInstanceFieldsInMethod(ownerDesc, m.name, m.paramDescs, vpcDesc).isEmpty()) {
+            return false;
+        }
+        boolean hasAlGet = false;
+        boolean hasGetText = false;
+        boolean hasTextUtilsEquals = false;
+        boolean hasTextViewSetText = false;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if ("Ljava/util/ArrayList;".equals(ref.ownerDesc) && "get".equals(ref.name)) {
+                hasAlGet = true;
+            } else if ("getText".equals(ref.name) && ref.paramDescs.length == 0) {
+                hasGetText = true;
+            } else if ("Landroid/text/TextUtils;".equals(ref.ownerDesc) && "equals".equals(ref.name)) {
+                hasTextUtilsEquals = true;
+            } else if ("Landroid/widget/TextView;".equals(ref.ownerDesc) && "setText".equals(ref.name)) {
+                hasTextViewSetText = true;
+            }
+            if (hasAlGet && hasGetText && hasTextUtilsEquals && hasTextViewSetText) {
+                return true;
+            }
+        }
+        return false;
+    }
+
 }

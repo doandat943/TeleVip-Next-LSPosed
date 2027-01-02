@@ -132,6 +132,7 @@ public final class MappingPipeline {
                 ctrl.userConfigDesc,
                 ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER));
         TranslateResolver.resolveBotGreetingAndInstantViewTargets(ctx, scanner);
+        TranslateResolver.resolveVideoCaptionsTargets(ctx, scanner);
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, base.baseFragmentDesc);
         LoginAuthResolver.resolveLoginAndAuth(
                 ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));

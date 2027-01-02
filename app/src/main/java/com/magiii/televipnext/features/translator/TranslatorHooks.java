@@ -96,6 +96,7 @@ public final class TranslatorHooks {
     private static volatile boolean bubbleQuickInstalled = false;
     private static volatile boolean setMsgBindHookInstalled = false;
     private static volatile boolean botGreetingHookInstalled = false;
+    private static volatile boolean videoCaptionsHookInstalled = false;
     private static volatile boolean inlineScopeHooksInstalled = false;
     private static final BotGreetingTranslator BOT_GREETING_CACHE = new BotGreetingTranslator();
     private static final Map<View, String> BOT_GREETING_PENDING_KEYS =
@@ -376,7 +377,10 @@ public final class TranslatorHooks {
                 if (!initialized) {
                     initialized = true;
                     TranslatorConfig.addListener(TranslatorHooks::onConfigChanged);
-                    AiConfig.addListener(TranslatorEngine::clearCache);
+                    AiConfig.addListener(() -> {
+                        TranslatorEngine.clearCache();
+                        VideoCaptionsTranslator.clearCache();
+                    });
                 }
             }
         }
@@ -385,6 +389,7 @@ public final class TranslatorHooks {
 
     private static void onConfigChanged() {
         TranslatorEngine.clearCache();
+        VideoCaptionsTranslator.clearCache();
         BOT_GREETING_CACHE.clear();
         syncActiveHooks();
         MainThread.post(ComposeTranslateHooks::refreshAllComposerBadges);
@@ -404,7 +409,8 @@ public final class TranslatorHooks {
         boolean needBubble = st.bubbleTranslateEnabled && !bubbleQuickInstalled;
         boolean needBindArgs = (st.bubbleTranslateEnabled || st.translateBotButtons) && !setMsgBindHookInstalled;
         boolean needBotGreeting = st.translateBotGreeting && !botGreetingHookInstalled;
-        if (!needCore && !needCompose && !needBubble && !needBindArgs && !needBotGreeting) return;
+        boolean needVideoCaptions = st.translateVideoCaptions && !videoCaptionsHookInstalled;
+        if (!needCore && !needCompose && !needBubble && !needBindArgs && !needBotGreeting && !needVideoCaptions) return;
         synchronized (TranslatorHooks.class) {
             try {
                 if ((st.enabled || st.bilingualMode || st.alwaysShowTranslate
@@ -431,6 +437,10 @@ public final class TranslatorHooks {
                 if (st.translateBotGreeting && !botGreetingHookInstalled) {
                     botGreetingHookInstalled = true;
                     hookBotHelpCell();
+                }
+                if (st.translateVideoCaptions && !videoCaptionsHookInstalled) {
+                    videoCaptionsHookInstalled = true;
+                    VideoCaptionsTranslator.init();
                 }
             } catch (Throwable t) {
                 Logger.e(t);

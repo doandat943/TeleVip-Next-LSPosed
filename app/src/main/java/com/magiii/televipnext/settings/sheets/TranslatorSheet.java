@@ -98,6 +98,8 @@ public final class TranslatorSheet {
             UiOptionSpec.of("TranslateInstantView", Keys.TranslatorInstantView, Keys.TranslatorInstantViewDesc);
     private static final UiOptionSpec OPT_TRANSLATE_BOT_GREETING =
             UiOptionSpec.of("TranslateBotGreeting", Keys.TranslatorBotGreeting, Keys.TranslatorBotGreetingDesc);
+    private static final UiOptionSpec OPT_TRANSLATE_VIDEO_CAPTIONS =
+            UiOptionSpec.of("TranslateVideoCaptions", Keys.TranslatorVideoCaptions, Keys.TranslatorVideoCaptionsDesc);
     private static final UiOptionSpec OPT_IGNORED_LANGS =
             UiOptionSpec.of("IgnoredLangs", Keys.TranslatorIgnoredLangs, Keys.TranslatorIgnoredLangsDesc);
     private static final UiOptionSpec OPT_COMPOSE_BUTTON =
@@ -109,7 +111,7 @@ public final class TranslatorSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual bot button inline keyboard")
+            .keywords("google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual bot button inline keyboard video captions subtitles")
             .options(
                     OPT_BILINGUAL_MODE,
                     OPT_BILINGUAL_STYLE,
@@ -119,6 +121,7 @@ public final class TranslatorSheet {
                     OPT_TRANSLATE_BOT_BUTTONS,
                     OPT_TRANSLATE_BOT_GREETING,
                     OPT_TRANSLATE_INSTANT_VIEW,
+                    OPT_TRANSLATE_VIDEO_CAPTIONS,
                     OPT_COMPOSE_BUTTON,
                     OPT_OUTGOING_LANG,
                     OPT_BUBBLE_TRANSLATE,
@@ -378,6 +381,15 @@ public final class TranslatorSheet {
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.translateInstantView = next;
+                    },
+                    persistStateAsync,
+                    true);
+            ui.toggle(
+                    chatCard, OPT_TRANSLATE_VIDEO_CAPTIONS,
+                    () -> working.translateVideoCaptions,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateVideoCaptions = next;
                     },
                     persistStateAsync,
                     true);

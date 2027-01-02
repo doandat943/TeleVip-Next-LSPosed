@@ -92,6 +92,7 @@ public final class TranslatorConfig {
         public boolean translateBotButtons = false;
         public boolean translateInstantView = false;
         public boolean translateBotGreeting = false;
+        public boolean translateVideoCaptions = false;
         public Set<String> ignoredLanguages = new LinkedHashSet<>();
         public List<String> recentTargetLangs = new ArrayList<>();
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
@@ -105,7 +106,8 @@ public final class TranslatorConfig {
         /** Returns {@code true} when any feature that invokes the translation engine is active. */
         public boolean isEngineActive() {
             return enabled || bubbleTranslateEnabled || translateBotButtons
-                    || translateInstantView || translateBotGreeting || isComposeFeatureActive();
+                    || translateInstantView || translateBotGreeting || translateVideoCaptions
+                    || isComposeFeatureActive();
         }
 
         /** Returns {@code true} when any Translator option (engine or chat display tweak) is active. */
@@ -139,6 +141,7 @@ public final class TranslatorConfig {
             s.translateBotButtons = translateBotButtons;
             s.translateInstantView = translateInstantView;
             s.translateBotGreeting = translateBotGreeting;
+            s.translateVideoCaptions = translateVideoCaptions;
             s.ignoredLanguages = normalizeIgnoredLanguages(ignoredLanguages);
             s.recentTargetLangs = recentTargetLangs != null ? new ArrayList<>(recentTargetLangs) : new ArrayList<>();
             s.aiModelOverride = aiModelOverride != null ? new AiModelRef(aiModelOverride.providerId, aiModelOverride.modelId) : null;

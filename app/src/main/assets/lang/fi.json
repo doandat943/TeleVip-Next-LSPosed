@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Virhe: %s",
   "TranslatorTestHint": "Kirjoita tekstiä testataksesi käännöksen...",
   "TranslatorTesting": "Käännetään...",
+  "TranslatorVideoCaptions": "Käännä videotekstitykset",
+  "TranslatorVideoCaptionsDesc": "Käännä Telegramin laitteella luodut videotekstitykset automaattisesti videosoittimessa",
   "TranslatorYandexDesc": "Ilmainen · Nopea · Vahva RU / UK / IVY",
   "UnlimitedFavedStickers": "Rajattomasti suosikkitarroja",
   "UnlimitedFavedStickersDesc": "Tallenna ylimääräisiä suosikkitarroja paikallisesti Telegramin rajan yli pitäen uusimmat synkronoituina pilvessä",

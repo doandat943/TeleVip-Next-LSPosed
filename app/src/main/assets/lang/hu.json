@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Hiba: %s",
   "TranslatorTestHint": "Írjon be szöveget a fordítás teszteléséhez...",
   "TranslatorTesting": "Fordítás...",
+  "TranslatorVideoCaptions": "Videófeliratok fordítása",
+  "TranslatorVideoCaptionsDesc": "A Telegram eszközön generált videófeliratainak automatikus fordítása a videólejátszóban",
   "TranslatorYandexDesc": "Ingyenes · Gyors · Erős RU / UK / FÁK számára",
   "UnlimitedFavedStickers": "Korlátlan kedvenc matricák",
   "UnlimitedFavedStickersDesc": "Ments további kedvenc matricákat helyben a Telegram korlátján túl, miközben a legújabbak a felhőben szinkronizálva maradnak",

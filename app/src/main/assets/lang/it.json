@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Errore: %s",
   "TranslatorTestHint": "Inserisci il testo per testare la traduzione...",
   "TranslatorTesting": "Traduzione...",
+  "TranslatorVideoCaptions": "Traduci sottotitoli video",
+  "TranslatorVideoCaptionsDesc": "Traduci automaticamente i sottotitoli generati sul dispositivo da Telegram nel lettore video",
   "TranslatorYandexDesc": "Gratuito · Veloce · Forte per RU / Regno Unito / CSI",
   "UnlimitedFavedStickers": "Sticker preferiti illimitati",
   "UnlimitedFavedStickersDesc": "Salva sticker preferiti aggiuntivi localmente oltre il limite di Telegram mantenendo sincronizzati i più recenti nel cloud",

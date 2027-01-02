@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Помилка: %s",
   "TranslatorTestHint": "Введіть текст для перевірки перекладу...",
   "TranslatorTesting": "Переклад...",
+  "TranslatorVideoCaptions": "Перекладати субтитри відео",
+  "TranslatorVideoCaptionsDesc": "Автоматично перекладати субтитри, створені Telegram на пристрої, у відеоплеєрі",
   "TranslatorYandexDesc": "Безкоштовно · Швидко · Добре для RU / UK",
   "UnlimitedFavedStickers": "Безлімітні обрані стікери",
   "UnlimitedFavedStickersDesc": "Зберігайте додаткові обрані стікери локально понад ліміт Telegram, залишаючи найновіші синхронізованими в хмарі",

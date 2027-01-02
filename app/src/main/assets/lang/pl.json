@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Błąd: %s",
   "TranslatorTestHint": "Wpisz tekst, aby przetestować tłumaczenie...",
   "TranslatorTesting": "Tłumaczenie...",
+  "TranslatorVideoCaptions": "Tłumacz napisy wideo",
+  "TranslatorVideoCaptionsDesc": "Automatycznie tłumacz napisy generowane na urządzeniu przez Telegram w odtwarzaczu wideo",
   "TranslatorYandexDesc": "Bezpłatny · Szybki · Silny dla RU / Wielkiej Brytanii / WNP",
   "UnlimitedFavedStickers": "Nielimitowane ulubione naklejki",
   "UnlimitedFavedStickersDesc": "Zapisuj dodatkowe ulubione naklejki lokalnie ponad limit Telegrama, utrzymując synchronizację najnowszych w chmurze",

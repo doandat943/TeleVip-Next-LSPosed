@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Chyba: %s",
   "TranslatorTestHint": "Zadejte text pro testování překladu...",
   "TranslatorTesting": "Překlad...",
+  "TranslatorVideoCaptions": "Překládat titulky videa",
+  "TranslatorVideoCaptionsDesc": "Automaticky překládat titulky generované Telegramem přímo v zařízení ve videopřehrávači",
   "TranslatorYandexDesc": "Zdarma · Rychlý · Silný pro RU / UK / CIS",
   "UnlimitedFavedStickers": "Neomezené oblíbené samolepky",
   "UnlimitedFavedStickersDesc": "Ukládejte další oblíbené samolepky lokálně nad limit Telegramu a zároveň synchronizujte nejnovější v cloudu",

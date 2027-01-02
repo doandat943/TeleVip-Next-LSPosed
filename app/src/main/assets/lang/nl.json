@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Fout: %s",
   "TranslatorTestHint": "Voer tekst in om de vertaling te testen...",
   "TranslatorTesting": "Vertalen...",
+  "TranslatorVideoCaptions": "Video-ondertiteling vertalen",
+  "TranslatorVideoCaptionsDesc": "Vertaal op het apparaat gegenereerde Telegram-ondertiteling automatisch in de videospeler",
   "TranslatorYandexDesc": "Gratis · Snel · Sterk voor RU / UK / CIS",
   "UnlimitedFavedStickers": "Onbeperkte favoriete stickers",
   "UnlimitedFavedStickersDesc": "Sla extra favoriete stickers lokaal op voorbij de limiet van Telegram terwijl de nieuwste gesynchroniseerd blijven in de cloud",

@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Қате: %s",
   "TranslatorTestHint": "Аударманы тексеру үшін мәтінді енгізіңіз...",
   "TranslatorTesting": "Аударылуда...",
+  "TranslatorVideoCaptions": "Бейне субтитрлерін аудару",
+  "TranslatorVideoCaptionsDesc": "Бейне ойнатқышта Telegram құрылғыда жасаған субтитрлерді автоматты түрде аудару",
   "TranslatorYandexDesc": "Тегін · Жылдам · RU / UK / CIS үшін күшті",
   "UnlimitedFavedStickers": "Шексіз таңдаулы стикерлер",
   "UnlimitedFavedStickersDesc": "Ең жаңа стикерлерді бұлтта синхрондап сақтай отырып, Telegram шегінен тыс қосымша таңдаулы стикерлерді жергілікті сақтаңыз",

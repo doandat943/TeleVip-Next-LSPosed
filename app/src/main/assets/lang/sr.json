@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Грешка: %s",
   "TranslatorTestHint": "Унесите текст да бисте тестирали превод...",
   "TranslatorTesting": "Превођење...",
+  "TranslatorVideoCaptions": "Преведи титлове видеа",
+  "TranslatorVideoCaptionsDesc": "Аутоматски преводи титлове које Telegram генерише на уређају у видео плејеру",
   "TranslatorYandexDesc": "Бесплатно · Брзо · Јако за РУ / УК / ЦИС",
   "UnlimitedFavedStickers": "Neograničeni omiljeni stikeri",
   "UnlimitedFavedStickersDesc": "Sačuvajte dodatne omiljene stikere lokalno iznad Telegram ograničenja dok najnoviji ostaju sinhronizovani u oblaku",

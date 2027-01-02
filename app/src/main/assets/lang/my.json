@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "အမှား- %s",
   "TranslatorTestHint": "ဘာသာပြန်ခြင်းကို စမ်းသပ်ရန် စာသားထည့်ပါ...",
   "TranslatorTesting": "ဘာသာပြန်နေသည်...",
+  "TranslatorVideoCaptions": "ဗီဒီယို စာတန်းထိုး ဘာသာပြန်ရန်",
+  "TranslatorVideoCaptionsDesc": "ဗီဒီယို ပလေယာတွင် Telegram ၏ စက်ပေါ်ရှိ ဗီဒီယို စာတန်းထိုးများကို အလိုအလျောက် ဘာသာပြန်ရန်",
   "TranslatorYandexDesc": "အခမဲ့ · မြန်ဆန် · RU / UK / CIS အတွက် အားကောင်းသည်။",
   "UnlimitedFavedStickers": "အကန့်အသတ်မရှိ အကြိုက်ဆုံး စတစ်ကာများ",
   "UnlimitedFavedStickersDesc": "နောက်ဆုံးအကြိုက်ဆုံး စတစ်ကာများကို cloud တွင် ထပ်တူပြုထားရင်း Telegram ကန့်သတ်ချက်ထက်ကျော်လွန်၍ စက်ထဲတွင် ထပ်မံသိမ်းဆည်းပါ",

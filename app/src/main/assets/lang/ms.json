@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Ralat: %s",
   "TranslatorTestHint": "Masukkan teks untuk menguji terjemahan...",
   "TranslatorTesting": "Menterjemah...",
+  "TranslatorVideoCaptions": "Terjemah Kapsyen Video",
+  "TranslatorVideoCaptionsDesc": "Terjemah kapsyen video janaan peranti Telegram secara automatik dalam pemain video",
   "TranslatorYandexDesc": "Percuma · Cepat · Kuat untuk RU / UK / CIS",
   "UnlimitedFavedStickers": "Pelekat Kegemaran Tanpa Had",
   "UnlimitedFavedStickersDesc": "Simpan pelekat kegemaran tambahan secara tempatan melebihi had Telegram sambil mengekalkan pelekat terbaharu disegerakkan di awan",

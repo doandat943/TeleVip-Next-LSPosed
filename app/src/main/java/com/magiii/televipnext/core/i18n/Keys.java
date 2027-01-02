@@ -2515,6 +2515,8 @@ public class Keys {
     public static final String TranslatorInstantViewDesc = "TranslatorInstantViewDesc";
     public static final String TranslatorBotGreeting = "TranslatorBotGreeting";
     public static final String TranslatorBotGreetingDesc = "TranslatorBotGreetingDesc";
+    public static final String TranslatorVideoCaptions = "TranslatorVideoCaptions";
+    public static final String TranslatorVideoCaptionsDesc = "TranslatorVideoCaptionsDesc";
 
     // Chat Gestures (Double-Tap, Swipe, Floating Side Button)
     public static final String ChatScreenGesturesSection = "ChatScreenGesturesSection";

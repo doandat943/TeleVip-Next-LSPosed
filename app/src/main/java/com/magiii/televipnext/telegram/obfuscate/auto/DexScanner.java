@@ -1630,6 +1630,121 @@ public class DexScanner {
         return null;
     }
 
+    public Set<String> getInstantiatedTypesInClass(String classDesc) {
+        Set<String> out = new LinkedHashSet<>();
+        if (classDesc == null) return out;
+        for (MethodInfo m : getMethods(classDesc)) {
+            if (m.codeOff == 0) continue;
+            DexPart part = m.dex;
+            int insnsSize = validInsnsSize(part, m.codeOff);
+            int insnsOff = m.codeOff + 16;
+            int k = 0;
+            while (k < insnsSize) {
+                int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
+                if (op == 0x22 && k + 1 < insnsSize) {
+                    int tIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    String type = part.getType(tIdx);
+                    if (type != null && type.startsWith("L")) {
+                        out.add(type);
+                    }
+                }
+                k += insnWidth(part.buf, insnsOff, k, insnsSize);
+            }
+        }
+        return out;
+    }
+
+    public String findFieldWrittenAfterNewInstance(
+            String classDesc, String targetNewTypeDesc, String fieldOwnerDesc) {
+        if (classDesc == null || targetNewTypeDesc == null || fieldOwnerDesc == null) return null;
+        for (MethodInfo m : getMethods(classDesc)) {
+            if (m.codeOff == 0) continue;
+            DexPart part = m.dex;
+            int insnsSize = validInsnsSize(part, m.codeOff);
+            int insnsOff = m.codeOff + 16;
+            int newReg = -1;
+            int k = 0;
+            while (k < insnsSize) {
+                int unit = part.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if (op == 0x22 && k + 1 < insnsSize) {
+                    int tIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (targetNewTypeDesc.equals(part.getType(tIdx))) {
+                        newReg = (unit >> 8) & 0xFF;
+                    } else if (((unit >> 8) & 0xFF) == newReg) {
+                        newReg = -1;
+                    }
+                } else if (newReg >= 0 && op == 0x5b && k + 1 < insnsSize) { // iput-object
+                    int srcReg = (unit >> 8) & 0xF;
+                    int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (srcReg == newReg && fIdx < part.fieldSz) {
+                        int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                        if (fieldOwnerDesc.equals(part.getType(cIdx))) {
+                            int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+                            return part.getString(nIdx);
+                        }
+                    }
+                }
+                k += insnWidth(part.buf, insnsOff, k, insnsSize);
+            }
+        }
+        return null;
+    }
+
+    public String findReceiverFieldInMethod(
+            String classDesc, String methodName, String[] paramDescs, String targetOwnerDesc) {
+        MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
+        if (m == null || targetOwnerDesc == null) return null;
+        DexPart part = m.dex;
+        int insnsSize = validInsnsSize(part, m.codeOff);
+        int insnsOff = m.codeOff + 16;
+        Map<Integer, String> regToField = new HashMap<>();
+        int k = 0;
+        while (k < insnsSize) {
+            int unit = part.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (op == 0x54 && k + 1 < insnsSize) { // iget-object
+                int dstReg = (unit >> 8) & 0xF;
+                int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (fIdx < part.fieldSz) {
+                    int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                    int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+                    String owner = part.getType(cIdx);
+                    if (classDesc.equals(owner)) {
+                        regToField.put(dstReg, part.getString(nIdx));
+                    } else if (targetOwnerDesc.equals(owner)) {
+                        String recv = regToField.get((unit >> 12) & 0xF);
+                        if (recv != null) return recv;
+                    }
+                }
+            } else if ((op >= 0x52 && op <= 0x58) && k + 1 < insnsSize) {
+                int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (fIdx < part.fieldSz) {
+                    int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                    if (targetOwnerDesc.equals(part.getType(cIdx))) {
+                        String recv = regToField.get((unit >> 12) & 0xF);
+                        if (recv != null) return recv;
+                    }
+                }
+                regToField.remove((unit >> 8) & 0xF);
+            } else if (op == 0x1f && k + 1 < insnsSize) { // check-cast
+                int reg = (unit >> 8) & 0xFF;
+                int tIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (targetOwnerDesc.equals(part.getType(tIdx))) {
+                    String recv = regToField.get(reg);
+                    if (recv != null) return recv;
+                }
+            } else if (op == 0x07) { // move-object
+                int dst = (unit >> 8) & 0xF;
+                String f = regToField.get((unit >> 12) & 0xF);
+                if (f != null) regToField.put(dst, f);
+                else regToField.remove(dst);
+            }
+            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+        }
+        return null;
+    }
+
     public List<String> getReadObjectFieldsAfterConstInt(
             String classDesc, String methodName, String[] paramDescs,
             String ownerDesc, int targetConst, int maxFields) {

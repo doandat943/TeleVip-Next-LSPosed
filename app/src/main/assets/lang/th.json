@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "ข้อผิดพลาด: %s",
   "TranslatorTestHint": "ป้อนข้อความเพื่อทดสอบการแปล...",
   "TranslatorTesting": "กำลังแปล...",
+  "TranslatorVideoCaptions": "แปลคำบรรยายวิดีโอ",
+  "TranslatorVideoCaptionsDesc": "แปลคำบรรยายวิดีโอที่ Telegram สร้างบนอุปกรณ์โดยอัตโนมัติในเครื่องเล่นวิดีโอ",
   "TranslatorYandexDesc": "ฟรี · รวดเร็ว · แข็งแกร่งสำหรับ RU / UK / CIS",
   "UnlimitedFavedStickers": "สติกเกอร์โปรดไม่จำกัด",
   "UnlimitedFavedStickersDesc": "บันทึกสติกเกอร์โปรดเพิ่มเติมไว้ในเครื่องเกินขีดจำกัดของ Telegram โดยยังคงซิงก์สติกเกอร์ล่าสุดบนคลาวด์",

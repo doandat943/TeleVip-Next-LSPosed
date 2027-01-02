@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Fel: %s",
   "TranslatorTestHint": "Ange text för att testa översättningen...",
   "TranslatorTesting": "Översätter...",
+  "TranslatorVideoCaptions": "Översätt videoundertexter",
+  "TranslatorVideoCaptionsDesc": "Översätt Telegrams lokalt genererade videoundertexter automatiskt i videospelaren",
   "TranslatorYandexDesc": "Gratis · Snabb · Stark för RU / UK / CIS",
   "UnlimitedFavedStickers": "Obegränsade favoritdekaler",
   "UnlimitedFavedStickersDesc": "Spara extra favoritdekaler lokalt utöver Telegrams gräns medan de nyaste förblir synkroniserade i molnet",

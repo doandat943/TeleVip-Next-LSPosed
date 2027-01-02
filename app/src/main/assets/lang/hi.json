@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "त्रुटि: %s",
   "TranslatorTestHint": "अनुवाद का परीक्षण करने के लिए पाठ दर्ज करें...",
   "TranslatorTesting": "अनुवाद हो रहा है...",
+  "TranslatorVideoCaptions": "वीडियो कैप्शन अनुवाद करें",
+  "TranslatorVideoCaptionsDesc": "वीडियो प्लेयर में Telegram के ऑन-डिवाइस वीडियो कैप्शन अपने आप अनुवाद करें",
   "TranslatorYandexDesc": "आरयू/यूके/सीआईएस के लिए मुफ़्त · तेज़ · सशक्त",
   "UnlimitedFavedStickers": "असीमित पसंदीदा स्टिकर",
   "UnlimitedFavedStickersDesc": "नवीनतम पसंदीदा स्टिकर को क्लाउड में सिंक रखते हुए Telegram की सीमा से अधिक स्टिकर स्थानीय रूप से सहेजें",

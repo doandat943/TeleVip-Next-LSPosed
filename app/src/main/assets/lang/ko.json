@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "오류: %s",
   "TranslatorTestHint": "번역을 테스트할 텍스트 입력...",
   "TranslatorTesting": "번역 중...",
+  "TranslatorVideoCaptions": "동영상 자막 번역",
+  "TranslatorVideoCaptionsDesc": "동영상 플레이어에서 Telegram의 온디바이스 동영상 자막을 자동으로 번역합니다",
   "TranslatorYandexDesc": "무료 · 빠름 · 러시아어/우크라이나어 강점",
   "UnlimitedFavedStickers": "무제한 즐겨찾기 스티커",
   "UnlimitedFavedStickersDesc": "최신 즐겨찾기 스티커는 클라우드에 동기화하면서 Telegram 제한을 넘어 추가로 로컬에 저장합니다",

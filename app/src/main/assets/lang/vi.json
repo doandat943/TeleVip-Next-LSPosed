@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Lỗi: %s",
   "TranslatorTestHint": "Nhập câu bất kỳ để kiểm tra dịch...",
   "TranslatorTesting": "Đang dịch...",
+  "TranslatorVideoCaptions": "Dịch phụ đề video",
+  "TranslatorVideoCaptionsDesc": "Tự động dịch phụ đề video do Telegram tạo trên thiết bị trong trình phát video",
   "TranslatorYandexDesc": "Miễn phí · Nhanh · Rất tốt cho tiếng Nga / Ukraina",
   "UnlimitedFavedStickers": "Sticker yêu thích không giới hạn",
   "UnlimitedFavedStickersDesc": "Lưu thêm sticker yêu thích cục bộ vượt giới hạn Telegram, đồng thời giữ đồng bộ các sticker mới nhất trên đám mây",

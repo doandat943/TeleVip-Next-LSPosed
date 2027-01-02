@@ -461,4 +461,7 @@ public class ClassNames {
     public static final String TL_MESSAGES_GET_WEB_PAGE = "org.telegram.tgnet.TLRPC$TL_messages_getWebPage";
     public static final String TL_IV_PAGE = "org.telegram.tgnet.tl.TL_iv$Page";
     public static final String TL_IV_TEXT_PLAIN = "org.telegram.tgnet.tl.TL_iv$textPlain";
+    public static final String VIDEO_PLAYER_CAPTIONS = "org.telegram.ui.Components.VideoPlayerCaptions";
+    public static final String VIDEO_PLAYER_CAPTIONS_TICK = "org.telegram.ui.Components.VideoPlayerCaptions$1";
+    public static final String STORY_CAPTIONS_SEGMENT = "org.telegram.ui.Stories.recorder.StoryCaptions$Segment";
 }

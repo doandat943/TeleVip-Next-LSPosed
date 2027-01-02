@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "خطأ: %s",
   "TranslatorTestHint": "أدخل النص لاختبار الترجمة...",
   "TranslatorTesting": "ترجمة...",
+  "TranslatorVideoCaptions": "ترجمة تسميات الفيديو",
+  "TranslatorVideoCaptionsDesc": "ترجمة تسميات الفيديو التي ينشئها تيليجرام على الجهاز تلقائيًا داخل مشغّل الفيديو",
   "TranslatorYandexDesc": "مجاني · سريع · قوي لروسيا / المملكة المتحدة / رابطة الدول المستقلة",
   "UnlimitedFavedStickers": "ملصقات مفضلة غير محدودة",
   "UnlimitedFavedStickersDesc": "احفظ ملصقات مفضلة إضافية محليًا بما يتجاوز حد Telegram مع إبقاء أحدث الملصقات متزامنة على السحابة",

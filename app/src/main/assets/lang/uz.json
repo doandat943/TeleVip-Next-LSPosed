@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Xato: %s",
   "TranslatorTestHint": "Tarjimani sinash uchun matn kiriting...",
   "TranslatorTesting": "Tarjima qilinmoqda...",
+  "TranslatorVideoCaptions": "Video taglavhalarini tarjima qilish",
+  "TranslatorVideoCaptionsDesc": "Video pleyerda Telegram qurilmada yaratgan taglavhalarni avtomatik tarjima qilish",
   "TranslatorYandexDesc": "Bepul · Tez · RU / Buyuk Britaniya / MDH uchun kuchli",
   "UnlimitedFavedStickers": "Cheksiz sevimli stikerlar",
   "UnlimitedFavedStickersDesc": "Eng yangi sevimli stikerlarni bulutda sinxronlangan holda saqlab, Telegram cheklovidan ortiq stikerlarni mahalliy saqlang",

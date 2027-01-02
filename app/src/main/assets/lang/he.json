@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "שגיאה: %s",
   "TranslatorTestHint": "הזן טקסט כדי לבדוק את התרגום...",
   "TranslatorTesting": "תִרגוּם...",
+  "TranslatorVideoCaptions": "תרגם כתוביות וידאו",
+  "TranslatorVideoCaptionsDesc": "תרגם אוטומטית כתוביות שנוצרות על המכשיר על ידי טלגרם בנגן הווידאו",
   "TranslatorYandexDesc": "חינם · מהיר · חזק עבור RU / בריטניה / CIS",
   "UnlimitedFavedStickers": "מדבקות מועדפות ללא הגבלה",
   "UnlimitedFavedStickersDesc": "שמור מדבקות מועדפות נוספות מקומית מעבר למגבלת Telegram תוך סנכרון המדבקות החדשות ביותר בענן",

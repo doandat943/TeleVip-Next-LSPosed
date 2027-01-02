@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Hitilafu: %s",
   "TranslatorTestHint": "Weka maandishi ili kujaribu tafsiri...",
   "TranslatorTesting": "Inatafsiri...",
+  "TranslatorVideoCaptions": "Tafsiri Manukuu ya Video",
+  "TranslatorVideoCaptionsDesc": "Tafsiri kiotomatiki manukuu ya video yanayoundwa kwenye kifaa na Telegram katika kicheza video",
   "TranslatorYandexDesc": "Bila malipo · Haraka · Imara kwa RU / UK / CIS",
   "UnlimitedFavedStickers": "Stika pendwa zisizo na kikomo",
   "UnlimitedFavedStickersDesc": "Hifadhi stika pendwa za ziada ndani ya kifaa zaidi ya kikomo cha Telegram huku ukiweka za hivi karibuni zimesawazishwa kwenye wingu",

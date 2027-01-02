@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "Erro: %s",
   "TranslatorTestHint": "Digite o texto para testar a tradução...",
   "TranslatorTesting": "Traduzindo...",
+  "TranslatorVideoCaptions": "Traduzir legendas de vídeo",
+  "TranslatorVideoCaptionsDesc": "Traduz automaticamente as legendas geradas no dispositivo pelo Telegram no player de vídeo",
   "TranslatorYandexDesc": "Gratuito · Rápido · Forte para RU / Reino Unido / CEI",
   "UnlimitedFavedStickers": "Figurinhas favoritas ilimitadas",
   "UnlimitedFavedStickersDesc": "Salve figurinhas favoritas extras localmente além do limite do Telegram mantendo as mais recentes sincronizadas na nuvem",

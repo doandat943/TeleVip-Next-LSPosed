@@ -2346,6 +2346,8 @@
   "TranslatorTestError": "错误：%s",
   "TranslatorTestHint": "输入文本以测试翻译...",
   "TranslatorTesting": "正在翻译...",
+  "TranslatorVideoCaptions": "翻译视频字幕",
+  "TranslatorVideoCaptionsDesc": "在视频播放器中自动翻译 Telegram 本地生成的视频字幕",
   "TranslatorYandexDesc": "免费 · 快速 · 擅长俄语 / 乌克兰语",
   "UnlimitedFavedStickers": "无限收藏贴纸",
   "UnlimitedFavedStickersDesc": "突破 Telegram 限制在本地保存更多收藏贴纸，同时保持最新收藏与云端同步",
