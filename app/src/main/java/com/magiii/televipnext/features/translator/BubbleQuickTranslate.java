@@ -294,7 +294,7 @@ public final class BubbleQuickTranslate {
                         if (privacyAllowed) {
                             voiceReady = MessageObject.isVoiceTranscriptionReady(tlMsg);
                             voiceHash = voiceReady ? MessageObject.extractVoiceTranscriptionText(tlMsg).hashCode() : 0;
-                            String rawText = MessageObject.extractText(targetMsgObj);
+                            String rawText = extractBubbleText(targetMsgObj, tlMsg);
                             textEligible = BubbleLangDetector.isBubbleTextEligible(rawText)
                                     || (state.translateBotButtons && TranslatorHooks.hasTranslatableBotButtons(tlMsg));
                         }
@@ -426,12 +426,23 @@ public final class BubbleQuickTranslate {
         canvas.drawPath(p, r.iconPaint);
     }
 
+    private static String extractBubbleText(Object targetMsgObj, Object tlMsg) {
+        String rawText = MessageObject.extractText(targetMsgObj);
+        if (rawText.isEmpty() && tlMsg != null) {
+            Object richMsg = MappedReflect.getObject(tlMsg, "TLRPC$Message", "rich_message");
+            if (richMsg != null) {
+                return RichMessageTranslator.extractSampleText(richMsg, 256);
+            }
+        }
+        return rawText;
+    }
+
     private static boolean shouldSkipForIgnoredLanguage(
             View cell, Object targetMsgObj, Object tlMsg, TranslatorConfig.State state, EvalCache cache) {
         if (state == null || state.ignoredLanguages == null || state.ignoredLanguages.isEmpty()) {
             return false;
         }
-        String rawText = MessageObject.extractText(targetMsgObj);
+        String rawText = extractBubbleText(targetMsgObj, tlMsg);
         String origLang = tlMsg != null ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
         String cachedLang = cache != null ? cache.cachedDetectedLang : null;
         String detectKey = null;

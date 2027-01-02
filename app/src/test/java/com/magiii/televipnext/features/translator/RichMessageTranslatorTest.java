@@ -325,4 +325,58 @@ public class RichMessageTranslatorTest {
         assertNull(RichMessageTranslator.prepare(Collections.emptyList(), FakeTLiv.RichMessage.class));
         assertNull(RichMessageTranslator.prepare(Collections.singletonList("plain string"), FakeTLiv.RichMessage.class));
     }
+
+    @Test
+    public void clonesAndTranslatesWhenTopLevelRichMessageIsR8RenamedWithoutDollar() {
+        String fakeCanonicalIvPrefix = FakeTLiv.class.getName() + "$";
+        R8TopLevelRichMessage src = new R8TopLevelRichMessage();
+        src.flags = 1;
+        src.rtl = true;
+
+        FakeTLiv.pageBlockParagraph para = new FakeTLiv.pageBlockParagraph();
+        para.text = new FakeTLiv.textPlain("С Новым 2027 годом!");
+        src.blocks.add(para);
+
+        FakeTLiv.pageBlockPreformatted pre = new FakeTLiv.pageBlockPreformatted();
+        pre.text = new FakeTLiv.textPlain("code_should_stay()");
+        src.blocks.add(pre);
+
+        // Prepare with top-level class name lacking '$' while child nodes keep the canonical TL_iv$ prefix
+        RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(
+                Collections.singletonList(src), R8TopLevelRichMessage.class, fakeCanonicalIvPrefix);
+        assertNotNull(batch);
+        assertTrue(batch.hasTranslatableTexts());
+        assertEquals(Collections.singletonList("С Новым 2027 годом!"), batch.coreTexts);
+
+        batch.applyTranslations(Collections.singletonList("2027 年新年快乐！"));
+        R8TopLevelRichMessage out = (R8TopLevelRichMessage) batch.clonedRichMessages.get(0);
+        assertNotSame(src, out);
+        assertEquals(1, out.flags);
+        assertTrue(out.rtl);
+        assertEquals("2027 年新年快乐！",
+                ((FakeTLiv.textPlain) ((FakeTLiv.pageBlockParagraph) out.blocks.get(0)).text).text);
+        assertEquals("code_should_stay()",
+                ((FakeTLiv.textPlain) ((FakeTLiv.pageBlockPreformatted) out.blocks.get(1)).text).text);
+        // Original remains untouched
+        assertEquals("С Новым 2027 годом!", ((FakeTLiv.textPlain) para.text).text);
+        // Read-only sample skips non-translatable preformatted blocks
+        assertEquals("С Новым 2027 годом!",
+                RichMessageTranslator.extractSampleText(src, 256, fakeCanonicalIvPrefix));
+    }
+
+    @Test
+    public void skipsAnonymousSubclassOfNonTranslatableNode() {
+        assertFalse(RichMessageTranslator.prepare(
+                Collections.singletonList(makeSinglePreSubclassRichMessage()),
+                FakeTLiv.RichMessage.class,
+                FakeTLiv.class.getName() + "$").hasTranslatableTexts());
+    }
+
+    private static FakeTLiv.RichMessage makeSinglePreSubclassRichMessage() {
+        FakeTLiv.RichMessage msg = new FakeTLiv.RichMessage();
+        FakeTLiv.pageBlockPreformatted sub = new FakeTLiv.pageBlockPreformatted() {};
+        sub.text = new FakeTLiv.textPlain("do not translate");
+        msg.blocks.add(sub);
+        return msg;
+    }
 }

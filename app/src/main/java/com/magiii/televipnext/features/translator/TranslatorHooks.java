@@ -158,6 +158,8 @@ public final class TranslatorHooks {
             }));
     private static final Set<String> INFLIGHT_KEYS = ConcurrentHashMap.newKeySet();
     private static final BotButtonTranslator.StateCache BOT_BUTTON_CACHE = new BotButtonTranslator.StateCache();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> LAST_DIALOG_TRANSLATING_STATE =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile boolean hasInlineTranslated = false;
     private static volatile boolean hasInlineReverted = false;
     private static volatile int cachedBubbleTargetAcc = Integer.MIN_VALUE;
@@ -572,7 +574,11 @@ public final class TranslatorHooks {
         }
         final int account = ctx.account;
         final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
-        if (dialogId == 0L) return;
+        if (dialogId == 0L) {
+            Logger.w("TranslatorHooks: native bilingual pass-through skipped dialogId=0 peer="
+                    + peerObj.getClass().getName() + " account=" + account);
+            return;
+        }
 
         List<?> rawIds = (List<?>) idsObj;
         final List<Integer> msgIds = new ArrayList<>(rawIds.size());
@@ -646,10 +652,17 @@ public final class TranslatorHooks {
         Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
         Object idsObj = MappedReflect.getObject(req, "TL_messages_translateText", "id");
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
+            Logger.w("TranslatorHooks: plain translate pass-through missing peer/ids peer="
+                    + (peerObj != null ? peerObj.getClass().getName() : "null")
+                    + " ids=" + (idsObj instanceof List ? ((List<?>) idsObj).size() : -1));
             return;
         }
         final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
-        if (dialogId == 0L) return;
+        if (dialogId == 0L) {
+            Logger.w("TranslatorHooks: plain translate pass-through dialogId=0 peer="
+                    + peerObj.getClass().getName() + " account=" + account + " ids=" + idsObj);
+            return;
+        }
 
         List<?> rawIds = (List<?>) idsObj;
         final List<Integer> msgIds = new ArrayList<>(rawIds.size());
@@ -707,6 +720,9 @@ public final class TranslatorHooks {
                     }
                 }
                 if (unresolvedCount == msgIds.size()) {
+                    Logger.w("TranslatorHooks: plain translate TELEVIP_TR_MSG_NOT_CACHED account="
+                            + account + " dialogId=" + dialogId + " msgIds=" + msgIds
+                            + " missingIds=" + missingIds);
                     new RequestDelegate(delegate).run(null, buildTlError(404, "TELEVIP_TR_MSG_NOT_CACHED"));
                     return;
                 }
@@ -859,6 +875,8 @@ public final class TranslatorHooks {
             if (tlResponse != null) {
                 new RequestDelegate(delegate).run(tlResponse, null);
             } else {
+                Logger.w("TranslatorHooks: plain translate TRANSLATE_BUILD_FAILED account="
+                        + account + " dialogId=" + dialogId + " count=" + finalPayloads.size());
                 new RequestDelegate(delegate).run(null, buildTlError(500, "TRANSLATE_BUILD_FAILED"));
             }
         } catch (Throwable err) {
@@ -1078,6 +1096,29 @@ public final class TranslatorHooks {
                         param.setResult(Boolean.TRUE);
                     } else if (scope.forceOriginal) {
                         param.setResult(Boolean.FALSE);
+                    }
+                }
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (INLINE_SCOPE.get() != null) return;
+                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Number)) return;
+                long did = ((Number) param.args[0]).longValue();
+                if (did == 0L) return;
+                int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                if (acc < 0) acc = UserConfig.getSelectedAccount();
+                boolean cur = Boolean.TRUE.equals(param.getResult());
+                String dialogKey = acc + ":" + did;
+                Boolean prev = LAST_DIALOG_TRANSLATING_STATE.put(dialogKey, cur);
+                if (!cur) {
+                    if (hasInlineReverted) {
+                        clearRevertedKeysForDialog(acc, did);
+                    }
+                    // On a real true -> false transition (user tapped top "Show Original"),
+                    // also clear per-message inline overrides so every message stays in sync.
+                    if (Boolean.TRUE.equals(prev) && hasInlineTranslated) {
+                        clearInlineTranslatedKeysForDialog(acc, did);
                     }
                 }
             }
@@ -1395,6 +1436,9 @@ public final class TranslatorHooks {
         Class<?> richMessageCls = ClassLoad.getClass(
                 ClassNames.TL_IV_RICH_MESSAGE, Utils.classLoader, false);
         if (translatedRichCls == null || richMessageCls == null) {
+            Logger.w("TranslatorHooks: rich translate pass-through missing class translatedRichCls="
+                    + (translatedRichCls != null ? translatedRichCls.getName() : "null")
+                    + " richMessageCls=" + (richMessageCls != null ? richMessageCls.getName() : "null"));
             return;
         }
 
@@ -1427,7 +1471,11 @@ public final class TranslatorHooks {
                 return;
             }
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
-            if (batch == null) return;
+            if (batch == null) {
+                Logger.w("TranslatorHooks: rich direct prepare returned null dialogId=" + directDid
+                        + " count=" + direct.size() + " richCls=" + richMessageCls.getName());
+                return;
+            }
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(
                     account, directDid, true, peerWasPresent, protectedUi,
@@ -1439,10 +1487,17 @@ public final class TranslatorHooks {
         Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
         Object idsObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "id");
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
+            Logger.w("TranslatorHooks: rich translate pass-through missing peer/ids peer="
+                    + (peerObj != null ? peerObj.getClass().getName() : "null")
+                    + " ids=" + (idsObj instanceof List ? ((List<?>) idsObj).size() : -1));
             return;
         }
         final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
-        if (dialogId == 0L) return;
+        if (dialogId == 0L) {
+            Logger.w("TranslatorHooks: rich translate pass-through dialogId=0 peer="
+                    + peerObj.getClass().getName() + " account=" + account + " ids=" + idsObj);
+            return;
+        }
 
         List<?> rawIds = (List<?>) idsObj;
         final List<Integer> msgIds = new ArrayList<>(rawIds.size());
@@ -1468,7 +1523,11 @@ public final class TranslatorHooks {
 
         if (missingIds.isEmpty()) {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
-            if (batch == null) return;
+            if (batch == null) {
+                Logger.w("TranslatorHooks: rich cached prepare returned null account=" + account
+                        + " dialogId=" + dialogId + " msgIds=" + msgIds);
+                return;
+            }
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(
                     account, dialogId, false, true, false,
@@ -1502,6 +1561,9 @@ public final class TranslatorHooks {
                         if (initialRich.get(i) == null) {
                             Object loaded = MESSAGE_RICH_CACHE.get(msgCacheKey(account, dialogId, msgIds.get(i)));
                             if (loaded == null) {
+                                Logger.w("TranslatorHooks: rich translate RICH_CACHE_MISS account="
+                                        + account + " dialogId=" + dialogId
+                                        + " msgId=" + msgIds.get(i) + " missingIds=" + missingIds);
                                 new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_CACHE_MISS"));
                                 return;
                             }
@@ -1511,6 +1573,9 @@ public final class TranslatorHooks {
                 }
                 RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
                 if (batch == null) {
+                    Logger.w("TranslatorHooks: rich translate RICH_PREPARE_FAILED account="
+                            + account + " dialogId=" + dialogId + " msgIds=" + msgIds
+                            + " richCls=" + richMessageCls.getName());
                     new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_PREPARE_FAILED"));
                     return;
                 }
@@ -1555,6 +1620,9 @@ public final class TranslatorHooks {
             if (tlResponse != null) {
                 new RequestDelegate(delegate).run(tlResponse, null);
             } else {
+                Logger.w("TranslatorHooks: rich translate TRANSLATE_BUILD_FAILED account="
+                        + account + " dialogId=" + dialogId
+                        + " translatedRichCls=" + translatedRichCls.getName());
                 new RequestDelegate(delegate).run(null, buildTlError(500, "TRANSLATE_BUILD_FAILED"));
             }
         } catch (Throwable err) {
@@ -2068,7 +2136,42 @@ public final class TranslatorHooks {
                 key, new InlineTranslationEntry(targetLang, twe, sourceText, configVersion, voiceTranscription));
     }
 
+    private static void clearRevertedKeysForDialog(int account, long dialogId) {
+        String prefix = account + ":" + dialogId + ":";
+        boolean removed = false;
+        synchronized (INLINE_REVERTED_KEYS) {
+            java.util.Iterator<String> it = INLINE_REVERTED_KEYS.iterator();
+            while (it.hasNext()) {
+                if (it.next().startsWith(prefix)) {
+                    it.remove();
+                    removed = true;
+                }
+            }
+        }
+        if (removed) {
+            hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+        }
+    }
+
+    private static void clearInlineTranslatedKeysForDialog(int account, long dialogId) {
+        String prefix = account + ":" + dialogId + ":";
+        boolean removed = false;
+        synchronized (INLINE_TRANSLATED_KEYS) {
+            java.util.Iterator<String> it = INLINE_TRANSLATED_KEYS.keySet().iterator();
+            while (it.hasNext()) {
+                if (it.next().startsWith(prefix)) {
+                    it.remove();
+                    removed = true;
+                }
+            }
+        }
+        if (removed) {
+            hasInlineTranslated = !INLINE_TRANSLATED_KEYS.isEmpty();
+        }
+    }
+
     static void clearInlineStateForTests() {
+        LAST_DIALOG_TRANSLATING_STATE.clear();
         INLINE_TRANSLATED_KEYS.clear();
         INLINE_REVERTED_KEYS.clear();
         INFLIGHT_KEYS.clear();
@@ -2427,6 +2530,14 @@ public final class TranslatorHooks {
             }
         }
         if (rawText == null || TranslatorEngine.shouldSkipTranslation(rawText)) {
+            Object richMsg = !voiceMode
+                    ? MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "rich_message")
+                    : null;
+            if (richMsg != null) {
+                toggleInlineRichMessageTranslation(
+                        cell, rawMsgObj, id, richMsg, effectiveState, effectiveTargetLang, localOnly);
+                return;
+            }
             if (snapshotState.translateBotButtons && hasTranslatableBotButtons(id.tlMsg)) {
                 INLINE_REVERTED_KEYS.remove(id.key);
                 hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
@@ -2503,6 +2614,74 @@ public final class TranslatorHooks {
         });
     }
 
+    private static void toggleInlineRichMessageTranslation(
+            View cell,
+            Object rawMsgObj,
+            MessageIdentity id,
+            Object richMsg,
+            State effectiveState,
+            String effectiveTargetLang,
+            boolean localOnly) {
+        // Restore Telegram's already-translated RichMessage immediately if user only reverted it.
+        Object existingTranslated = MappedReflect.getObject(
+                id.tlMsg, "TLRPC$Message", "translatedRichMessage");
+        String existingLang = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "translatedToLanguage");
+        if (existingTranslated != null
+                && existingLang != null
+                && !existingLang.isEmpty()) {
+            INLINE_REVERTED_KEYS.remove(id.key);
+            hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+            // Only pin into INLINE_TRANSLATED_KEYS when whole-chat translation is OFF;
+            // when whole-chat translation is ON, let Telegram's top button control it directly.
+            if (!isNativeTranslatingDialog(id.account, id.dialogId)) {
+                INLINE_TRANSLATED_KEYS.put(id.key, existingLang);
+                hasInlineTranslated = true;
+            }
+            refreshCellsForMessageKey(id.key, rawMsgObj, cell);
+            return;
+        }
+
+        Class<?> richMessageCls = ClassLoad.getClass(
+                ClassNames.TL_IV_RICH_MESSAGE, Utils.classLoader, false);
+        if (richMessageCls == null) return;
+        RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(
+                Collections.singletonList(richMsg), richMessageCls);
+        if (batch == null || !batch.hasTranslatableTexts()) return;
+
+        INFLIGHT_KEYS.add(id.key);
+        invalidateCellsForMessageKey(id.key, cell);
+        INTERACTIVE_EXECUTOR.execute(() -> {
+            try {
+                TranslationResponse res = TranslatorEngine.translateBatch(
+                        effectiveState, batch.coreTexts, effectiveTargetLang, true, null, localOnly);
+                batch.applyTranslations(res.texts);
+                Object translatedRich = batch.clonedRichMessages.get(0);
+                MainThread.post(() -> {
+                    INFLIGHT_KEYS.remove(id.key);
+                    INLINE_REVERTED_KEYS.remove(id.key);
+                    hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
+                    MappedReflect.setObject(
+                            id.tlMsg, "TLRPC$Message", "translatedRichMessage", translatedRich);
+                    MappedReflect.setObject(
+                            id.tlMsg, "TLRPC$Message", "translatedToLanguage", effectiveTargetLang);
+                    INLINE_TRANSLATED_KEYS.put(id.key, effectiveTargetLang);
+                    hasInlineTranslated = true;
+                    refreshCellsForMessageKey(id.key, rawMsgObj, cell);
+                });
+            } catch (Throwable err) {
+                Logger.e(err);
+                String msg = err.getMessage() != null && !err.getMessage().trim().isEmpty()
+                        ? err.getMessage().trim()
+                        : err.getClass().getSimpleName();
+                MainThread.post(() -> {
+                    INFLIGHT_KEYS.remove(id.key);
+                    invalidateCellsForMessageKey(id.key, cell);
+                    showShortToast(cell, Translator.get(Keys.BubbleTranslateFailedToast, msg));
+                });
+            }
+        });
+    }
+
     private static void invalidateCellsForMessageKey(String targetKey, View anchorCell) {
         forEachCellMatchingKeyOrGroup(targetKey, anchorCell,
                 (cell, msg, isPrimary) -> MessageBubblePipeline.invalidateCellWithParent(cell));
@@ -2521,7 +2700,7 @@ public final class TranslatorHooks {
             }
         }
         forEachCellMatchingKeyOrGroup(targetKey, anchorCell, (cell, msg, isPrimary) ->
-                rebindCellForMessage(cell, msg, isPrimary && msg != primaryMsgObj));
+                rebindCellForMessage(cell, msg, isPrimary && msg != primaryMsgObj, cell == anchorCell));
     }
 
     private interface CellMatchCallback {
@@ -2574,8 +2753,17 @@ public final class TranslatorHooks {
     }
 
     private static void rebindCellForMessage(View cell, Object rawMsgObj, boolean invokeUpdateTranslation) {
+        rebindCellForMessage(cell, rawMsgObj, invokeUpdateTranslation, false);
+    }
+
+    private static void rebindCellForMessage(
+            View cell, Object rawMsgObj, boolean invokeUpdateTranslation, boolean anchorScroll) {
         if (cell == null || rawMsgObj == null) return;
         try {
+            final int prevTop = cell.getTop();
+            final int prevBottom = cell.getBottom();
+            final int prevHeight = cell.getHeight();
+            final View parentView = cell.getParent() instanceof View ? (View) cell.getParent() : null;
             if (invokeUpdateTranslation) {
                 Method upd = getOrResolveUpdateTranslationMethod(rawMsgObj.getClass());
                 if (upd != null) {
@@ -2608,12 +2796,49 @@ public final class TranslatorHooks {
                     MappedReflect.setBoolean(rawMsgObj, "MessageObject", "forceUpdate", prevForceUpdate);
                 }
             }
+            if (anchorScroll && parentView != null && prevHeight > 0 && cell.isAttachedToWindow()) {
+                final android.view.ViewTreeObserver vto = cell.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    final android.view.ViewTreeObserver.OnPreDrawListener[] holder =
+                            new android.view.ViewTreeObserver.OnPreDrawListener[1];
+                    holder[0] = () -> {
+                        android.view.ViewTreeObserver curVto = cell.getViewTreeObserver();
+                        if (curVto != null && curVto.isAlive()) {
+                            curVto.removeOnPreDrawListener(holder[0]);
+                        }
+                        if (!cell.isAttachedToWindow() || cell.getParent() != parentView) {
+                            return true;
+                        }
+                        int curTop = cell.getTop();
+                        int curBottom = cell.getBottom();
+                        int curHeight = cell.getHeight();
+                        int dH = Math.abs(curHeight - prevHeight);
+                        if (dH == 0) {
+                            return true;
+                        }
+                        int rvH = parentView.getHeight();
+                        int delta = 0;
+                        if (prevTop >= 0) {
+                            delta = curTop - prevTop;
+                        } else if (prevBottom <= rvH) {
+                            delta = curBottom - prevBottom;
+                        }
+                        int maxAllowed = dH + 2;
+                        if (delta != 0 && Math.abs(delta) <= maxAllowed) {
+                            try {
+                                parentView.scrollBy(0, delta);
+                                return false;
+                            } catch (Throwable ignored) {}
+                        }
+                        return true;
+                    };
+                    vto.addOnPreDrawListener(holder[0]);
+                }
+            }
             cell.requestLayout();
             cell.invalidate();
-            if (cell.getParent() instanceof View) {
-                View p = (View) cell.getParent();
-                p.requestLayout();
-                p.invalidate();
+            if (parentView != null) {
+                parentView.invalidate();
             }
         } catch (Throwable t) {
             Logger.e(t);
