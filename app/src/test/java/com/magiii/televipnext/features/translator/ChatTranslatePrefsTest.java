@@ -68,19 +68,18 @@ public class ChatTranslatePrefsTest {
     }
 
     @Test
-    public void roundTripsTelegramPerChatProviderOverride() {
+    public void migratesLegacyTelegramPerChatProviderOverrideToInherit() {
         ChatTranslatePrefs.Entry entry = new ChatTranslatePrefs.Entry(
-                "", "vi", TranslatorConfig.PROVIDER_TELEGRAM, "", "");
+                "", "vi", "telegram", "", "");
         assertTrue(entry.hasIncomingOrEngineOverride());
-        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, entry.provider);
+        assertEquals("", entry.provider);
+        assertEquals("vi", entry.inLang);
 
-        LinkedHashMap<String, ChatTranslatePrefs.Entry> map = new LinkedHashMap<>();
-        map.put("0:-100555", entry);
-        Map<String, ChatTranslatePrefs.Entry> parsed = ChatTranslatePrefs.parseJson(ChatTranslatePrefs.serializeJson(map));
-
+        Map<String, ChatTranslatePrefs.Entry> parsed = ChatTranslatePrefs.parseJson(
+                "{\"0:-100555\":{\"inLang\":\"vi\",\"provider\":\"telegram\"}}");
         ChatTranslatePrefs.Entry out = parsed.get("0:-100555");
         assertNotNull(out);
-        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, out.provider);
+        assertEquals("", out.provider);
         assertEquals("vi", out.inLang);
     }
 

@@ -11,7 +11,6 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
@@ -166,8 +165,7 @@ public final class LocalPremiumServerGuard {
                             return;
                         }
 
-                        boolean shouldWrap = !TranslatorHooks.consumeSuppressPremiumGuard(ctx.request)
-                                && !LocalPremiumClientRpc.consumeSuppressPremiumGuard(ctx.request)
+                        boolean shouldWrap = !LocalPremiumClientRpc.consumeSuppressPremiumGuard(ctx.request)
                                 && !matchesAnyRule(ctx.request, rules.skipErrorExplainerRules)
                                 && (ClientManager.isTgnetObfuscated() || shouldWrapDelegateForErrorExplainer(reqClassName));
                         if (origDelegate != null && shouldWrap) {

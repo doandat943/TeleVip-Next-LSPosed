@@ -2342,7 +2342,6 @@
   "TranslatorTabQuick": "Rápido y chat",
   "TranslatorTargetLang": "Lengua de llegada",
   "TranslatorTargetLangAuto": "Auto (telegrama)",
-  "TranslatorTelegramDesc": "Servidor oficial · Rápido y conserva el formato · La traducción por lotes del chat requiere Premium",
   "TranslatorTestBtn": "Prueba",
   "TranslatorTestError": "Fallo: %s",
   "TranslatorTestHint": "Ingrese texto para probar la traducción...",

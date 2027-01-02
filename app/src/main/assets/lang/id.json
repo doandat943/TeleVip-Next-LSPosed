@@ -2342,7 +2342,6 @@
   "TranslatorTabQuick": "Cepat & Chat",
   "TranslatorTargetLang": "Bahasa Sasaran",
   "TranslatorTargetLangAuto": "Otomatis (Telegram)",
-  "TranslatorTelegramDesc": "Server resmi · Cepat & menjaga format · Terjemahan seluruh obrolan memerlukan Premium",
   "TranslatorTestBtn": "Tes",
   "TranslatorTestError": "Kesalahan: %s",
   "TranslatorTestHint": "Masukkan teks untuk menguji terjemahan...",
