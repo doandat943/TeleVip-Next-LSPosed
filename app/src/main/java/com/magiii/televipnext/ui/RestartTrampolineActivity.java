@@ -34,9 +34,43 @@ public class RestartTrampolineActivity extends Activity {
     private static final long KILL_DELAY_HYPEROS_MS = 380L;
     private static final long BACKUP_ALARM_DELAY_MS = 1400L;
     private static final long FALLBACK_ALARM_DELAY_MS = 450L;
+    private static final long RESTART_DEBOUNCE_MS = 2500L;
+
+    private static long lastRestartAttemptElapsedMs = Long.MIN_VALUE;
 
     private boolean scheduled = false;
     private Runnable relaunchRunnable;
+    private PendingIntent armedBackupAlarm;
+
+    static int backupAlarmCreateFlags() {
+        return PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+    }
+
+    static int backupAlarmLookupFlags() {
+        return PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE;
+    }
+
+    static int legacyBackupAlarmLookupFlags() {
+        return PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE;
+    }
+
+    static synchronized boolean tryAcquireRestartSlot(long nowElapsedMs) {
+        if (lastRestartAttemptElapsedMs != Long.MIN_VALUE
+                && nowElapsedMs >= lastRestartAttemptElapsedMs
+                && nowElapsedMs - lastRestartAttemptElapsedMs < RESTART_DEBOUNCE_MS) {
+            return false;
+        }
+        lastRestartAttemptElapsedMs = nowElapsedMs;
+        return true;
+    }
+
+    private static synchronized void clearRestartSlot() {
+        lastRestartAttemptElapsedMs = Long.MIN_VALUE;
+    }
+
+    static synchronized void resetRestartSlotForTests() {
+        clearRestartSlot();
+    }
 
     public static boolean isHyperOsOrMiui(String manufacturer, String brand) {
         String m = manufacturer != null ? manufacturer.toLowerCase(Locale.ROOT) : "";
@@ -51,6 +85,7 @@ public class RestartTrampolineActivity extends Activity {
 
     public static void restartHost(Activity act) {
         if (act == null) return;
+        if (!tryAcquireRestartSlot(SystemClock.elapsedRealtime())) return;
         String hostPkg = act.getPackageName();
         Intent hostLaunch = buildTargetLaunchIntent(act, hostPkg, null);
         ComponentName hostComp = hostLaunch != null ? hostLaunch.getComponent() : null;
@@ -82,6 +117,8 @@ public class RestartTrampolineActivity extends Activity {
                 android.os.Process.killProcess(android.os.Process.myPid());
                 Runtime.getRuntime().exit(0);
             }, 180L);
+        } else {
+            clearRestartSlot();
         }
     }
 
@@ -101,14 +138,14 @@ public class RestartTrampolineActivity extends Activity {
         return launchIntent;
     }
 
-    private static boolean scheduleBackupAlarm(
+    private static PendingIntent scheduleBackupAlarm(
             Context ctx, String targetPkg, ComponentName fallbackComp, long delayMs) {
         Intent launchIntent = buildTargetLaunchIntent(ctx, targetPkg, fallbackComp);
-        if (ctx == null || launchIntent == null) return false;
+        if (ctx == null || launchIntent == null) return null;
         try {
             PendingIntent pi = buildLaunchPendingIntent(ctx, launchIntent);
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-            if (am == null || pi == null) return false;
+            if (am == null || pi == null) return null;
             long triggerAt = SystemClock.elapsedRealtime() + delayMs;
             boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
             if (canExact) {
@@ -116,38 +153,53 @@ public class RestartTrampolineActivity extends Activity {
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
             }
-            return true;
+            return pi;
         } catch (Throwable ignored) {
-            return false;
+            return null;
         }
     }
 
     private static PendingIntent buildLaunchPendingIntent(Context ctx, Intent intent) {
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE;
+        int flags = backupAlarmCreateFlags();
         if (Build.VERSION.SDK_INT >= 34) {
             try {
                 ActivityOptions opts = ActivityOptions.makeBasic();
                 if (Build.VERSION.SDK_INT >= 35) {
                     opts.setPendingIntentCreatorBackgroundActivityStartMode(
                             ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                } else {
+                    opts.setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
                 }
-                opts.setPendingIntentBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
                 return PendingIntent.getActivity(ctx, BACKUP_ALARM_REQUEST_CODE, intent, flags, opts.toBundle());
             } catch (Throwable ignored) {}
         }
         return PendingIntent.getActivity(ctx, BACKUP_ALARM_REQUEST_CODE, intent, flags);
     }
 
-    private static void cancelBackupAlarm(Context ctx, String targetPkg, ComponentName fallbackComp) {
-        Intent launchIntent = buildTargetLaunchIntent(ctx, targetPkg, fallbackComp);
-        if (ctx == null || launchIntent == null) return;
+    private static void cancelBackupAlarm(
+            Context ctx, PendingIntent armed, String targetPkg, ComponentName fallbackComp) {
+        if (ctx == null) return;
+        AlarmManager am = null;
         try {
-            PendingIntent pi = PendingIntent.getActivity(
-                    ctx, BACKUP_ALARM_REQUEST_CODE, launchIntent,
-                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
-            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-            if (am != null && pi != null) {
+            am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        } catch (Throwable ignored) {}
+        if (armed != null) {
+            try {
+                if (am != null) am.cancel(armed);
+                armed.cancel();
+            } catch (Throwable ignored) {}
+        }
+        Intent launchIntent = buildTargetLaunchIntent(ctx, targetPkg, fallbackComp);
+        if (launchIntent == null || am == null) return;
+        cancelAlarmByLookup(ctx, am, launchIntent, backupAlarmLookupFlags());
+        cancelAlarmByLookup(ctx, am, launchIntent, legacyBackupAlarmLookupFlags());
+    }
+
+    private static void cancelAlarmByLookup(Context ctx, AlarmManager am, Intent launchIntent, int flags) {
+        try {
+            PendingIntent pi = PendingIntent.getActivity(ctx, BACKUP_ALARM_REQUEST_CODE, launchIntent, flags);
+            if (pi != null) {
                 am.cancel(pi);
                 pi.cancel();
             }
@@ -180,16 +232,17 @@ public class RestartTrampolineActivity extends Activity {
         final Context appCtx = getApplicationContext();
 
         // Cancel any stale module alarm, then arm a backup alarm under this module's UID so BAL drops recover.
-        cancelBackupAlarm(appCtx, targetPkg, fallbackComp);
-        scheduleBackupAlarm(appCtx, targetPkg, fallbackComp, BACKUP_ALARM_DELAY_MS);
+        cancelBackupAlarm(appCtx, armedBackupAlarm, targetPkg, fallbackComp);
+        armedBackupAlarm = scheduleBackupAlarm(appCtx, targetPkg, fallbackComp, BACKUP_ALARM_DELAY_MS);
 
         relaunchRunnable = () -> {
             relaunchRunnable = null;
             try {
                 Intent launchIntent = buildTargetLaunchIntent(this, targetPkg, fallbackComp);
                 if (launchIntent != null) {
-                    cancelBackupAlarm(appCtx, targetPkg, fallbackComp);
                     startActivity(launchIntent);
+                    cancelBackupAlarm(appCtx, armedBackupAlarm, targetPkg, fallbackComp);
+                    armedBackupAlarm = null;
                 }
             } catch (Throwable ignored) {
             } finally {
